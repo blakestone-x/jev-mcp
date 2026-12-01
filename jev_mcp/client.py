@@ -137,7 +137,11 @@ class JevClient:
         """Evaluate one request through the shared client and limiter."""
 
         self._limiter.wait()
-        return self._client.system_one(state=state, questions=questions)
+        # typesafe-sdk 0.7 declares state with a recursive alias that pyright resolves
+        # as partially unknown; the call itself is fully typed on our side.
+        return self._client.system_one(  # pyright: ignore[reportUnknownMemberType]
+            state=state, questions=questions
+        )
 
     def list_models(self) -> ListModelsResponse:
         """List models through the shared client and limiter."""
