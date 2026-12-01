@@ -222,7 +222,9 @@ def test_score_and_raw_ask_return_sdk_answers(
     install_gateway({"score": score_answer(2.0, level_count=3), "q": noul_answer(0.75)})
 
     score_result = server.jev_score("degraded", ["low", "medium", "high"], "severity")
-    ask_questions: dict[str, dict[str, object]] = {"q": {"type": "noul"}}
+    ask_questions: dict[str, dict[str, object]] = {
+        "q": {"type": "noul", "instructions": "Is the service degraded?"}
+    }
     ask_result = server.jev_ask(
         {"message": "degraded"},
         ask_questions,

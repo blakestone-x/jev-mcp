@@ -434,6 +434,11 @@ def _sdk_noul(question: AskNoulQuestion) -> Noul:
             criteria["true"] = question.criteria["true"]
         if "false" in question.criteria:
             criteria["false"] = question.criteria["false"]
+    if question.instructions is None:
+        # typesafe-sdk 0.7 types the instruction-less form with private TypedDicts
+        # (a described true or false outcome). The SDK still enforces that rule at
+        # runtime, so the public NoulCriteria value is passed through unchanged.
+        return Noul(criteria=criteria)  # pyright: ignore[reportCallIssue, reportArgumentType]
     return Noul(instructions=question.instructions, criteria=criteria)
 
 
