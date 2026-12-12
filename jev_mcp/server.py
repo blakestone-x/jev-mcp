@@ -391,7 +391,8 @@ def _noul_answer(data: SystemOneData, question_id: str) -> NoulAnswerData:
 
 
 def _validate_choice_answer(choice: ChoiceAnswerData, allowed: Collection[str]) -> None:
-    if choice.choice not in allowed:
+    # A sparse distribution is valid, but every reported option must have been offered.
+    if choice.choice not in allowed or any(key not in allowed for key in choice.probabilities):
         raise InvalidToolResponseError()
 
 
@@ -584,11 +585,8 @@ class WindowMatch:
 
 
 def _selected_candidate(choice: ChoiceAnswerData, candidates: Mapping[str, str]) -> str | None:
-    if choice.choice == "none":
-        return None
-    if choice.choice not in candidates:
-        raise InvalidToolResponseError()
-    return choice.choice
+    _validate_choice_answer(choice, candidates.keys() | {"none"})
+    return None if choice.choice == "none" else choice.choice
 
 
 def _top3(choice: ChoiceAnswerData, candidates: Mapping[str, str]) -> list[JSONValue]:

@@ -546,6 +546,42 @@ def test_classify_rejects_provider_choice_outside_labels(
     }
 
 
+@pytest.mark.parametrize("ensemble", [False, True])
+def test_classify_rejects_probability_for_an_unsubmitted_label(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    ensemble: bool,
+) -> None:
+    install_gateway({"choice": choice_answer("yes", 0.8, {"yes": 0.8, "other": 0.2})})
+    labels = {"yes": "yes", "no": "no"}
+    result = server.jev_classify("text", labels, add_other=False, ensemble=ensemble)
+    assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+    # The same distribution is valid when the caller opts into the other label.
+    assert server.jev_classify("text", labels, add_other=True, ensemble=ensemble)["ok"] is True
+
+
+def test_ask_rejects_probability_for_an_unsubmitted_option(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    install_gateway({"choice": choice_answer("yes", 0.8, {"yes": 0.8, "none": 0.2})})
+    result = server.jev_ask("text", {"choice": {"type": "choice", "criteria": {"yes": "yes", "no": "no"}}})
+    assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+
+
+def test_match_rejects_probability_for_a_candidate_outside_the_current_window(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    gateway = install_gateway({
+        "choice": choice_answer("0", 0.8, {"0": 0.8, "20": 0.2}),
+        "exists": noul_answer(0.9),
+    })
+    candidates = {str(i): f"Candidate {i}" for i in range(21)}
+    # No second request should be needed to detect this invalid response.
+    with patch.object(gateway, "evaluate", wraps=gateway.evaluate) as evaluate:
+        result = server.jev_match("query", candidates, window=20)
+    assert evaluate.call_count == 1
+    assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+
+
 def test_score_rejects_provider_legend_outside_levels(
     install_gateway: Callable[[dict[str, object]], JevClient],
 ) -> None:
