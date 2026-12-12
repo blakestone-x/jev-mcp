@@ -6,6 +6,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from typing import cast
+from unittest.mock import patch
 
 import httpx2
 import pytest
@@ -878,6 +879,22 @@ def test_request_budget_caps_large_label_descriptions(monkeypatch: pytest.Monkey
     assert result["ok"] is False
     assert result["status"] == 400
     assert "JEV_MCP_MAX_REQUEST_CHARS" in json.dumps(result)
+
+
+def test_oversized_second_window_costs_no_evaluations(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The full input fits, but each candidate also appears in the Choice criteria.
+    monkeypatch.setenv("JEV_MCP_MAX_REQUEST_CHARS", "5000")
+    candidates = {str(i): "small" for i in range(20)}
+    candidates["last"] = "SYNTHETIC" * 400
+    gateway = install_gateway({"choice": choice_answer("none", 1.0, {"none": 1.0}), "exists": noul_answer(0.0)})
+    with patch.object(gateway, "evaluate", wraps=gateway.evaluate) as evaluate:
+        result = server.jev_match("query", candidates, window=20)
+    assert result["status"] == 400
+    evaluate.assert_not_called()
+    assert "SYNTHETIC" not in json.dumps(result)
 
 
 def test_match_request_budget_caps_large_candidates(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -199,3 +199,27 @@ def test_missing_key_still_lists_tools_and_returns_401() -> None:
 
 def test_ask_schema_publishes_discriminated_question_shapes() -> None:
     asyncio.run(_assert_ask_schema_publishes_question_union())
+
+
+def test_match_window_preflight_through_stdio() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        environment["JEV_MCP_MAX_REQUEST_CHARS"] = "5000"
+        candidates = {str(i): "small" for i in range(20)}
+        candidates["last"] = "SYNTHETIC" * 400
+        async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
+            async with ClientSession(read_stream, write_stream) as session:
+                await session.initialize()
+                result = await session.call_tool(
+                    "jev_match", {"query": "query", "candidates": candidates, "window": 20}
+                )
+                assert isinstance(result, CallToolResult)
+                assert result.is_error is False
+                envelope = _as_object(json.loads(_text_result(result)))
+                assert envelope["status"] == 400
+                detail = _as_object(_as_object_list(envelope["details"])[0])
+                assert detail["loc"] == ["request", "window", "2"]
+                assert "SYNTHETIC" not in _text_result(result)
+
+    asyncio.run(check())

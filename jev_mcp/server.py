@@ -606,20 +606,31 @@ def _top3(choice: ChoiceAnswerData, candidates: Mapping[str, str]) -> list[JSONV
     ]
 
 
-def _evaluate_match_window(
-    client: JevClient,
+@dataclass(frozen=True)
+class PreparedWindow:
+    candidates: dict[str, str]
+    state: StateValue
+    questions: dict[str, SDKQuestion]
+
+
+def _prepare_match_window(
     query: str,
     candidates: dict[str, str],
     instruction: str | None,
-) -> tuple[SystemOneData, WindowMatch]:
+    number: int,
+) -> PreparedWindow:
     state = _state_object({"query": query, "candidates": candidates})
     questions_to_ask = _match_questions(candidates, instruction)
-    _validate_request_size(state, questions_to_ask, loc=("request", "window"))
-    data = _response_data(client.evaluate(state=state, questions=questions_to_ask))
+    _validate_request_size(state, questions_to_ask, loc=("request", "window", str(number)))
+    return PreparedWindow(candidates, state, questions_to_ask)
+
+
+def _evaluate_match_window(client: JevClient, window: PreparedWindow) -> tuple[SystemOneData, WindowMatch]:
+    data = _response_data(client.evaluate(state=window.state, questions=window.questions))
     choice = _choice_answer(data, "choice")
     exists = _noul_answer(data, "exists").noul
-    _selected_candidate(choice, candidates)
-    return data, WindowMatch(candidates=candidates, choice=choice, exists=exists)
+    _selected_candidate(choice, window.candidates)
+    return data, WindowMatch(candidates=window.candidates, choice=choice, exists=exists)
 
 
 def _final_match_choice(
@@ -911,29 +922,35 @@ def jev_match(
                 f"candidates exceeds JEV_MCP_MATCH_MAX_CANDIDATES limit of {max_candidates} entries",
                 loc=("candidates",),
             )
-        client = get_client()
-        items: list[tuple[str, str]] = list(request.candidates.items())
+        items = list(request.candidates.items())
         chunk_size = min(request.window, questions.MATCH_MAX_WINDOW)
-        chunks: list[list[tuple[str, str]]] = [
-            items[start : start + chunk_size] for start in range(0, len(items), chunk_size)
-        ]
-
         deadline = started + _match_deadline_seconds()
+        # Each candidate appears in both state and criteria. Even if the total input
+        # fits, a later window can exceed the limit. Check all known windows before
+        # spending any calls. Finalist requests depend on the answers and are checked later.
+        starts = range(0, len(items), chunk_size)
+        windows: list[PreparedWindow] = []
+        for number, start in enumerate(starts, 1):
+            _check_match_deadline(deadline, windows_completed=0, windows_total=len(starts))
+            candidates_in_window = dict(items[start : start + chunk_size])
+            windows.append(_prepare_match_window(request.query, candidates_in_window, request.question, number))
+
+        client = get_client()
         responses: list[SystemOneData] = []
         window_matches: list[WindowMatch] = []
-        for chunk in chunks:
+        for prepared in windows:
             _check_match_deadline(
                 deadline,
                 windows_completed=len(window_matches),
-                windows_total=len(chunks),
+                windows_total=len(windows),
             )
-            data, match = _evaluate_match_window(client, request.query, dict(chunk), request.question)
+            data, match = _evaluate_match_window(client, prepared)
             responses.append(data)
             window_matches.append(match)
             _check_match_deadline(
                 deadline,
                 windows_completed=len(window_matches),
-                windows_total=len(chunks),
+                windows_total=len(windows),
             )
 
         source_match = max(window_matches, key=lambda match: match.exists)
@@ -952,7 +969,7 @@ def jev_match(
                 responses,
                 deadline=deadline,
                 windows_completed=len(window_matches),
-                windows_total=len(chunks),
+                windows_total=len(windows),
             )
             if final_choice is None:
                 selected = None

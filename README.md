@@ -160,7 +160,10 @@ The measurements below come from a field-service company's production data.
 The default serialized request budget is 120,000 characters for the state and questions sent to the service. Set
 `JEV_MCP_MAX_REQUEST_CHARS` to use a different positive limit. `JEV_MCP_MAX_STATE_CHARS` remains accepted as a
 compatibility alias for one release. For `jev_match`, the budget applies to the full candidate input and to each
-serialized candidate window.
+serialized candidate window. All initial windows are checked before the first
+provider request. A size error at `["request", "window", "2"]` means the second window was too large:
+shorten the descriptions or reduce `window`. Finalist requests depend on earlier answers, so they
+are checked separately once the finalists are known.
 The service provider has not published rate limits. What we observed on one early-access key: small requests ran at
 160 per second with flat latency and no rate-limit responses, while a sustained run of about 40 requests per second
 at 1,700 tokens each drew 429s after three minutes. Treat the limit as tokens per minute rather than requests per
