@@ -395,9 +395,12 @@ def _validate_choice_answer(choice: ChoiceAnswerData, allowed: Collection[str]) 
         raise InvalidToolResponseError()
 
 
-def _validate_score_answer(score: ScoreAnswerData, levels: Collection[str]) -> None:
+def _validate_score_answer(score: ScoreAnswerData, levels: Collection[object]) -> None:
+    # Fractional positions are valid, but normalization must stay within [0, 1].
+    if not 0 <= score.score <= len(levels) - 1:
+        raise InvalidToolResponseError()
     allowed = {str(index) for index, _ in enumerate(levels)}
-    if not set(score.legend).issubset(allowed):
+    if not set(score.legend).issubset(allowed) or not set(score.probabilities).issubset(allowed):
         raise InvalidToolResponseError()
 
 
@@ -405,6 +408,8 @@ def _validate_ask_answers(data: SystemOneData, asked_questions: Mapping[str, Ask
     for question_id, question in asked_questions.items():
         if isinstance(question, AskChoiceQuestion):
             _validate_choice_answer(_choice_answer(data, question_id), question.criteria)
+        elif isinstance(question, AskScoreQuestion):
+            _validate_score_answer(_score_answer(data, question_id), question.criteria)
 
 
 def _label_criteria(labels: Mapping[str, str | LabelDescription]) -> dict[str, JSONContent | None]:

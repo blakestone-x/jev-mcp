@@ -562,6 +562,46 @@ def test_score_rejects_provider_legend_outside_levels(
     }
 
 
+@pytest.mark.parametrize("position", [-0.1, 2.1])
+def test_score_and_ask_reject_positions_outside_the_rubric(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    position: float,
+) -> None:
+    levels = ["low", "medium", "high"]
+    install_gateway({"score": score_answer(position, level_count=len(levels))})
+
+    for result in (
+        server.jev_score("text", levels, "severity"),
+        server.jev_ask("text", {"score": {"type": "score", "criteria": levels}}),
+    ):
+        assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+
+
+@pytest.mark.parametrize("field", ["legend", "probabilities"])
+def test_ask_rejects_score_keys_outside_the_rubric(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    field: str,
+) -> None:
+    answer = score_answer(1.0, level_count=2)
+    cast(dict[str, object], answer[field])["2"] = "extra" if field == "legend" else 0.0
+    install_gateway({"severity": answer})
+
+    result = server.jev_ask("text", {"severity": {"type": "score", "criteria": ["low", "high"]}})
+    assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+
+
+def test_score_and_ask_preserve_fractional_positions(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    levels = ["low", "medium", "high"]
+    install_gateway({"score": score_answer(1.5, level_count=len(levels))})
+
+    result = server.jev_score("text", levels, "severity")
+    assert as_object(result["answers"])["normalized"] == pytest.approx(0.75)
+    raw = server.jev_ask("text", {"score": {"type": "score", "criteria": levels}})
+    assert as_object(as_object(raw["answers"])["score"])["score"] == pytest.approx(1.5)
+
+
 def test_ask_rejects_provider_choice_outside_criteria(
     install_gateway: Callable[[dict[str, object]], JevClient],
 ) -> None:
