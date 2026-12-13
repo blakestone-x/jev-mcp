@@ -29,7 +29,7 @@ from typesafe_sdk import (
     TypeSafeRateLimitError,
 )
 
-from . import questions
+from . import __version__, questions
 from .client import ConfigurationError, JevClient, SDKQuestion, get_client
 from .models import (
     AskChoiceQuestion,
@@ -73,7 +73,7 @@ FastMCP = MCPServer
 
 mcp = FastMCP(
     name="jev",
-    version="0.2.1",
+    version=__version__,
     description="Typed judgments over a closed answer set.",
     log_level="WARNING",
 )

@@ -1,10 +1,24 @@
 """Run the Jev MCP server over stdio."""
 
-from .server import mcp
+import argparse
+
+from . import __version__
 
 
 def main() -> None:
-    """Start the MCP server using the official stdio transport."""
+    """Show local diagnostics or start the official stdio transport."""
+
+    parser = argparse.ArgumentParser(
+        prog="jev-mcp",
+        description="Start the Jev MCP server over stdio. With no arguments it waits for an MCP client on stdin.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    _, unknown = parser.parse_known_args()
+    if unknown:
+        parser.error("unexpected arguments; see --help")
+
+    from .server import mcp
 
     mcp.run("stdio")
 

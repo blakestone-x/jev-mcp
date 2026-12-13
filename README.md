@@ -50,6 +50,10 @@ before rewriting an existing Codex configuration.
 
 The install examples pin the public `v0.2.1` tag. Omitting the tag tracks the repository's default branch instead.
 
+With no arguments the server waits silently for an MCP client on stdin. On the default branch, use
+`jev-mcp --help` or `jev-mcp --version` to check an installation without starting the server.
+The same flags work with `python -m jev_mcp`. Neither check needs a key or calls the provider.
+
 ## Worked example
 
 This call classifies one state containing five support-ticket texts against one label map. It returns one label
