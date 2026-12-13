@@ -267,27 +267,31 @@ class SystemOneData(_StrictModel):
     answers: dict[str, JSONValue]
 
 
+# Validate each reported value without requiring a dense distribution.
+UnitInterval: TypeAlias = Annotated[float, Field(ge=0, le=1)]
+
+
 class ChoiceAnswerData(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
     choice: str
-    confidence: float
-    probabilities: dict[str, float]
+    confidence: UnitInterval
+    probabilities: dict[str, UnitInterval]
 
 
 class ScoreAnswerData(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
     score: float
-    confidence: float
+    confidence: UnitInterval
     legend: dict[str, JSONValue]
-    probabilities: dict[str, float]
+    probabilities: dict[str, UnitInterval]
 
 
 class NoulAnswerData(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
-    noul: float = Field(ge=0, le=1)
+    noul: UnitInterval
 
 
 class HealthModelData(_StrictModel):

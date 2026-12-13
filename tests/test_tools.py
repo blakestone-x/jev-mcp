@@ -151,6 +151,41 @@ def test_classify_band_thresholds(
     assert as_object(result["answers"])["band"] == expected_band
 
 
+@pytest.mark.parametrize("value", [-0.01, 1.01])
+@pytest.mark.parametrize("field", ["confidence", "probabilities"])
+def test_invalid_provider_probabilities_cannot_drive_a_decision(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    field: str,
+    value: float,
+) -> None:
+    choice = choice_answer("yes", 0.99, {"yes": 0.99})
+    score = score_answer(1.5, level_count=3)
+    choice[field] = value if field == "confidence" else {"yes": 0.99, "no": value}
+    score[field] = value if field == "confidence" else {"0": value}
+    install_gateway({"choice": choice, "score": score, "exists": noul_answer(0.95)})
+    options = {"yes": "yes", "no": "no"}
+    levels = ["low", "medium", "high"]
+    for result in (
+        server.jev_classify("text", options),
+        server.jev_match("text", options),
+        server.jev_score("text", levels, "severity"),
+        server.jev_ask("text", {"choice": {"type": "choice", "criteria": options}}),
+        server.jev_ask("text", {"score": {"type": "score", "criteria": levels}}),
+    ):
+        assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+
+
+def test_probability_bounds_are_inclusive_and_allow_sparse_answers(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    score = score_answer(1.5, confidence=0.0, level_count=3)
+    score["probabilities"] = {"0": 0.0}
+    install_gateway({"choice": choice_answer("yes", 1.0, {"yes": 1.0}), "score": score})
+    assert server.jev_classify("text", {"yes": "yes", "no": "no"})["ok"] is True
+    result = server.jev_score("text", ["low", "medium", "high"], "severity")
+    assert as_object(result["answers"])["normalized"] == pytest.approx(0.75)
+
+
 def test_classify_ensemble_marks_disagreement_for_review(monkeypatch: pytest.MonkeyPatch) -> None:
     orders: list[list[str]] = []
 
