@@ -270,6 +270,7 @@ def test_score_and_raw_ask_return_sdk_answers(
     ask_answers = as_object(ask_result["answers"])
     assert score_answers["score"] == 2.0
     assert score_answers["normalized"] == pytest.approx(1.0)
+    assert set(ask_answers) == {"q"}  # The provider also sent an unrequested score.
     assert as_object(ask_answers["q"])["noul"] == pytest.approx(0.75)
 
 
@@ -638,6 +639,7 @@ def test_ask_accepts_complete_mixed_answers_in_any_order(
     })
     assert result["ok"] is True
     answers = as_object(result["answers"])
+    assert list(answers) == ["flag", "grade"]
     assert as_object(answers["flag"])["noul"] == 0.0
     assert as_object(answers["grade"])["score"] == 0.5
 

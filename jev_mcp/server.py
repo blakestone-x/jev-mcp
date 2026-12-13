@@ -721,7 +721,8 @@ def jev_ask(state: ToolStateArgument, questions: AskQuestionsArgument) -> JSONOb
 
     def build_payload(data: SystemOneData) -> JSONValue:
         _validate_ask_answers(data, request.questions)
-        return data.answers
+        # Only requested IDs were validated; never forward unrelated judgments.
+        return {key: data.answers[key] for key in request.questions}
 
     return _run_evaluation(
         state=request.state,
