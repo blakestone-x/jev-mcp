@@ -10,7 +10,7 @@ import random
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from time import perf_counter
-from typing import TypeAlias, cast
+from typing import TypeAlias, TypeVar, cast
 
 import msgspec
 from mcp.server import MCPServer
@@ -94,6 +94,10 @@ class InvalidToolInputError(ValueError):
         self.loc = loc
 
 
+class InvalidProviderAnswerError(ValueError):
+    """A requested answer was absent or did not match the question's type."""
+
+
 class InvalidToolResponseError(ValueError):
     """A safe error for a provider answer outside the submitted answer set."""
 
@@ -171,7 +175,7 @@ def _failure(error: Exception) -> JSONObject:
         result = {"ok": False, "status": 504, "error": "TypeSafe request timed out"}
     elif isinstance(error, TypeSafeAPIConnectionError):
         result = {"ok": False, "status": 503, "error": "TypeSafe service unavailable"}
-    elif isinstance(error, TypeSafeAPIResponseValidationError):
+    elif isinstance(error, (TypeSafeAPIResponseValidationError, InvalidProviderAnswerError)):
         result = {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
     elif isinstance(error, TypeSafeRateLimitError):
         result = {"ok": False, "status": 429, "error": "TypeSafe API request failed"}
@@ -371,23 +375,28 @@ def _run_ensemble_evaluation(
         return _failure(error)
 
 
-def _answer(data: SystemOneData, question_id: str) -> dict[str, JSONValue]:
-    raw = data.answers.get(question_id)
-    if not isinstance(raw, dict):
-        raise ValueError(f"missing answer {question_id}")
-    return raw
+_Answer = TypeVar("_Answer", bound=BaseModel)
+
+
+def _answer(data: SystemOneData, question_id: str, model: type[_Answer]) -> _Answer:
+    # The SDK parses each answer independently, not against the original
+    # question. A missing or mismatched reply is not a caller input error.
+    try:
+        return model.model_validate(data.answers.get(question_id))
+    except ValidationError as error:
+        raise InvalidProviderAnswerError() from error
 
 
 def _choice_answer(data: SystemOneData, question_id: str) -> ChoiceAnswerData:
-    return ChoiceAnswerData.model_validate(_answer(data, question_id))
+    return _answer(data, question_id, ChoiceAnswerData)
 
 
 def _score_answer(data: SystemOneData, question_id: str) -> ScoreAnswerData:
-    return ScoreAnswerData.model_validate(_answer(data, question_id))
+    return _answer(data, question_id, ScoreAnswerData)
 
 
 def _noul_answer(data: SystemOneData, question_id: str) -> NoulAnswerData:
-    return NoulAnswerData.model_validate(_answer(data, question_id))
+    return _answer(data, question_id, NoulAnswerData)
 
 
 def _validate_choice_answer(choice: ChoiceAnswerData, allowed: Collection[str]) -> None:
@@ -411,6 +420,8 @@ def _validate_ask_answers(data: SystemOneData, asked_questions: Mapping[str, Ask
             _validate_choice_answer(_choice_answer(data, question_id), question.criteria)
         elif isinstance(question, AskScoreQuestion):
             _validate_score_answer(_score_answer(data, question_id), question.criteria)
+        else:
+            _noul_answer(data, question_id)
 
 
 def _label_criteria(labels: Mapping[str, str | LabelDescription]) -> dict[str, JSONContent | None]:

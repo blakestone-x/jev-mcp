@@ -559,6 +559,54 @@ def test_classify_rejects_probability_for_an_unsubmitted_label(
     assert server.jev_classify("text", labels, add_other=True, ensemble=ensemble)["ok"] is True
 
 
+@pytest.mark.parametrize("kind", ["noul", "choice", "score"])
+@pytest.mark.parametrize("missing", [True, False])
+def test_ask_requires_each_requested_answer_in_its_original_type(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    kind: str,
+    missing: bool,
+) -> None:
+    answers: dict[str, object] = {"first": noul_answer(0.25)}
+    if not missing:
+        answers["second"] = choice_answer("yes", 0.9, {"yes": 0.9}) if kind == "noul" else noul_answer(0.9)
+    install_gateway(answers)
+    question: dict[str, object] = {"type": kind, "instructions": "Check the second item."}
+    if kind == "choice":
+        question["criteria"] = {"yes": "yes", "no": "no"}
+    elif kind == "score":
+        question["criteria"] = ["low", "high"]
+    result = server.jev_ask("text", {
+        "first": {"type": "noul", "instructions": "Check the first item."},
+        "second": question,
+    })
+    assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+
+
+@pytest.mark.parametrize("probability", [-0.01, 1.01])
+def test_raw_and_wrapped_noul_reject_invalid_probabilities(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    probability: float,
+) -> None:
+    install_gateway({"flag": noul_answer(probability)})
+    expected = {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+    assert server.jev_ask("text", {"flag": {"type": "noul", "instructions": "Check the item."}}) == expected
+    assert server.jev_check("text", {"flag": "Check the item."}) == expected
+
+
+def test_ask_accepts_complete_mixed_answers_in_any_order(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    install_gateway({"grade": score_answer(0.5, level_count=2), "flag": noul_answer(0.0)})
+    result = server.jev_ask("text", {
+        "flag": {"type": "noul", "instructions": "Check the item."},
+        "grade": {"type": "score", "criteria": ["low", "high"]},
+    })
+    assert result["ok"] is True
+    answers = as_object(result["answers"])
+    assert as_object(answers["flag"])["noul"] == 0.0
+    assert as_object(answers["grade"])["score"] == 0.5
+
+
 def test_ask_rejects_probability_for_an_unsubmitted_option(
     install_gateway: Callable[[dict[str, object]], JevClient],
 ) -> None:

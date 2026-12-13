@@ -287,7 +287,7 @@ class ScoreAnswerData(BaseModel):
 class NoulAnswerData(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
-    noul: float
+    noul: float = Field(ge=0, le=1)
 
 
 class HealthModelData(_StrictModel):
