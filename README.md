@@ -185,7 +185,10 @@ validate thresholds and outputs against your own data, and keep consequential ac
 `JEV_MCP_MATCH_MAX_CANDIDATES` to change the candidate cap. For `n` candidates, the normal billed request count is
 `ceil(n / window) + 1`: one request per window plus one finalist-selection request. A single-window call may need
 only its initial request, and a call with no finalists may omit the extra request. `exists` is the maximum of the
-per-window values, so more windows can inflate it; inspect `windows` and `exists_by_window` too. The match deadline is
+per-window values, so more windows can inflate it; inspect `windows` and `exists_by_window` too.
+`best_window_exists` is the score of the original window containing `best_id`, or `null` on abstention. The
+`match` band requires that score to reach 0.70 and final confidence to reach 0.50. A strong score in another
+window can trigger `review`, but cannot qualify the winner as a match. The match deadline is
 45 seconds by default and can be changed with `JEV_MCP_MATCH_DEADLINE_S`.
 
 Set `JEV_MCP_MODEL` to select the model; it defaults to `jev-latest`. The timeout contract is: a single tool call can take up to about 30 seconds when the service is degraded; `jev_classify(ensemble=true)` can take about 60 seconds because it makes two sequential evaluations; `jev_match` can take up to its deadline. SDK attempts use an 8-second HTTP timeout and a 20-second retry budget.

@@ -322,7 +322,11 @@ def test_screen_rejects_invalid_risk_before_deciding(
     assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
 
 
-def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("winner_exists", "band"),
+    [(0.80, "match"), (0.70, "match"), (0.69, "review"), (0.10, "review")],
+)
+def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch, winner_exists: float, band: str) -> None:
     candidates = {f"candidate-{index}": f"Candidate text {index}" for index in range(450)}
     calls: list[tuple[int, bool]] = []
 
@@ -336,9 +340,9 @@ def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
 
         if "exists" in question_map:
             if ids[0] == "candidate-0":
-                selected, exists = ids[0], 0.55
+                selected, exists = ids[0], 0.95
             elif ids[0] == "candidate-200":
-                selected, exists = "candidate-250", 0.80
+                selected, exists = "candidate-250", winner_exists
             else:
                 selected, exists = ids[-1], 0.40
             answers = {
@@ -380,16 +384,17 @@ def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert answers["best_id"] == "candidate-250"
     assert answers["best_text"] == "Candidate text 250"
     assert answers["confidence"] == pytest.approx(0.88)
-    assert answers["exists"] == pytest.approx(0.80)
+    assert answers["exists"] == pytest.approx(0.95)
+    assert answers["band"] == band
+    assert answers["best_window_exists"] == pytest.approx(winner_exists)
     assert answers["abstain_probability"] == pytest.approx(0.0)
     assert answers["windows"] == 3
-    assert answers["exists_by_window"] == pytest.approx([0.55, 0.80, 0.40])
+    assert answers["exists_by_window"] == pytest.approx([0.95, winner_exists, 0.40])
     assert answers["top3"] == [
         {"id": "candidate-250", "probability": 0.88},
         {"id": "candidate-0", "probability": 0.07},
         {"id": "candidate-449", "probability": 0.05},
     ]
-    assert answers["band"] == "match"
     assert answers["best_id"] is not None
     assert as_object(result["usage"])["input_tokens"] == 40
 
@@ -437,6 +442,7 @@ def test_match_abstention_omits_confidence_and_reports_none_probability(
     answers = as_object(result["answers"])
     assert answers["best_id"] is None
     assert answers["best_text"] is None
+    assert answers["best_window_exists"] is None
     assert answers["confidence"] is None
     assert answers["abstain_probability"] == pytest.approx(0.90)
     assert answers["band"] == "review"
