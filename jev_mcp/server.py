@@ -65,7 +65,6 @@ logger = logging.getLogger("jev_mcp")
 JSONObject: TypeAlias = dict[str, JSONValue]
 ToolStateArgument: TypeAlias = str | dict[str, object] | list[object] | int | float | bool | None
 PayloadBuilder: TypeAlias = Callable[[SystemOneData], JSONValue]
-EnsemblePayloadBuilder: TypeAlias = Callable[[SystemOneData, SystemOneData], JSONValue]
 
 # MCP 2.2 calls the server class MCPServer; this local name keeps the import
 # stable for code that imported the server class from this module.
@@ -347,30 +346,6 @@ def _run_evaluation(
         response = get_client().evaluate(state=state, questions=questions_to_ask)
         data = _response_data(response)
         return _success(data, build_payload(data), started)
-    except Exception as error:
-        return _failure(error)
-
-
-def _run_ensemble_evaluation(
-    *,
-    state: StateValue,
-    first_questions: Mapping[str, SDKQuestion],
-    second_questions: Mapping[str, SDKQuestion],
-    build_payload: EnsemblePayloadBuilder,
-    started: float,
-) -> JSONObject:
-    try:
-        _validate_request_size(state, first_questions)
-        _validate_request_size(state, second_questions)
-        client = get_client()
-        first_data = _response_data(client.evaluate(state=state, questions=first_questions))
-        second_data = _response_data(client.evaluate(state=state, questions=second_questions))
-        return _success(
-            first_data,
-            build_payload(first_data, second_data),
-            started,
-            additional_data=(second_data,),
-        )
     except Exception as error:
         return _failure(error)
 
@@ -770,12 +745,17 @@ def jev_classify(
     except Exception as error:
         return _failure(error)
 
+    allowed_choices = set(criteria)
+
+    def validated_choice(data: SystemOneData) -> ChoiceAnswerData:
+        choice = _choice_answer(data, "choice")
+        _validate_choice_answer(choice, allowed_choices)
+        return choice
+
     if not request.ensemble:
-        allowed_choices = set(criteria)
 
         def build_payload(data: SystemOneData) -> JSONValue:
-            choice = _choice_answer(data, "choice")
-            _validate_choice_answer(choice, allowed_choices)
+            choice = validated_choice(data)
             return _choice_payload(choice, band=_classify_band(choice.confidence))
 
         return _run_evaluation(
@@ -792,26 +772,22 @@ def jev_classify(
         )
     }
 
-    allowed_choices = set(criteria)
-
-    def build_ensemble_payload(first_data: SystemOneData, second_data: SystemOneData) -> JSONValue:
-        primary = _choice_answer(first_data, "choice")
-        alternate = _choice_answer(second_data, "choice")
-        _validate_choice_answer(primary, allowed_choices)
-        _validate_choice_answer(alternate, allowed_choices)
+    try:
+        _validate_request_size(request.state, first_questions)
+        _validate_request_size(request.state, second_questions)
+        client = get_client()
+        first_data = _response_data(client.evaluate(state=request.state, questions=first_questions))
+        # A second evaluation cannot recover an invalid primary judgment.
+        primary = validated_choice(first_data)
+        second_data = _response_data(client.evaluate(state=request.state, questions=second_questions))
+        alternate = validated_choice(second_data)
         agreement = primary.choice == alternate.choice
         payload = _choice_payload(primary, band=_classify_band(primary.confidence) if agreement else "review")
         payload["agreement"] = agreement
         payload["alternate_choice"] = alternate.choice
-        return payload
-
-    return _run_ensemble_evaluation(
-        state=request.state,
-        first_questions=first_questions,
-        second_questions=second_questions,
-        build_payload=build_ensemble_payload,
-        started=started,
-    )
+        return _success(first_data, payload, started, additional_data=(second_data,))
+    except Exception as error:
+        return _failure(error)
 
 
 @mcp.tool()

@@ -1123,3 +1123,41 @@ def test_state_text_never_enters_logs(caplog: pytest.LogCaptureFixture, monkeypa
 
     assert result["ok"] is False
     assert state_text not in "\n".join(record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize("invalid_round", [1, 2])
+@pytest.mark.parametrize("bad_choice", [noul_answer(0.5), choice_answer("unknown", 0.8, {"unknown": 0.8})])
+def test_ensemble_stops_at_first_invalid_response(
+    invalid_round: int, bad_choice: dict[str, object], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        if calls > invalid_round:
+            return httpx2.Response(429)
+        choice = bad_choice if calls == invalid_round else choice_answer("a", 0.9, {"a": 0.9})
+        return httpx2.Response(
+            200,
+            json={
+                "model": "jev-test",
+                "usage": {"input_tokens": 10, "output_tokens": 0},
+                "answers": {"choice": choice},
+            },
+        )
+
+    sdk_client = TypeSafeClient(
+        api_key="unit-test-key",
+        retry=RetryPolicy(max_retries=0),
+        transport=httpx2.MockTransport(handler),
+    )
+    gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
+    monkeypatch.setattr(server, "get_client", lambda: gateway)
+    try:
+        result = server.jev_classify("text", {"a": "first", "b": "second"}, ensemble=True)
+    finally:
+        sdk_client.close()
+
+    assert calls == invalid_round
+    assert result["status"] == 502
