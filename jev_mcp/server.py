@@ -194,7 +194,10 @@ def _response_data(response: SystemOneResponse) -> SystemOneData:
     """Convert the SDK's frozen response into a typed JSON boundary."""
 
     builtins: object = _sdk_to_builtins(response)
-    return SystemOneData.model_validate(builtins)
+    try:
+        return SystemOneData.model_validate(builtins)
+    except ValidationError as error:
+        raise InvalidProviderAnswerError() from error
 
 
 def _sdk_enc_hook(value: object) -> object:

@@ -255,8 +255,8 @@ class HealthInput(_StrictModel):
 class UsageData(_StrictModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
-    input_tokens: int | None = None
-    output_tokens: int | None = None
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
 
 
 class SystemOneData(_StrictModel):

@@ -1183,3 +1183,40 @@ def test_ensemble_stops_at_first_invalid_response(
 
     assert calls == invalid_round
     assert result["status"] == 502
+
+
+@pytest.mark.parametrize("counter", ["input_tokens", "output_tokens"])
+def test_negative_token_count_never_offsets_ensemble_usage(
+    monkeypatch: pytest.MonkeyPatch, counter: str
+) -> None:
+    calls = 0
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        usage = {"input_tokens": 100, "output_tokens": 10}
+        if calls == 2:
+            usage[counter] = -5
+        return httpx2.Response(
+            200,
+            json={
+                "model": "jev-test",
+                "usage": usage,
+                "answers": {"choice": choice_answer("repair", 0.9, {"repair": 0.9, "inspect": 0.1})},
+            },
+        )
+
+    sdk_client = TypeSafeClient(
+        api_key="unit-test-key",
+        retry=RetryPolicy(max_retries=0),
+        transport=httpx2.MockTransport(handler),
+    )
+    try:
+        gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
+        monkeypatch.setattr(server, "get_client", lambda: gateway)
+        result = server.jev_classify("repair", {"repair": "repair", "inspect": "inspect"}, ensemble=True)
+    finally:
+        sdk_client.close()
+
+    assert calls == 2
+    assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
