@@ -7,7 +7,7 @@ import logging
 import math
 import os
 import random
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from time import perf_counter
 from typing import TypeAlias, TypeVar, cast
@@ -311,6 +311,16 @@ def _check_match_deadline(deadline: float, *, windows_completed: int, windows_to
         raise MatchDeadlineExceeded(windows_completed, windows_total)
 
 
+def _token_total(counts: Iterable[int | None]) -> int | None:
+    """A missing count makes the total unknown, not zero."""
+    total = 0
+    for count in counts:
+        if count is None:
+            return None
+        total += count
+    return total
+
+
 def _success(
     data: SystemOneData,
     answers: JSONValue,
@@ -321,12 +331,12 @@ def _success(
     """Build a success envelope; the default is the published early-access input price and may change."""
 
     all_data = (data, *additional_data)
-    input_tokens = sum(item.usage.input_tokens or 0 for item in all_data)
-    output_tokens = sum(item.usage.output_tokens or 0 for item in all_data)
+    input_tokens = _token_total(item.usage.input_tokens for item in all_data)
+    output_tokens = _token_total(item.usage.output_tokens for item in all_data)
     usage: JSONObject = {
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
-        "est_cost_usd": input_tokens * _price_per_mtok() / 1_000_000,
+        "est_cost_usd": None if input_tokens is None else input_tokens * _price_per_mtok() / 1_000_000,
     }
     return {
         "ok": True,

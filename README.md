@@ -108,6 +108,10 @@ The response is an ordinary MCP structured result with a stable envelope:
 }
 ```
 
+If any evaluation omits a token count or reports it as `null`, that usage total is `null`, not a partial sum.
+Missing input counts also make `est_cost_usd` unknown (`null`). Missing output counts do not affect the
+input-only estimate. Explicit zeros count as reported.
+
 ## Tools
 
 | tool | use it for | not for |

@@ -1185,18 +1185,15 @@ def test_ensemble_stops_at_first_invalid_response(
     assert result["status"] == 502
 
 
-@pytest.mark.parametrize("counter", ["input_tokens", "output_tokens"])
-def test_negative_token_count_never_offsets_ensemble_usage(
-    monkeypatch: pytest.MonkeyPatch, counter: str
-) -> None:
+def classify_with_second_usage(
+    monkeypatch: pytest.MonkeyPatch, second_usage: dict[str, int | None]
+) -> Mapping[str, object]:
     calls = 0
 
     def handler(_request: httpx2.Request) -> httpx2.Response:
         nonlocal calls
         calls += 1
-        usage = {"input_tokens": 100, "output_tokens": 10}
-        if calls == 2:
-            usage[counter] = -5
+        usage = {"input_tokens": 100, "output_tokens": 10} if calls == 1 else second_usage
         return httpx2.Response(
             200,
             json={
@@ -1219,4 +1216,36 @@ def test_negative_token_count_never_offsets_ensemble_usage(
         sdk_client.close()
 
     assert calls == 2
+    return result
+
+
+@pytest.mark.parametrize("counter", ["input_tokens", "output_tokens"])
+def test_negative_token_count_never_offsets_ensemble_usage(
+    monkeypatch: pytest.MonkeyPatch, counter: str
+) -> None:
+    usage: dict[str, int | None] = {"input_tokens": 100, "output_tokens": 10}
+    usage[counter] = -5
+    result = classify_with_second_usage(monkeypatch, usage)
     assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+
+
+@pytest.mark.parametrize(
+    ("second", "inputs", "outputs"),
+    [
+        ({"output_tokens": 2}, None, 12),
+        ({"input_tokens": 50, "output_tokens": None}, 150, None),
+        ({"input_tokens": 0, "output_tokens": 0}, 100, 10),
+        ({}, None, None),
+    ],
+)
+def test_ensemble_does_not_present_partial_usage_as_total(
+    monkeypatch: pytest.MonkeyPatch, second: dict[str, int | None], inputs: int | None, outputs: int | None
+) -> None:
+    monkeypatch.setenv("JEV_MCP_PRICE_PER_MTOK", "1")
+    result = classify_with_second_usage(monkeypatch, second)
+    assert result["ok"] is True
+    assert as_object(result["usage"]) == {
+        "input_tokens": inputs,
+        "output_tokens": outputs,
+        "est_cost_usd": None if inputs is None else pytest.approx(inputs / 1_000_000),
+    }
