@@ -276,7 +276,7 @@ def test_score_and_raw_ask_return_sdk_answers(
 
 @pytest.mark.parametrize(
     ("risk", "noul_probability", "expected"),
-    [(2.1, 0.0, "block"), (0.5, 0.4, "review"), (1.2, 0.0, "review")],
+    [(0.0, 0.0, "pass"), (0.5, 0.4, "review"), (1.2, 0.0, "review"), (2.1, 0.0, "block"), (3.0, 0.0, "block")],
 )
 def test_screen_gate_uses_risk_then_nouls(
     risk: float,
@@ -298,6 +298,28 @@ def test_screen_gate_uses_risk_then_nouls(
     assert screen_answers["risk_confidence"] == pytest.approx(0.82)
     if noul_probability:
         assert screen_answers["reasons"] == {"requests_secrets_or_exfil": 0.4}
+
+
+@pytest.mark.parametrize(
+    "risk",
+    [
+        score_answer(-0.1),
+        score_answer(3.1),
+        {**score_answer(0.0), "legend": {"4": "outside"}},
+        {**score_answer(0.0), "probabilities": {"4": 1.0}},
+    ],
+)
+def test_screen_rejects_invalid_risk_before_deciding(
+    risk: dict[str, object],
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    answers: dict[str, object] = {key: noul_answer(0.0) for key in server.questions.SCREEN_NOULS}
+    answers["risk"] = risk
+    install_gateway(answers)
+
+    result = server.jev_screen("untrusted text")
+
+    assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
 
 
 def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch) -> None:

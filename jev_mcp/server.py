@@ -1024,6 +1024,7 @@ def jev_screen(text: ToolStateArgument, source: str | None = None) -> JSONObject
         noul_ids = list(questions.SCREEN_NOULS)
         nouls = _noul_values(data, noul_ids)
         risk = _score_answer(data, "risk")
+        _validate_score_answer(risk, questions.SCREEN_RISK_LEVELS)
         if risk.score >= questions.SCREEN_VERDICT_THRESHOLDS["block_risk"]:
             verdict = "block"
         elif (
