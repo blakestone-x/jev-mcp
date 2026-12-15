@@ -387,7 +387,7 @@ def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch, winner_ex
     assert answers["exists"] == pytest.approx(0.95)
     assert answers["band"] == band
     assert answers["best_window_exists"] == pytest.approx(winner_exists)
-    assert answers["abstain_probability"] == pytest.approx(0.0)
+    assert answers["abstain_probability"] is None
     assert answers["windows"] == 3
     assert answers["exists_by_window"] == pytest.approx([0.95, winner_exists, 0.40])
     assert answers["top3"] == [
@@ -426,6 +426,22 @@ def test_match_band_match_always_has_a_selected_candidate(
     answers = as_object(result["answers"])
     if answers["band"] == "match":
         assert answers["best_id"] is not None
+
+
+@pytest.mark.parametrize("reported", [None, 0.0, 0.1])
+def test_match_distinguishes_missing_abstention_probability_from_zero(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    reported: float | None,
+) -> None:
+    probabilities = {"candidate": 0.9}
+    if reported is not None:
+        probabilities["none"] = reported
+    install_gateway({"choice": choice_answer("candidate", 0.9, probabilities), "exists": noul_answer(0.8)})
+
+    answers = as_object(server.jev_match("query", {"candidate": "candidate"})["answers"])
+    assert answers["abstain_probability"] == reported
+    assert answers["best_id"] == "candidate"
+    assert answers["band"] == "match"
 
 
 def test_match_abstention_omits_confidence_and_reports_none_probability(
