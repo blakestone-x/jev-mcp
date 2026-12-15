@@ -1304,3 +1304,47 @@ def test_unrepresentable_estimate_preserves_usage(monkeypatch: pytest.MonkeyPatc
     result = classify_with_second_usage(monkeypatch, {"input_tokens": 2_000_000, "output_tokens": 2})
     assert result["ok"] is True
     assert as_object(result["usage"]) == {"input_tokens": 2_000_100, "output_tokens": 12, "est_cost_usd": None}
+
+
+@pytest.mark.parametrize(("tool", "changed_call"), [("ensemble", 2), ("match", 2), ("match", 3)])
+def test_model_change_stops_multi_call_judgment(
+    monkeypatch: pytest.MonkeyPatch, tool: str, changed_call: int
+) -> None:
+    calls = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        body = as_object(json.loads(request.content))
+        selected = "repair"
+        if tool == "match":
+            selected = next(iter(as_object(as_object(body["state"])["candidates"])))
+        answers = {"choice": choice_answer(selected, 0.95, {selected: 0.95})}
+        if "exists" in as_object(body["questions"]):
+            answers["exists"] = noul_answer(0.95)
+        return httpx2.Response(
+            200,
+            json={
+                "model": "jev-new" if calls >= changed_call else "jev-old",
+                "usage": {"input_tokens": 10, "output_tokens": 0},
+                "answers": answers,
+            },
+        )
+
+    sdk_client = TypeSafeClient(
+        api_key="unit-test-key",
+        retry=RetryPolicy(max_retries=0),
+        transport=httpx2.MockTransport(handler),
+    )
+    gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
+    monkeypatch.setattr(server, "get_client", lambda: gateway)
+    try:
+        if tool == "ensemble":
+            result = server.jev_classify("repair", {"repair": "repair", "inspect": "inspect"}, ensemble=True)
+        else:
+            result = server.jev_match("repair", {str(i): f"item {i}" for i in range(201)})
+    finally:
+        sdk_client.close()
+
+    assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+    assert calls == changed_call

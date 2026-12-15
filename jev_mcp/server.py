@@ -330,6 +330,18 @@ def _token_total(counts: Iterable[int | None]) -> int | None:
     return total
 
 
+def _require_same_model(first: SystemOneData, current: SystemOneData) -> None:
+    # A success envelope attributes all judgments to one reported model.
+    if current.model != first.model:
+        raise InvalidProviderAnswerError()
+
+
+def _record_match_response(responses: list[SystemOneData], data: SystemOneData) -> None:
+    if responses:
+        _require_same_model(responses[0], data)
+    responses.append(data)
+
+
 def _success(
     data: SystemOneData,
     answers: JSONValue,
@@ -674,7 +686,7 @@ def _final_match_choice(
                     questions=questions_to_ask,
                 )
             )
-            responses.append(data)
+            _record_match_response(responses, data)
             check_deadline()
             choice = _choice_answer(data, "choice")
             selected = _selected_candidate(choice, group)
@@ -694,7 +706,7 @@ def _final_match_choice(
             questions=questions_to_ask,
         )
     )
-    responses.append(data)
+    _record_match_response(responses, data)
     check_deadline()
     choice = _choice_answer(data, "choice")
     _selected_candidate(choice, current)
@@ -802,6 +814,7 @@ def jev_classify(
         # A second evaluation cannot recover an invalid primary judgment.
         primary = validated_choice(first_data)
         second_data = _response_data(client.evaluate(state=request.state, questions=second_questions))
+        _require_same_model(first_data, second_data)
         alternate = validated_choice(second_data)
         agreement = primary.choice == alternate.choice
         payload = _choice_payload(primary, band=_classify_band(primary.confidence) if agreement else "review")
@@ -955,7 +968,7 @@ def jev_match(
                 windows_total=len(windows),
             )
             data, match = _evaluate_match_window(client, prepared)
-            responses.append(data)
+            _record_match_response(responses, data)
             window_matches.append(match)
             _check_match_deadline(
                 deadline,

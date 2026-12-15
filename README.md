@@ -201,6 +201,10 @@ window can trigger `review`, but cannot qualify the winner as a match. The match
 `jev_health` returns `answers.configured_model_listed`: true when the configured name exactly matches a returned model name.
 An unlisted alias may still work. `ok: true` means the model list was retrieved, not that an evaluation succeeded.
 
+If the provider reports different model names within a single classification ensemble or multi-window match,
+the tool stops with a 502 rather than attributing the combined judgment to the first model. The reported name
+need not match the configured alias.
+
 Set `JEV_MCP_MODEL` to select the model; it defaults to `jev-latest`. The timeout contract is: a single tool call can take up to about 30 seconds when the service is degraded; `jev_classify(ensemble=true)` can take about 60 seconds because it makes two sequential evaluations; `jev_match` can take up to its deadline. SDK attempts use an 8-second HTTP timeout and a 20-second retry budget.
 
 ## License
