@@ -1096,6 +1096,7 @@ def jev_screen(text: ToolStateArgument, source: str | None = None) -> JSONObject
 def jev_health() -> JSONObject:
     """Use Jev health to inspect the configured model and the account's available models and release dates.
 
+    configured_model_listed means an exact name match, not a successful evaluation.
     Health checks report zero estimated cost; the published early-access input price may change for other tools.
     """
 
@@ -1108,12 +1109,14 @@ def jev_health() -> JSONObject:
         health = HealthData.model_validate(builtins)
         if not health.models:
             raise ValueError("TypeSafe service returned no models")
+        configured_model = client.model
         model_data = [as_json_value(model.model_dump(mode="json")) for model in health.models]
         return {
             "ok": True,
-            "model": client.model,
+            "model": configured_model,
             "answers": {
                 "models": model_data,
+                "configured_model_listed": any(model.name == configured_model for model in health.models),
                 "round_trip_latency_ms": _latency_ms(started),
             },
             "usage": {

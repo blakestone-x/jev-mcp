@@ -196,6 +196,9 @@ per-window values, so more windows can inflate it; inspect `windows` and `exists
 window can trigger `review`, but cannot qualify the winner as a match. The match deadline is
 45 seconds by default and can be changed with `JEV_MCP_MATCH_DEADLINE_S`.
 
+`jev_health` returns `answers.configured_model_listed`: true when the configured name exactly matches a returned model name.
+An unlisted alias may still work. `ok: true` means the model list was retrieved, not that an evaluation succeeded.
+
 Set `JEV_MCP_MODEL` to select the model; it defaults to `jev-latest`. The timeout contract is: a single tool call can take up to about 30 seconds when the service is degraded; `jev_classify(ensemble=true)` can take about 60 seconds because it makes two sequential evaluations; `jev_match` can take up to its deadline. SDK attempts use an 8-second HTTP timeout and a 20-second retry budget.
 
 ## License

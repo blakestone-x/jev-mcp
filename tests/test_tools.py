@@ -922,11 +922,20 @@ def test_health_boundary_ignores_unknown_sdk_fields(monkeypatch: pytest.MonkeyPa
     ]
 
 
-def test_health_reports_configured_model(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("configured", "listed"),
+    [("jev-preview", False), ("jev-latest", True), ("JEV-LATEST", False), ("jev-beta", True)],
+)
+def test_health_reports_configured_model(monkeypatch: pytest.MonkeyPatch, configured: str, listed: bool) -> None:
     def handler(_request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(
             200,
-            json={"models": [{"name": "jev-latest", "description": "Jev", "release_date": "2026-09-15"}]},
+            json={
+                "models": [
+                    {"name": "jev-latest", "description": "Jev", "release_date": "2026-09-15"},
+                    {"name": "jev-beta", "description": "Beta", "release_date": "2026-09-14"},
+                ]
+            },
         )
 
     sdk_client = TypeSafeClient(
@@ -934,7 +943,7 @@ def test_health_reports_configured_model(monkeypatch: pytest.MonkeyPatch) -> Non
         retry=RetryPolicy(max_retries=0),
         transport=httpx2.MockTransport(handler),
     )
-    monkeypatch.setenv("JEV_MCP_MODEL", "jev-preview")
+    monkeypatch.setenv("JEV_MCP_MODEL", configured)
     gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
     monkeypatch.setattr(server, "get_client", lambda: gateway)
 
@@ -943,7 +952,9 @@ def test_health_reports_configured_model(monkeypatch: pytest.MonkeyPatch) -> Non
     finally:
         sdk_client.close()
 
-    assert result["model"] == "jev-preview"
+    assert result["ok"] is True
+    assert result["model"] == configured
+    assert as_object(result["answers"])["configured_model_listed"] is listed
 
 
 def test_match_rejects_empty_candidates() -> None:
