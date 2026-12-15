@@ -768,11 +768,14 @@ def jev_classify(
             }
         )
         criteria = _label_criteria(request.labels)
+        default_instructions = questions.CLASSIFY_DEFAULT_INSTRUCTIONS
         if request.add_other and "other" not in request.labels:
             criteria["other"] = questions.CLASSIFY_OTHER_DESCRIPTION
+            default_instructions = questions.CLASSIFY_WITH_OTHER_INSTRUCTIONS
+        instructions = request.question or default_instructions
         first_questions = {
             "choice": Choice(
-                instructions=request.question or questions.CLASSIFY_DEFAULT_INSTRUCTIONS,
+                instructions=instructions,
                 criteria=criteria,
             )
         }
@@ -801,7 +804,7 @@ def jev_classify(
 
     second_questions = {
         "choice": Choice(
-            instructions=request.question or questions.CLASSIFY_DEFAULT_INSTRUCTIONS,
+            instructions=instructions,
             criteria=_shuffled_mapping(criteria),
         )
     }

@@ -109,6 +109,7 @@ def test_classify_preserves_explicit_other_description(monkeypatch: pytest.Monke
     def handler(request: httpx2.Request) -> httpx2.Response:
         body = as_object(json.loads(request.content.decode("utf-8")))
         choice = as_object(as_object(body["questions"])["choice"])
+        assert "Choose other" not in str(choice["instructions"])
         captured.update(as_object(choice["criteria"]))
         return httpx2.Response(
             200,
@@ -186,13 +187,21 @@ def test_probability_bounds_are_inclusive_and_allow_sparse_answers(
     assert as_object(result["answers"])["normalized"] == pytest.approx(0.75)
 
 
-def test_classify_ensemble_marks_disagreement_for_review(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("add_other", "question"), [(True, None), (False, None), (True, "Pick a route.")])
+def test_classify_ensemble_marks_disagreement_for_review(
+    monkeypatch: pytest.MonkeyPatch, add_other: bool, question: str | None
+) -> None:
     orders: list[list[str]] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         body = as_object(json.loads(request.content.decode("utf-8")))
         choice = as_object(as_object(body["questions"])["choice"])
         criteria = as_object(choice["criteria"])
+        assert ("other" in criteria) == add_other
+        if question:
+            assert choice["instructions"] == question
+        else:
+            assert ("Choose other" in str(choice["instructions"])) == add_other
         orders.append(list(criteria))
         selected = "repair" if len(orders) == 1 else "inspect"
         return httpx2.Response(
@@ -216,6 +225,8 @@ def test_classify_ensemble_marks_disagreement_for_review(monkeypatch: pytest.Mon
         result = server.jev_classify(
             "text",
             {"repair": "repair", "inspect": "inspect"},
+            question=question,
+            add_other=add_other,
             ensemble=True,
         )
     finally:

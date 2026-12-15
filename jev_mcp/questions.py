@@ -7,9 +7,8 @@ SCORE_MIN_LEVELS = 2
 SCORE_MAX_LEVELS = 10
 
 # jev_classify: the default Choice wording and confidence bands.
-CLASSIFY_DEFAULT_INSTRUCTIONS = (
-    "Which one of the listed labels best fits the state? Choose other when none of the listed labels fits."
-)
+CLASSIFY_DEFAULT_INSTRUCTIONS = "Which one of the listed labels best fits the state?"
+CLASSIFY_WITH_OTHER_INSTRUCTIONS = CLASSIFY_DEFAULT_INSTRUCTIONS + " Choose other when none of the listed labels fits."
 CLASSIFY_OTHER_DESCRIPTION = "None of the listed labels fits."
 CLASSIFY_BAND_THRESHOLDS = {
     "act": 0.90,
