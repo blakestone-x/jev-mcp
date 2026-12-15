@@ -223,15 +223,24 @@ def _latency_ms(started: float) -> float:
     return round((perf_counter() - started) * 1000, 3)
 
 
-def _price_per_mtok() -> float:
+def _price_per_mtok() -> float | None:
     raw_price = os.environ.get("JEV_MCP_PRICE_PER_MTOK", "").strip()
     if not raw_price:
         return DEFAULT_PRICE_PER_MTOK
     try:
         price = float(raw_price)
     except ValueError:
-        return DEFAULT_PRICE_PER_MTOK
-    return price if math.isfinite(price) and price >= 0 else DEFAULT_PRICE_PER_MTOK
+        return None
+    return price if math.isfinite(price) and price >= 0 else None
+
+
+def _estimated_cost(input_tokens: int | None) -> float | None:
+    price = _price_per_mtok()
+    if input_tokens is None or price is None:
+        return None
+    # Scale before multiplying to avoid overflowing a representable estimate.
+    cost = (input_tokens / 1_000_000) * price
+    return cost if math.isfinite(cost) else None
 
 
 def _positive_int_env(name: str, default: int) -> int:
@@ -336,7 +345,7 @@ def _success(
     usage: JSONObject = {
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
-        "est_cost_usd": None if input_tokens is None else input_tokens * _price_per_mtok() / 1_000_000,
+        "est_cost_usd": _estimated_cost(input_tokens),
     }
     return {
         "ok": True,

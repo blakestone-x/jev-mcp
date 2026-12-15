@@ -112,6 +112,11 @@ If any evaluation omits a token count or reports it as `null`, that usage total 
 Missing input counts also make `est_cost_usd` unknown (`null`). Missing output counts do not affect the
 input-only estimate. Explicit zeros count as reported.
 
+Set `JEV_MCP_PRICE_PER_MTOK` to your USD price per million input tokens (for example, `0.10`).
+Unset or blank uses the built-in estimate of $0.042 per million. Zero is valid. A malformed,
+negative, or non-finite override makes `est_cost_usd` `null` instead of silently using the
+default. The answers and token counts are still returned.
+
 ## Tools
 
 | tool | use it for | not for |

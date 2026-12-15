@@ -1255,3 +1255,25 @@ def test_ensemble_does_not_present_partial_usage_as_total(
         "output_tokens": outputs,
         "est_cost_usd": None if inputs is None else pytest.approx(inputs / 1_000_000),
     }
+
+
+@pytest.mark.parametrize("price", ["$0.10", "-1", "NaN", "inf", "1e500"])
+def test_invalid_price_does_not_substitute_default_cost(monkeypatch: pytest.MonkeyPatch, price: str) -> None:
+    monkeypatch.setenv("JEV_MCP_PRICE_PER_MTOK", price)
+    result = classify_with_second_usage(monkeypatch, {"input_tokens": 50, "output_tokens": 2})
+    assert result["ok"] is True
+    assert as_object(result["usage"]) == {"input_tokens": 150, "output_tokens": 12, "est_cost_usd": None}
+
+
+@pytest.mark.parametrize(("price", "cost"), [("   ", 0.0000063), ("0", 0.0), (" 0.10 ", 0.000015), ("1e308", 1.5e304)])
+def test_ensemble_price_override(monkeypatch: pytest.MonkeyPatch, price: str, cost: float) -> None:
+    monkeypatch.setenv("JEV_MCP_PRICE_PER_MTOK", price)
+    result = classify_with_second_usage(monkeypatch, {"input_tokens": 50, "output_tokens": 2})
+    assert as_object(result["usage"])["est_cost_usd"] == pytest.approx(cost)
+
+
+def test_unrepresentable_estimate_preserves_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JEV_MCP_PRICE_PER_MTOK", "1e308")
+    result = classify_with_second_usage(monkeypatch, {"input_tokens": 2_000_000, "output_tokens": 2})
+    assert result["ok"] is True
+    assert as_object(result["usage"]) == {"input_tokens": 2_000_100, "output_tokens": 12, "est_cost_usd": None}
