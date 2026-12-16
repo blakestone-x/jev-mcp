@@ -913,6 +913,28 @@ def test_response_boundary_ignores_unknown_sdk_fields(monkeypatch: pytest.Monkey
     assert result["ok"] is True
 
 
+@pytest.mark.parametrize("names", [[], ["jev-latest", "  "]])
+def test_health_rejects_unusable_model_list(monkeypatch: pytest.MonkeyPatch, names: list[str]) -> None:
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        models = [{"name": name, "description": "Jev", "release_date": "2026-09-15"} for name in names]
+        return httpx2.Response(200, json={"models": models})
+
+    sdk_client = TypeSafeClient(
+        api_key="unit-test-key",
+        retry=RetryPolicy(max_retries=0),
+        transport=httpx2.MockTransport(handler),
+    )
+    gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
+    monkeypatch.setattr(server, "get_client", lambda: gateway)
+
+    try:
+        result = server.jev_health()
+    finally:
+        sdk_client.close()
+
+    assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+
+
 def test_health_boundary_ignores_unknown_sdk_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(_request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(

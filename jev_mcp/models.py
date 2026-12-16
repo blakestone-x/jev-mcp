@@ -297,7 +297,7 @@ class NoulAnswerData(BaseModel):
 class HealthModelData(_StrictModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
-    name: str
+    name: str = Field(pattern=r"\S")
     description: str
     release_date: str
 
@@ -305,7 +305,7 @@ class HealthModelData(_StrictModel):
 class HealthData(_StrictModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
-    models: tuple[HealthModelData, ...]
+    models: tuple[HealthModelData, ...] = Field(min_length=1)
 
 
 JSON_VALUE_ADAPTER: TypeAdapter[JSONValue] = TypeAdapter(JSONValue)

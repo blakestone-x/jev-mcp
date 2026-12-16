@@ -1121,9 +1121,10 @@ def jev_health() -> JSONObject:
         client = get_client()
         response = client.list_models()
         builtins: object = _sdk_to_builtins(response)
-        health = HealthData.model_validate(builtins)
-        if not health.models:
-            raise ValueError("TypeSafe service returned no models")
+        try:
+            health = HealthData.model_validate(builtins)
+        except ValidationError as error:
+            raise InvalidProviderAnswerError() from error
         configured_model = client.model
         model_data = [as_json_value(model.model_dump(mode="json")) for model in health.models]
         return {

@@ -204,6 +204,7 @@ window can trigger `review`, but cannot qualify the winner as a match. The match
 
 `jev_health` returns `answers.configured_model_listed`: true when the configured name exactly matches a returned model name.
 An unlisted alias may still work. `ok: true` means the model list was retrieved, not that an evaluation succeeded.
+An empty model list or a blank model name returns a 502 provider error.
 
 If the provider reports different model names within a single classification ensemble or multi-window match,
 the tool stops with a 502 rather than attributing the combined judgment to the first model. The reported name
