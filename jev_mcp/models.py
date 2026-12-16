@@ -186,7 +186,10 @@ class ClassifyInput(_StrictModel):
     @model_validator(mode="after")
     def validate_choice_size(self) -> ClassifyInput:
         other_count = 1 if self.add_other and "other" not in self.labels else 0
-        if len(self.labels) + other_count > CHOICE_MAX_OPTIONS:
+        option_count = len(self.labels) + other_count
+        if self.ensemble and option_count < 2:
+            raise ValueError("ensemble requires at least two labels after fallback handling")
+        if option_count > CHOICE_MAX_OPTIONS:
             raise ValueError(f"labels plus other may contain at most {CHOICE_MAX_OPTIONS} entries")
         return self
 

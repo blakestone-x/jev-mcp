@@ -167,6 +167,18 @@ async def _assert_missing_key_and_tool_list() -> None:
             }
             assert "TYPESAFE_API_KEY is not set" in json.loads(_text_result(result))["error"]
 
+            # Invalid ensembles should fail before even asking for a provider key.
+            for label, add_other in (("one", False), ("other", True)):
+                invalid = await session.call_tool(
+                    "jev_classify",
+                    {"state": "state", "labels": {label: "only option"}, "add_other": add_other, "ensemble": True},
+                )
+                assert isinstance(invalid, CallToolResult)
+                assert invalid.is_error is False
+                envelope = _as_object(json.loads(_text_result(invalid)))
+                assert envelope["status"] == 400
+                assert "ensemble requires at least two labels" in str(envelope["details"])
+
 
 async def _assert_ask_schema_publishes_question_union() -> None:
     environment = dict(os.environ)

@@ -144,6 +144,9 @@ default. The answers and token counts are still returned.
 By default, `jev_classify` adds an `other` fallback and tells the model when to use it. Set `add_other: false`
 to use only your labels. If you supply your own `other` label, its description defines what it means.
 A custom `question` replaces the default instructions in both ensemble passes.
+With `ensemble: true`, at least two labels must remain after adding the fallback so their order can change.
+One ordinary label plus the automatic `other` works. A lone `other` or a single label with `add_other: false`
+returns 400 before either evaluation. Single-pass classification is unchanged.
 
 On success, `jev_ask` returns only the answers you requested, in question order. Extra provider answers are ignored. A missing answer or mismatched answer type returns a 502 error instead of a partial result.
 

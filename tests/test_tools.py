@@ -187,6 +187,15 @@ def test_probability_bounds_are_inclusive_and_allow_sparse_answers(
     assert as_object(result["answers"])["normalized"] == pytest.approx(0.75)
 
 
+def test_classify_ensemble_counts_an_automatic_fallback(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    install_gateway({"choice": choice_answer("repair", 0.95, {"repair": 0.95})})
+    result = server.jev_classify("text", {"repair": "repair"}, ensemble=True)
+    assert as_object(result["answers"])["agreement"] is True
+    assert as_object(result["usage"])["input_tokens"] == 200
+
+
 @pytest.mark.parametrize(("add_other", "question"), [(True, None), (False, None), (True, "Pick a route.")])
 def test_classify_ensemble_marks_disagreement_for_review(
     monkeypatch: pytest.MonkeyPatch, add_other: bool, question: str | None

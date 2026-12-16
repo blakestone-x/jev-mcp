@@ -751,6 +751,7 @@ def jev_classify(
 ) -> JSONObject:
     """Use Jev to select one label from a closed list; it is not for text generation or numeric extraction.
 
+    Order-ensemble requires at least two labels, counting an added other fallback.
     Confidence is distribution concentration, not correctness. With order-ensemble enabled, order flips
     concentrate at low confidence, so disagreement is a second, cheap reason to route to a person.
     The default est_cost_usd uses the published early-access input price and may change.

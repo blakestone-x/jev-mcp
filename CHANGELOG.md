@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Classification ensembles now reject a single effective label before calling the provider.
+  Previously, two identical label orders could produce misleading agreement.
+
 - The shared request limiter now timestamps admissions under its lock, so time spent
   waiting for the lock no longer shortens the sliding window.
 - Invalid nonblank `JEV_MCP_PRICE_PER_MTOK` overrides now produce a null estimate rather
