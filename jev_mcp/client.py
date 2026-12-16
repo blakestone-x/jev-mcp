@@ -82,8 +82,9 @@ class RequestLimiter:
         """Wait until this request is inside the configured sliding window."""
 
         while True:
-            now = time.monotonic()
             with self._lock:
+                # Timestamp in admission order, not before waiting for the lock.
+                now = time.monotonic()
                 while self._timestamps and now - self._timestamps[0] >= self._window_seconds:
                     self._timestamps.popleft()
                 if len(self._timestamps) < self._max_requests:

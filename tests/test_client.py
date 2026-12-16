@@ -1,7 +1,8 @@
 """Key-loading and configuration tests."""
 
 import threading
-import time
+from collections import deque
+from unittest.mock import MagicMock
 
 import pytest
 from typesafe_sdk import RetryPolicy, TypeSafeClient
@@ -90,18 +91,46 @@ def test_request_limiter_never_admits_more_than_eight_in_any_window(
         assert in_window <= 8
 
 
-def test_request_limiter_holds_under_real_threads() -> None:
-    limiter = RequestLimiter()
+def test_request_limiter_counts_from_lock_acquisition(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The first caller waits for the lock for most of a window. That time
+    # must not count toward the interval between two admitted requests.
+    current = 0.0
+
+    def advance(delay: float) -> None:
+        nonlocal current
+        current += delay
+
+    limiter = RequestLimiter(max_requests=1)
+    lock = MagicMock()
+    lock.__enter__.side_effect = lambda: advance(0.75 if current == 0.0 else 0.0)
+    monkeypatch.setattr(limiter, "_lock", lock)
+    monkeypatch.setattr("jev_mcp.client.time.monotonic", lambda: current)
+    monkeypatch.setattr("jev_mcp.client.time.sleep", advance)
+
+    limiter.wait()
+    assert current == 0.75
+    limiter.wait()
+    assert current == 1.75
+
+
+def test_request_limiter_holds_under_real_threads(monkeypatch: pytest.MonkeyPatch) -> None:
     barrier = threading.Barrier(4)
     admissions: list[float] = []
-    admissions_lock = threading.Lock()
+
+    # Observe admissions inside the lock. Sampling after wait() returns
+    # measures thread scheduling delays as well as the limiter.
+    class RecordingDeque(deque[float]):
+        def append(self, value: float, /) -> None:
+            super().append(value)
+            admissions.append(value)
+
+    limiter = RequestLimiter()
+    monkeypatch.setattr(limiter, "_timestamps", RecordingDeque())
 
     def worker(call_count: int) -> None:
         barrier.wait()
         for _ in range(call_count):
             limiter.wait()
-            with admissions_lock:
-                admissions.append(time.monotonic())
 
     threads = [threading.Thread(target=worker, args=(count,)) for count in (5, 4, 4, 4)]
     for thread in threads:
@@ -109,7 +138,8 @@ def test_request_limiter_holds_under_real_threads() -> None:
     for thread in threads:
         thread.join()
 
-    timestamps = sorted(admissions)
+    assert admissions == sorted(admissions)
+    timestamps = admissions
     assert len(timestamps) == 17
     for window_start in timestamps:
         in_window = sum(window_start <= timestamp < window_start + 1.0 for timestamp in timestamps)

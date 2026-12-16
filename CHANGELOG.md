@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The shared request limiter now timestamps admissions under its lock, so time spent
+  waiting for the lock no longer shortens the sliding window.
 - Invalid nonblank `JEV_MCP_PRICE_PER_MTOK` overrides now produce a null estimate rather
   than silently pricing the call at the default rate. Unset and blank values still use the default.
 - Fixed `_response_data`, `_request_char_count` and `jev_health` so they also serialize
