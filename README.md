@@ -199,7 +199,9 @@ per-window values, so more windows can inflate it; inspect `windows` and `exists
 if that entry is missing or no final choice was made. A reported zero remains zero.
 `best_window_exists` is the score of the original window containing `best_id`, or `null` on abstention. The
 `match` band requires that score to reach 0.70 and final confidence to reach 0.50. A strong score in another
-window can trigger `review`, but cannot qualify the winner as a match. The match deadline is
+window can trigger `review`, but cannot qualify the winner as a match. If you raise the candidate cap
+and more than 254 finalists advance, selection takes extra requests. Even if every finalist group
+abstains, `exists` of at least 0.30 still triggers `review` with no winner. The match deadline is
 45 seconds by default and can be changed with `JEV_MCP_MATCH_DEADLINE_S`.
 
 `jev_health` returns `answers.configured_model_listed`: true when the configured name exactly matches a returned model name.

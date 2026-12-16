@@ -1381,3 +1381,42 @@ def test_model_change_stops_multi_call_judgment(
 
     assert result == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
     assert calls == changed_call
+
+
+@pytest.mark.parametrize(("exists", "band"), [(0.29, "none"), (0.30, "review"), (0.95, "review")])
+def test_match_keeps_review_signal_when_all_finalist_groups_abstain(
+    monkeypatch: pytest.MonkeyPatch, exists: float, band: str
+) -> None:
+    # 255 window winners exceed the 254-candidate limit for a single final choice.
+    monkeypatch.setenv("JEV_MCP_MATCH_MAX_CANDIDATES", "5100")
+    groups: list[int] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = as_object(json.loads(request.content))
+        candidates = as_object(as_object(body["state"])["candidates"])
+        initial = "exists" in as_object(body["questions"])
+        selected = next(iter(candidates)) if initial else "none"
+        answers = {"choice": choice_answer(selected, 0.95, {selected: 0.95})}
+        if initial:
+            answers["exists"] = noul_answer(exists if "0" in candidates else 0.0)
+        else:
+            groups.append(len(candidates))
+        return httpx2.Response(
+            200, json={"model": "jev-test", "usage": {"input_tokens": 1, "output_tokens": 0}, "answers": answers}
+        )
+
+    sdk_client = TypeSafeClient(api_key="unit-test-key", transport=httpx2.MockTransport(handler))
+    try:
+        gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
+        monkeypatch.setattr(server, "get_client", lambda: gateway)
+        result = server.jev_match("query", {str(i): "item" for i in range(5100)}, window=20)
+    finally:
+        sdk_client.close()
+
+    assert groups == [254, 1]
+    assert as_object(result["usage"])["input_tokens"] == 257
+    answers = as_object(result["answers"])
+    assert answers["best_id"] is None
+    assert answers["abstain_probability"] is None
+    assert answers["exists"] == exists
+    assert answers["band"] == band

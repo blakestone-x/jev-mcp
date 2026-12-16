@@ -1020,9 +1020,7 @@ def jev_match(
             if selected is not None
             else None
         )
-        if final_choice is None:
-            band = "none"
-        elif (
+        if (
             best_window_exists is not None
             and best_window_exists >= 0.70
             and confidence is not None
