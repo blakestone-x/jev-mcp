@@ -272,7 +272,7 @@ class UsageData(_StrictModel):
 class SystemOneData(_StrictModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
-    model: str
+    model: str = Field(pattern=r"\S")
     usage: UsageData
     answers: dict[str, JSONValue]
 

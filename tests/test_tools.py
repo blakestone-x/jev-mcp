@@ -1348,9 +1348,19 @@ def test_unrepresentable_estimate_preserves_usage(monkeypatch: pytest.MonkeyPatc
     assert as_object(result["usage"]) == {"input_tokens": 2_000_100, "output_tokens": 12, "est_cost_usd": None}
 
 
-@pytest.mark.parametrize(("tool", "changed_call"), [("ensemble", 2), ("match", 2), ("match", 3)])
-def test_model_change_stops_multi_call_judgment(
-    monkeypatch: pytest.MonkeyPatch, tool: str, changed_call: int
+@pytest.mark.parametrize(
+    ("tool", "changed_call", "reported_model"),
+    [
+        ("classify", 1, ""),
+        ("ensemble", 1, " \t"),
+        ("match", 1, "\u2003"),
+        ("ensemble", 2, "jev-new"),
+        ("match", 2, "jev-new"),
+        ("match", 3, "jev-new"),
+    ],
+)
+def test_blank_or_changed_model_stops_judgment(
+    monkeypatch: pytest.MonkeyPatch, tool: str, changed_call: int, reported_model: str
 ) -> None:
     calls = 0
 
@@ -1367,7 +1377,7 @@ def test_model_change_stops_multi_call_judgment(
         return httpx2.Response(
             200,
             json={
-                "model": "jev-new" if calls >= changed_call else "jev-old",
+                "model": reported_model if calls >= changed_call else "jev-old",
                 "usage": {"input_tokens": 10, "output_tokens": 0},
                 "answers": answers,
             },
@@ -1381,8 +1391,10 @@ def test_model_change_stops_multi_call_judgment(
     gateway = JevClient(client=sdk_client, limiter=RequestLimiter(max_requests=1000))
     monkeypatch.setattr(server, "get_client", lambda: gateway)
     try:
-        if tool == "ensemble":
-            result = server.jev_classify("repair", {"repair": "repair", "inspect": "inspect"}, ensemble=True)
+        if tool in ("classify", "ensemble"):
+            result = server.jev_classify(
+                "repair", {"repair": "repair", "inspect": "inspect"}, ensemble=tool == "ensemble"
+            )
         else:
             result = server.jev_match("repair", {str(i): f"item {i}" for i in range(201)})
     finally:

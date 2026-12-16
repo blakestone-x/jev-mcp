@@ -211,6 +211,7 @@ abstains, `exists` of at least 0.30 still triggers `review` with no winner. The 
 An unlisted alias may still work. `ok: true` means the model list was retrieved, not that an evaluation succeeded.
 An empty model list or a blank model name returns a 502 provider error.
 
+Evaluation responses must also identify the model. A blank name stops the tool immediately with a 502.
 If the provider reports different model names within a single classification ensemble or multi-window match,
 the tool stops with a 502 rather than attributing the combined judgment to the first model. The reported name
 need not match the configured alias.

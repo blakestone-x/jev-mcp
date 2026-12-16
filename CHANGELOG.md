@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Evaluation tools now reject blank provider model names with a 502 before routing or making further calls.
 - `jev_score` and `jev_ask` now reject blank text levels in score rubrics with a 400 before calling the provider.
 - Classification ensembles now reject a single effective label before calling the provider.
   Previously, two identical label orders could produce misleading agreement.
