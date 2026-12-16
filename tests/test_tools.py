@@ -1429,3 +1429,26 @@ def test_match_keeps_review_signal_when_all_finalist_groups_abstain(
     assert answers["abstain_probability"] is None
     assert answers["exists"] == exists
     assert answers["band"] == band
+
+
+@pytest.mark.parametrize("blank", ["", " \t\n"])
+def test_blank_rubric_levels_fail_before_provider(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    blank: str,
+) -> None:
+    gateway = install_gateway({"score": score_answer(1, level_count=3)})
+    levels = ["low", blank, "high"]
+    with patch.object(gateway, "evaluate", wraps=gateway.evaluate) as evaluate:
+        direct = server.jev_score("text", levels, "Severity?")
+        batch = server.jev_ask("text", {"score": {"type": "score", "criteria": levels}})
+        for result in (direct, batch):
+            assert result.get("status") == 400, result
+        evaluate.assert_not_called()
+
+
+def test_structured_score_criteria_remain_valid(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    install_gateway({"score": score_answer(1, level_count=2)})
+    result = server.jev_ask("text", {"score": {"type": "score", "criteria": [{"label": "low"}, "high"]}})
+    assert result["ok"] is True

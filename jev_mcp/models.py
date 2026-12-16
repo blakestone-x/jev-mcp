@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Annotated, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, WithJsonSchema, field_validator, model_validator
@@ -86,6 +86,11 @@ class AskChoiceQuestion(_StrictModel):
         return value
 
 
+def _check_score_levels(levels: Sequence[JSONContent]) -> None:
+    if any(isinstance(level, str) and not level.strip() for level in levels):
+        raise ValueError("score levels must not be blank")
+
+
 class AskScoreQuestion(_StrictModel):
     type: Literal["score"]
     instructions: JSONContent | None = None
@@ -96,6 +101,7 @@ class AskScoreQuestion(_StrictModel):
     def validate_criteria(cls, value: list[JSONContent]) -> list[JSONContent]:
         if not SCORE_MIN_LEVELS <= len(value) <= SCORE_MAX_LEVELS:
             raise ValueError(f"score criteria must contain {SCORE_MIN_LEVELS} to {SCORE_MAX_LEVELS} levels")
+        _check_score_levels(value)
         return value
 
 
@@ -204,6 +210,7 @@ class ScoreInput(_StrictModel):
     def validate_levels(cls, value: list[str]) -> list[str]:
         if not SCORE_MIN_LEVELS <= len(value) <= SCORE_MAX_LEVELS:
             raise ValueError(f"levels must contain {SCORE_MIN_LEVELS} to {SCORE_MAX_LEVELS} entries")
+        _check_score_levels(value)
         return value
 
 
