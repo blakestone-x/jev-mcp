@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `jev_match` now reports the winner’s original `best_window_index` and `best_window_confidence`
+  without changing routing or adding provider requests.
+
 - Classification ensembles now report `alternate_confidence` and use the weaker confidence to set
   the band on agreement. A weak reordered pass can now downgrade `act` to `verify` or `review`.
 

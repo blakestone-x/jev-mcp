@@ -344,7 +344,7 @@ def test_screen_rejects_invalid_risk_before_deciding(
 
 @pytest.mark.parametrize(
     ("winner_exists", "band"),
-    [(0.80, "match"), (0.70, "match"), (0.69, "review"), (0.10, "review")],
+    [(0.95, "match"), (0.80, "match"), (0.70, "match"), (0.69, "review"), (0.10, "review")],
 )
 def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch, winner_exists: float, band: str) -> None:
     candidates = {f"candidate-{index}": f"Candidate text {index}" for index in range(450)}
@@ -365,8 +365,9 @@ def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch, winner_ex
                 selected, exists = "candidate-250", winner_exists
             else:
                 selected, exists = ids[-1], 0.40
+            local_confidence = 0.41 if selected == "candidate-250" else 0.75
             answers = {
-                "choice": choice_answer(selected, 0.75, {selected: 0.75}),
+                "choice": choice_answer(selected, local_confidence, {selected: local_confidence}),
                 "exists": noul_answer(exists),
             }
         else:
@@ -406,6 +407,8 @@ def test_match_windows_450_candidates(monkeypatch: pytest.MonkeyPatch, winner_ex
     assert answers["confidence"] == pytest.approx(0.88)
     assert answers["exists"] == pytest.approx(0.95)
     assert answers["band"] == band
+    assert answers["best_window_index"] == 1
+    assert answers["best_window_confidence"] == pytest.approx(0.41)
     assert answers["best_window_exists"] == pytest.approx(winner_exists)
     assert answers["abstain_probability"] is None
     assert answers["windows"] == 3
@@ -444,6 +447,8 @@ def test_match_band_match_always_has_a_selected_candidate(
 
     result = server.jev_match("query", {"candidate": "candidate"})
     answers = as_object(result["answers"])
+    assert answers["best_window_index"] == (None if selected == "none" else 0)
+    assert answers["best_window_confidence"] == (None if selected == "none" else confidence)
     if answers["band"] == "match":
         assert answers["best_id"] is not None
 
@@ -1452,6 +1457,8 @@ def test_match_keeps_review_signal_when_all_finalist_groups_abstain(
     assert as_object(result["usage"])["input_tokens"] == 257
     answers = as_object(result["answers"])
     assert answers["best_id"] is None
+    assert answers["best_window_index"] is None
+    assert answers["best_window_confidence"] is None
     assert answers["abstain_probability"] is None
     assert answers["exists"] == exists
     assert answers["band"] == band

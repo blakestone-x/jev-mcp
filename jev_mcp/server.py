@@ -926,6 +926,8 @@ def jev_match(
     per-window Noul probabilities. More windows can therefore inflate ``exists``;
     the match band requires ``best_window_exists`` (the selected candidate’s
     original window score) >= 0.70 and final confidence >= 0.50.
+    ``best_window_index`` (zero-based) and ``best_window_confidence`` trace
+    the original choice before reranking. Both are null on abstention.
     ``abstain_probability`` is null if the choice did not report a probability for "none". The
     default est_cost_usd uses the published early-access input price and may change.
     """
@@ -1018,11 +1020,13 @@ def jev_match(
         exists = max(match.exists for match in window_matches)
         # Finalist rounds compare choices only. A strong signal elsewhere
         # warrants review, but cannot qualify the winner for automatic matching.
-        best_window_exists = (
-            next(match.exists for match in window_matches if selected in match.candidates)
+        best_window_index = (
+            next(i for i, match in enumerate(window_matches) if selected in match.candidates)
             if selected is not None
             else None
         )
+        best_window = window_matches[best_window_index] if best_window_index is not None else None
+        best_window_exists = best_window.exists if best_window is not None else None
         if (
             best_window_exists is not None
             and best_window_exists >= 0.70
@@ -1042,6 +1046,8 @@ def jev_match(
                 "confidence": confidence,
                 "abstain_probability": abstain_probability,
                 "exists": exists,
+                "best_window_index": best_window_index,
+                "best_window_confidence": best_window.choice.confidence if best_window is not None else None,
                 "best_window_exists": best_window_exists,
                 "windows": len(window_matches),
                 "exists_by_window": [match.exists for match in window_matches],

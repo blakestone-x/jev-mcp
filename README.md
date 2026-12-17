@@ -205,7 +205,11 @@ only its initial request, and a call with no finalists may omit the extra reques
 per-window values, so more windows can inflate it; inspect `windows` and `exists_by_window` too.
 `abstain_probability` is the reported probability for `none` in the choice used for the result. It is `null`
 if that entry is missing or no final choice was made. A reported zero remains zero.
-`best_window_exists` is the score of the original window containing `best_id`, or `null` on abstention. The
+`best_window_index` points to the winner’s original window in `exists_by_window` (zero-based).
+`best_window_confidence` is the confidence of that window’s choice before reranking. Compare it with
+`confidence` to see how strongly the winner stood out locally versus among finalists. Routing uses the final
+confidence, not the window confidence. On abstention, both window fields and `best_window_exists` are `null`.
+`best_window_exists` is the existence score of the window containing `best_id`. The
 `match` band requires that score to reach 0.70 and final confidence to reach 0.50. A strong score in another
 window can trigger `review`, but cannot qualify the winner as a match. If you raise the candidate cap
 and more than 254 finalists advance, selection takes extra requests. Even if every finalist group
