@@ -207,7 +207,10 @@ second, keep bulk jobs resumable, and back off for seconds on a 429, not millise
 backs off from 1 second to 20 seconds and honors `Retry-After`. A Noul carries evidence strength, not confidence. Jev is early access:
 validate thresholds and outputs against your own data, and keep consequential actions behind your normal review controls.
 
-`jev_match` accepts a `window` from 20 through 254 and up to 2,000 candidates by default. Set
+`jev_match` requires a nonblank query and nonblank candidate descriptions. It rejects
+blank or whitespace-only text with status 400 before a provider request. Nonblank
+text is passed through unchanged. It accepts a `window` from 20 through 254 and
+up to 2,000 candidates by default. Set
 `JEV_MCP_MATCH_MAX_CANDIDATES` to change the candidate cap. For `n` candidates, the normal billed request count is
 `ceil(n / window) + 1`: one request per window plus one finalist-selection request. A single-window call may need
 only its initial request, and a call with no finalists may omit the extra request. `exists` is the maximum of the

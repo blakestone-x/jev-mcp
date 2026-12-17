@@ -179,6 +179,14 @@ async def _assert_missing_key_and_tool_list() -> None:
                 assert envelope["status"] == 400
                 assert "ensemble requires at least two labels" in str(envelope["details"])
 
+            # Unmatchable text fails at the stdio input boundary with no key.
+            for query, description, field in ((" \t", "item", "query"), ("query", "\u00a0", "candidates")):
+                invalid = await session.call_tool("jev_match", {"query": query, "candidates": {"item": description}})
+                assert invalid.is_error is False
+                envelope = _as_object(json.loads(_text_result(invalid)))
+                assert envelope["status"] == 400
+                assert field in str(envelope["details"])
+
 
 async def _assert_ask_schema_publishes_question_union() -> None:
     environment = dict(os.environ)

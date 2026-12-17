@@ -1110,6 +1110,31 @@ def test_health_reports_configured_model(monkeypatch: pytest.MonkeyPatch, config
     assert as_object(result["answers"])["configured_model_listed"] is listed
 
 
+@pytest.mark.parametrize("blank", ["", " \t\n", "\u00a0"])
+def test_match_rejects_blank_text_before_getting_a_gateway(blank: str) -> None:
+    args = (
+        (blank, {"item": "bearing inspection"}, "query"),
+        ("bearing inspection", {"item": blank}, "candidates"),
+    )
+    with patch.object(server, "get_client") as gateway:
+        for query, candidates, field in args:
+            result = server.jev_match(query, candidates)
+            assert result["ok"] is False
+            assert result["status"] == 400
+            assert field in json.dumps(result["details"])
+    gateway.assert_not_called()
+
+
+def test_match_preserves_nonblank_query_and_candidate_text(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+) -> None:
+    install_gateway({"choice": choice_answer("item", 0.99, {"item": 0.99}), "exists": noul_answer(0.99)})
+    result = server.jev_match("   bearing inspection ", {"item": " bearing inspection\n"})
+    assert result["ok"] is True
+    assert as_object(result["answers"])["best_text"] == " bearing inspection\n"
+    assert as_object(result["answers"])["band"] == "match"
+
+
 def test_match_rejects_empty_candidates() -> None:
     result = server.jev_match("query", {})
 

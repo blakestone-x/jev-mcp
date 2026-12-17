@@ -234,6 +234,13 @@ class MatchInput(_StrictModel):
     question: str | None = None
     window: int = 200
 
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("match query must not be blank")
+        return value
+
     @field_validator("candidates")
     @classmethod
     def validate_candidates(cls, value: dict[str, str]) -> dict[str, str]:
@@ -241,6 +248,8 @@ class MatchInput(_StrictModel):
             raise ValueError("at least one candidate is required")
         if any(not candidate_id.strip() for candidate_id in value):
             raise ValueError("candidate ids must not be empty")
+        if any(not description.strip() for description in value.values()):
+            raise ValueError("candidate descriptions must not be blank")
         if "none" in value:
             raise ValueError("candidate id 'none' is reserved")
         return value
