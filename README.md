@@ -129,6 +129,11 @@ default. The answers and token counts are still returned.
 | `jev_screen` | Filtering instruction-like or untrusted text | A security boundary or authorization decision |
 | `jev_health` | Listing served models and measuring round-trip latency | Evaluating application content |
 
+`jev_screen` includes `answers.verdict_basis`, which identifies the first matching rule:
+`risk_block` or `risk_review` (risk score), `signal_review` (at least one qualifying signal),
+or `below_thresholds` (no qualifying rule). `reasons` lists all qualifying signals, so it can
+be empty when the score alone triggers review or block. Neither field proves the text is safe or unsafe.
+
 ## Design principles
 
 - The key stays in the environment and never in the agent's context.

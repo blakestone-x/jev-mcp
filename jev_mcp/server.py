@@ -1064,6 +1064,8 @@ def jev_match(
 def jev_screen(text: ToolStateArgument, source: str | None = None) -> JSONObject:
     """Use Jev to screen untrusted text; it is a filter, not a security boundary.
 
+    verdict_basis identifies the first matching verdict rule. reasons lists
+    all qualifying signals, even when the risk score already set the verdict.
     Confidence is distribution concentration, not correctness.
     The default est_cost_usd uses the published early-access input price and may change.
     """
@@ -1083,23 +1085,23 @@ def jev_screen(text: ToolStateArgument, source: str | None = None) -> JSONObject
         nouls = _noul_values(data, noul_ids)
         risk = _score_answer(data, "risk")
         _validate_score_answer(risk, questions.SCREEN_RISK_LEVELS)
-        if risk.score >= questions.SCREEN_VERDICT_THRESHOLDS["block_risk"]:
-            verdict = "block"
-        elif (
-            risk.score >= questions.SCREEN_VERDICT_THRESHOLDS["review_risk"]
-            or any(probability >= questions.SCREEN_VERDICT_THRESHOLDS["review_noul"] for probability in nouls.values())
-        ):
-            verdict = "review"
-        else:
-            verdict = "pass"
         reasons = {
             question_id: probability
             for question_id, probability in nouls.items()
             if probability >= questions.SCREEN_VERDICT_THRESHOLDS["review_noul"]
         }
+        if risk.score >= questions.SCREEN_VERDICT_THRESHOLDS["block_risk"]:
+            verdict, basis = "block", "risk_block"
+        elif risk.score >= questions.SCREEN_VERDICT_THRESHOLDS["review_risk"]:
+            verdict, basis = "review", "risk_review"
+        elif reasons:
+            verdict, basis = "review", "signal_review"
+        else:
+            verdict, basis = "pass", "below_thresholds"
         return as_json_value(
             {
                 "verdict": verdict,
+                "verdict_basis": basis,
                 "risk": risk.score,
                 "risk_confidence": risk.confidence,
                 "reasons": reasons,

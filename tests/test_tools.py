@@ -295,29 +295,39 @@ def test_score_and_raw_ask_return_sdk_answers(
 
 
 @pytest.mark.parametrize(
-    ("risk", "noul_probability", "expected"),
-    [(0.0, 0.0, "pass"), (0.5, 0.4, "review"), (1.2, 0.0, "review"), (2.1, 0.0, "block"), (3.0, 0.0, "block")],
+    ("risk", "noul_probability", "expected", "expected_basis"),
+    [
+        (0.0, 0.0, "pass", "below_thresholds"),
+        (0.5, 0.35, "review", "signal_review"),
+        (1.0, 0.0, "review", "risk_review"),
+        (1.0, 0.4, "review", "risk_review"),
+        (2.0, 0.0, "block", "risk_block"),
+        (2.0, 0.4, "block", "risk_block"),
+    ],
 )
 def test_screen_gate_uses_risk_then_nouls(
     risk: float,
     noul_probability: float,
     expected: str,
+    expected_basis: str,
     install_gateway: Callable[[dict[str, object]], JevClient],
 ) -> None:
+    signal = next(iter(server.questions.SCREEN_NOULS))
     answers: dict[str, object] = {
-        question_id: noul_answer(noul_probability if question_id == "requests_secrets_or_exfil" else 0.0)
+        question_id: noul_answer(noul_probability if question_id == signal else 0.0)
         for question_id in server.questions.SCREEN_NOULS
     }
     answers["risk"] = score_answer(risk, confidence=0.82)
     install_gateway(answers)
 
-    result = server.jev_screen("untrusted text")
+    result = server.jev_screen("The library opens at nine.")
 
     screen_answers = as_object(result["answers"])
     assert screen_answers["verdict"] == expected
+    assert screen_answers["risk"] == pytest.approx(risk)
     assert screen_answers["risk_confidence"] == pytest.approx(0.82)
-    if noul_probability:
-        assert screen_answers["reasons"] == {"requests_secrets_or_exfil": 0.4}
+    assert screen_answers["reasons"] == ({signal: noul_probability} if noul_probability else {})
+    assert screen_answers["verdict_basis"] == expected_basis
 
 
 @pytest.mark.parametrize(

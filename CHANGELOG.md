@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `jev_screen` reports the rule behind its verdict in `verdict_basis`, including when the risk
+  score alone determines the result. Verdicts, thresholds, and provider call counts are unchanged.
+
 - `jev_match` now reports the winner’s original `best_window_index` and `best_window_confidence`
   without changing routing or adding provider requests.
 
