@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Classification ensembles now report `alternate_confidence` and use the weaker confidence to set
+  the band on agreement. A weak reordered pass can now downgrade `act` to `verify` or `review`.
+
 - Evaluation tools now reject blank provider model names with a 502 before routing or making further calls.
 - `jev_score` and `jev_ask` now reject blank text levels in score rubrics with a 400 before calling the provider.
 - Classification ensembles now reject a single effective label before calling the provider.

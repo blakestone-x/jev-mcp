@@ -752,8 +752,8 @@ def jev_classify(
     """Use Jev to select one label from a closed list; it is not for text generation or numeric extraction.
 
     Order-ensemble requires at least two labels, counting an added other fallback.
-    Confidence is distribution concentration, not correctness. With order-ensemble enabled, order flips
-    concentrate at low confidence, so disagreement is a second, cheap reason to route to a person.
+    Confidence is distribution concentration, not correctness. Ensemble disagreement always triggers
+    review. On agreement, the lower of confidence and alternate_confidence determines the band.
     The default est_cost_usd uses the published early-access input price and may change.
     """
 
@@ -821,7 +821,9 @@ def jev_classify(
         _require_same_model(first_data, second_data)
         alternate = validated_choice(second_data)
         agreement = primary.choice == alternate.choice
-        payload = _choice_payload(primary, band=_classify_band(primary.confidence) if agreement else "review")
+        band = _classify_band(min(primary.confidence, alternate.confidence)) if agreement else "review"
+        payload = _choice_payload(primary, band=band)
+        payload["alternate_confidence"] = alternate.confidence
         payload["agreement"] = agreement
         payload["alternate_choice"] = alternate.choice
         return _success(first_data, payload, started, additional_data=(second_data,))

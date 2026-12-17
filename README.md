@@ -148,6 +148,11 @@ With `ensemble: true`, at least two labels must remain after adding the fallback
 One ordinary label plus the automatic `other` works. A lone `other` or a single label with `add_other: false`
 returns 400 before either evaluation. Single-pass classification is unchanged.
 
+For ensembles, `confidence` and `probabilities` describe the first pass. The reordered pass returns
+`alternate_choice` and `alternate_confidence`. Route on `band`: disagreement always means `review`.
+When both passes choose the same label, both must reach 0.90 for `act` or 0.50 for `verify`;
+otherwise the band is `review`. For example, 0.95 and 0.40 yield `review` in either order.
+
 On success, `jev_ask` returns only the answers you requested, in question order. Extra provider answers are ignored. A missing answer or mismatched answer type returns a 502 error instead of a partial result.
 
 `examples/triage.questions.json` and `examples/route.questions.json` are generic, complete `jev_ask` request examples. They contain a `state` object and a `questions` map in the wire shape accepted by `jev_ask`; replace `state` with your own data and send the whole object as the tool arguments. Jev intentionally does not load profiles for you.

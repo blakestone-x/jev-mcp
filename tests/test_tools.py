@@ -589,11 +589,20 @@ def test_match_deadline_reports_completed_windows(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.parametrize(
-    ("alternate_choice", "expected_agreement", "expected_band"),
-    [("label-0", True, "verify"), ("label-1", False, "review")],
+    ("alternate_choice", "first", "second", "expected_agreement", "expected_band"),
+    [
+        ("label-0", 0.95, 0.40, True, "review"),
+        ("label-0", 0.40, 0.95, True, "review"),
+        ("label-0", 0.95, 0.50, True, "verify"),
+        ("label-0", 0.89, 0.95, True, "verify"),
+        ("label-0", 0.95, 0.90, True, "act"),
+        ("label-1", 0.95, 0.90, False, "review"),
+    ],
 )
 def test_classify_ensemble_with_ten_labels_reports_agreement(
     alternate_choice: str,
+    first: float,
+    second: float,
     expected_agreement: bool,
     expected_band: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -604,12 +613,13 @@ def test_classify_ensemble_with_ten_labels_reports_agreement(
         nonlocal call_count
         call_count += 1
         selected = "label-0" if call_count == 1 else alternate_choice
+        confidence = first if call_count == 1 else second
         return httpx2.Response(
             200,
             json={
                 "model": "jev-test",
                 "usage": {"input_tokens": 10, "output_tokens": 0},
-                "answers": {"choice": choice_answer(selected, 0.80, {selected: 0.80})},
+                "answers": {"choice": choice_answer(selected, confidence, {selected: confidence})},
             },
         )
 
@@ -628,6 +638,10 @@ def test_classify_ensemble_with_ten_labels_reports_agreement(
         sdk_client.close()
 
     answers = as_object(result["answers"])
+    assert call_count == 2
+    assert answers["confidence"] == first
+    assert answers["probabilities"] == {"label-0": first}
+    assert answers["alternate_confidence"] == second
     assert answers["agreement"] is expected_agreement
     assert answers["band"] == expected_band
 
