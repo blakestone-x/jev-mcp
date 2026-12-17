@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable, Mapping
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 import httpx2
 import pytest
+from mcp.types import CallToolResult
 from pydantic import ValidationError
 from typesafe_sdk import RetryPolicy, TypeSafeClient
 
@@ -725,7 +727,8 @@ def test_raw_and_wrapped_noul_reject_invalid_probabilities(
 def test_ask_accepts_complete_mixed_answers_in_any_order(
     install_gateway: Callable[[dict[str, object]], JevClient],
 ) -> None:
-    install_gateway({"grade": score_answer(0.5, level_count=2), "flag": noul_answer(0.0)})
+    grade = {**score_answer(0.5, level_count=2), "legend": {"0": "low", "1": "high"}}
+    install_gateway({"grade": grade, "flag": noul_answer(0.0)})
     result = server.jev_ask("text", {
         "flag": {"type": "noul", "instructions": "Check the item."},
         "grade": {"type": "score", "criteria": ["low", "high"]},
@@ -803,6 +806,69 @@ def test_ask_rejects_score_keys_outside_the_rubric(
 
     result = server.jev_ask("text", {"severity": {"type": "score", "criteria": ["low", "high"]}})
     assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+
+
+def call_registered_tool(name: str, arguments: dict[str, object]) -> Mapping[str, object]:
+    result = asyncio.run(server.mcp.call_tool(name, arguments))
+    assert isinstance(result, CallToolResult)
+    return as_object(result.structured_content)
+
+
+@pytest.mark.parametrize("tool", ["jev_score", "jev_ask"])
+@pytest.mark.parametrize("matching", [False, True])
+def test_registered_score_tools_check_reported_legend_values(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    tool: str,
+    matching: bool,
+) -> None:
+    levels = ["ready", "delayed"]
+    legend = {"0": "ready"} if matching else {"0": "delayed", "1": "ready"}
+    score = {**score_answer(0.25, level_count=2), "legend": legend, "probabilities": {"0": 0.75}}
+    install_gateway({"score": score})
+    arguments: dict[str, object] = {"state": "The clay is dry."}
+    if tool == "jev_score":
+        arguments.update(levels=levels, question="Which stage is it in?")
+    else:
+        arguments["questions"] = {"score": {"type": "score", "criteria": levels}}
+
+    result = call_registered_tool(tool, arguments)
+
+    if not matching:
+        assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
+        return
+    answers = as_object(result["answers"])
+    answer = answers if tool == "jev_score" else as_object(answers["score"])
+    assert answer["legend"] == legend
+    assert answer["probabilities"] == {"0": 0.75}
+    assert answer["score"] == 0.25
+
+
+@pytest.mark.parametrize(
+    ("reported", "valid"),
+    [
+        ({"details": [True, 1.0], "grade": "low"}, True),
+        ({"details": [1, 1], "grade": "low"}, False),
+        ({"details": [1, True], "grade": "low"}, False),
+        ({"details": [True, 1], "grade": "high"}, False),
+    ],
+)
+def test_registered_ask_checks_structured_score_legend(
+    install_gateway: Callable[[dict[str, object]], JevClient],
+    reported: dict[str, object],
+    valid: bool,
+) -> None:
+    level = {"grade": "low", "details": [True, 1]}
+    install_gateway({"score": {**score_answer(0.5, level_count=2), "legend": {"0": reported}}})
+
+    result = call_registered_tool("jev_ask", {
+        "state": "An ordinary classroom sample.",
+        "questions": {"score": {"type": "score", "criteria": [level, ["high"]]}},
+    })
+
+    if valid:
+        assert as_object(as_object(result["answers"])["score"])["legend"] == {"0": reported}
+    else:
+        assert result == {"ok": False, "status": 502, "error": server.OUT_OF_OPTIONS_ERROR}
 
 
 def test_score_and_ask_preserve_fractional_positions(
@@ -1492,6 +1558,8 @@ def test_blank_rubric_levels_fail_before_provider(
 def test_structured_score_criteria_remain_valid(
     install_gateway: Callable[[dict[str, object]], JevClient],
 ) -> None:
-    install_gateway({"score": score_answer(1, level_count=2)})
-    result = server.jev_ask("text", {"score": {"type": "score", "criteria": [{"label": "low"}, "high"]}})
+    criteria = [{"label": "low"}, "high"]
+    score = {**score_answer(1, level_count=2), "legend": {"0": criteria[0], "1": criteria[1]}}
+    install_gateway({"score": score})
+    result = server.jev_ask("text", {"score": {"type": "score", "criteria": criteria}})
     assert result["ok"] is True

@@ -7,7 +7,7 @@ import logging
 import math
 import os
 import random
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from time import perf_counter
 from typing import TypeAlias, TypeVar, cast
@@ -423,12 +423,40 @@ def _validate_score_answer(score: ScoreAnswerData, levels: Collection[object]) -
         raise InvalidToolResponseError()
 
 
+def _same_criterion(expected: JSONValue, reported: JSONValue) -> bool:
+    # JSON booleans are distinct from numbers, unlike Python equality. Objects
+    # may reorder keys, and numerically equal JSON numbers are still equivalent.
+    if isinstance(expected, bool) or isinstance(reported, bool):
+        return type(expected) is type(reported) and expected == reported
+    if isinstance(expected, dict):
+        return (
+            isinstance(reported, dict)
+            and expected.keys() == reported.keys()
+            and all(_same_criterion(value, reported[key]) for key, value in expected.items())
+        )
+    if isinstance(expected, list):
+        return (
+            isinstance(reported, list)
+            and len(expected) == len(reported)
+            and all(_same_criterion(left, right) for left, right in zip(expected, reported, strict=True))
+        )
+    return expected == reported
+
+
+def _validate_requested_rubric(score: ScoreAnswerData, levels: Sequence[JSONContent]) -> None:
+    _validate_score_answer(score, levels)
+    # The SDK legend labels the requested rubric, not an alternative scale.
+    # Leave sparse responses intact but verify each supplied entry.
+    if any(not _same_criterion(levels[int(index)], value) for index, value in score.legend.items()):
+        raise InvalidToolResponseError()
+
+
 def _validate_ask_answers(data: SystemOneData, asked_questions: Mapping[str, AskQuestion]) -> None:
     for question_id, question in asked_questions.items():
         if isinstance(question, AskChoiceQuestion):
             _validate_choice_answer(_choice_answer(data, question_id), question.criteria)
         elif isinstance(question, AskScoreQuestion):
-            _validate_score_answer(_score_answer(data, question_id), question.criteria)
+            _validate_requested_rubric(_score_answer(data, question_id), question.criteria)
         else:
             _noul_answer(data, question_id)
 
@@ -853,7 +881,7 @@ def jev_score(state: ToolStateArgument, levels: list[str], question: str) -> JSO
 
     def build_payload(data: SystemOneData) -> JSONValue:
         score = _score_answer(data, "score")
-        _validate_score_answer(score, request.levels)
+        _validate_requested_rubric(score, request.levels)
         return _score_payload(score, normalized=score.score / (len(request.levels) - 1))
 
     return _run_evaluation(

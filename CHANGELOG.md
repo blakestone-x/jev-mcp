@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `jev_score` and Score questions in `jev_ask` reject contradictory provider rubric legends with a 502.
+  Matching sparse legends and fractional scores still work.
+
 - `jev_screen` reports the rule behind its verdict in `verdict_basis`, including when the risk
   score alone determines the result. Verdicts, thresholds, and provider call counts are unchanged.
 

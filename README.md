@@ -144,6 +144,10 @@ be empty when the score alone triggers review or block. Neither field proves the
 - Order-ensemble turns disagreement into a cheap review signal.
 - Matching includes abstention through the `exists` Noul.
 
+`jev_score` and the Score questions in `jev_ask` return 502 if a provider's legend describes a different
+rubric from the one requested. Sparse legends are allowed; each reported entry must match the criterion
+at that position. Structured criteria can reorder object keys without changing their meaning.
+
 ## Profiles and recipes
 
 By default, `jev_classify` adds an `other` fallback and tells the model when to use it. Set `add_other: false`
