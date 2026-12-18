@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Decoder comparison · Jev evidence</title>
+<style>
+:root{color-scheme:light;--paper:#f5f4ee;--white:#fffefa;--ink:#1e2637;--quiet:#4f5965;--edge:#c9cdd4;--blue:#263b84;--blue-bg:#eef1ff;--teal:#13594a;--teal-bg:#e5f3ed;--amber:#794219;--amber-bg:#fff2df;--red:#8f293a}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+.wrap{width:min(68rem,calc(100% - 2rem));margin:auto}.mast{display:flex;justify-content:space-between;align-items:center;gap:.6rem;border-bottom:1px solid var(--edge);padding:1rem 0;color:var(--blue)}
+.eyebrow,.meta{font:700 .75rem/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}h1,h2,h3,p{margin:0}
+h1{font:650 clamp(2.3rem,6vw,4.65rem)/1.02 Georgia,serif;letter-spacing:-.045em;margin:.42rem 0 .7rem}
+h2{font-size:1.33rem;line-height:1.25;letter-spacing:-.025em}h3{font-size:1rem}header.hero{padding:2.2rem 0 1.55rem}.hero p{max-width:53rem;color:var(--quiet)}
+.pill{display:inline-block;padding:.24rem .59rem;border-radius:2rem;background:var(--blue-bg);color:var(--blue);font-size:.8rem;font-weight:750}
+.panel,.report-head{border:1px solid var(--edge);border-radius:1rem;padding:clamp(.82rem,2.4vw,1.42rem);background:var(--white);min-width:0}.stack{display:grid;gap:1rem}
+.loader,.section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.8rem;flex-wrap:wrap}.controls{display:flex;gap:.58rem;flex-wrap:wrap;align-items:center;margin-top:.7rem}
+button,.picker,select{min-height:2.75rem;border:1px solid var(--blue);border-radius:.47rem;background:var(--white);color:var(--blue);font:650 .9rem system-ui,sans-serif;padding:.52rem .74rem}
+button,.picker{cursor:pointer}input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.picker{display:inline-flex;align-items:center;background:var(--blue);color:white}
+:focus-visible,.picker:has(input:focus-visible){outline:3px solid #9b5712;outline-offset:3px}
+.caption{font-size:.88rem;color:var(--quiet);margin-top:.34rem}.notice{color:var(--red);font-weight:650}.notice:not(:empty){margin-top:.62rem}
+#file-status:not(:empty){margin-top:.45rem}.arms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.78rem;margin:.9rem 0}
+.arm{background:var(--blue-bg);color:var(--blue);border-radius:.7rem;padding:.88rem;min-width:0}.arm:nth-child(2){background:var(--teal-bg);color:var(--teal)}
+.arm h3{font-size:1.13rem}.arm .caption{color:inherit}.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:.78rem 0 0}.metrics div{min-width:0}
+.metrics dt{font-size:.83rem;font-weight:720}.metrics dd{margin:0}.rate{display:block;font:650 clamp(1.7rem,4.4vw,2.6rem)/1.2 Georgia,serif;letter-spacing:-.04em;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;text-align:left;margin-top:.62rem;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--edge);padding:.46rem .32rem;vertical-align:top}th{font-size:.88rem}td{font-weight:680}
+tbody th{font-weight:650}caption{text-align:left;font-weight:750}select{max-width:100%}.filters{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.8rem 0 .2rem}
+.filters label{font-weight:680}.rows{list-style:none;padding:0;margin:.56rem 0 0;display:grid;gap:.55rem}
+details{border:1px solid var(--edge);border-radius:.65rem;padding:.56rem .75rem}summary{cursor:pointer;font-weight:710;min-height:2.1rem;padding:.21rem 0;overflow-wrap:anywhere}
+.case-desc{margin:.52rem 0}.tags{display:flex;gap:.43rem;flex-wrap:wrap;margin-top:.32rem}.tag{font-size:.81rem;font-weight:700;padding:.19rem .44rem;border-radius:.33rem;background:var(--teal-bg);color:var(--teal)}
+.tag.residual{background:var(--amber-bg);color:var(--amber)}code{font-size:.9em;overflow-wrap:anywhere}
+.prov{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.65rem;margin-bottom:.25rem}.prov div{min-width:0}.prov dd{margin:0}.prov dt{font-weight:700}
+footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{display:none!important}
+@media(max-width:41rem){header.hero{padding:1.55rem 0 1.12rem}.arms{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:27rem){.wrap{width:calc(100% - 1rem)}.prov{grid-template-columns:minmax(0,1fr)}th,td{padding:.41rem .22rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="mast"><span class="eyebrow">Jev · Speech evidence</span><span class="pill">Offline viewer</span></div>
+<header class="hero"><p class="eyebrow">Paired decoder evidence</p><h1>Same cases. Different saved lists.</h1>
+<p>Compare NeMo and Moonshine on one set of reviewed answers. See where each first pick missed and what its saved candidates could have recovered. No Jev run or live accuracy measurement.</p></header>
+<main class="stack">
+<section class="panel" aria-labelledby="load-title">
+<div class="loader"><div><h2 id="load-title">Open a paired report</h2><p id="file-hint" class="caption">Choose the counts-only JSON produced by <code>jev_mcp.decoder_compare</code>, not beam or reference files. Limit: 128 KiB.</p></div></div>
+<div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button></div>
+<p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
+</section>
+<div id="report" class="stack" hidden>
+<section class="panel" aria-labelledby="summary-title">
+<div class="section-head"><div><h2 id="summary-title" tabindex="-1">Same evaluation set</h2><p id="denominator" class="caption"></p></div><span class="pill" id="kind"></span></div>
+<div id="arms" class="arms"></div>
+<p class="caption">Best in saved list is a reference oracle: it can look at the answer after the fact. The gap to first pick shows possible recovery within the saved list, not a measured reranker gain. Candidate depths may differ. Matching case IDs do not verify matching audio.</p>
+</section>
+<section class="panel" aria-labelledby="paired-title">
+<h2 id="paired-title">Where did each list do better?</h2>
+<table aria-describedby="pair-hint"><thead><tr><th scope="col">Comparison</th><th scope="col">NeMo fewer edits</th><th scope="col">Moonshine fewer edits</th><th scope="col">Tied</th></tr></thead><tbody id="pairs"></tbody></table>
+<p id="pair-hint" class="caption">Counts are utterances, not words. Tied means the same number of edits, not identical transcripts.</p>
+</section>
+<section class="panel" aria-labelledby="cases-title">
+<h2 id="cases-title">Inspect an utterance</h2>
+<p class="caption">Open rows for exact counts. A better saved candidate can still leave errors.</p>
+<div class="filters"><label for="filter">Show</label><select id="filter">
+<option value="all">All utterances</option><option value="nemo">NeMo fewer first-pick edits</option><option value="moonshine">Moonshine fewer first-pick edits</option><option value="tied">Tied first-pick edits</option><option value="better">Better saved candidate available</option><option value="residual">Errors remain in best saved candidate</option></select></div>
+<p id="filter-status" class="caption" role="status"></p><ul id="rows" class="rows"></ul>
+</section>
+<section class="panel"><details><summary>Reported provenance</summary><dl class="prov" id="provenance"></dl>
+<p class="caption">These are source claims in the report, not verified identities or hashes. The file can contain identifying metadata even without transcripts.</p></details></section>
+</div>
+</main>
+<footer>Local file only. Nothing is sent or stored by the page. It checks that recorded counts agree, but never runs a decoder, compares transcript text, or calls a provider.</footer>
+</div>
+<script id="sample" type="application/json">
+{"schema":"jev-decoder-compare/v1","source":{"nemo":{"reader_contract":"nemo-v2.7.3-write_transcription","beams_sha256":"67bdda840f660d39e1dab7bc771d7f39652d1de71d605ffed2a70984646fb912"},"moonshine":{"declared_transformers_version":"4.57.6","declared_model_id":"moonshine-ai/moonshine-base","declared_length_penalty":1.0,"export_sha256":"c5827c6d58210ea8cecc5114126b5c48ace28cc570c0e6b28322ebc602c6b491"}},"references_sha256":"b634731f786a6e3e10cd310530d722af2436ed85b1b30a8c201ceaac358313a7","utterances":3,"nemo":{"acoustic_top1":{"edits":2,"reference_words":6,"wer":0.3333333333333333},"closed_set_oracle":{"edits":0,"reference_words":6,"wer":0.0}},"moonshine":{"acoustic_top1":{"edits":2,"reference_words":6,"wer":0.3333333333333333},"closed_set_oracle":{"edits":1,"reference_words":6,"wer":0.16666666666666666}},"top1_pairs":{"nemo_fewer":1,"moonshine_fewer":1,"tied":1},"oracle_pairs":{"nemo_fewer":1,"moonshine_fewer":0,"tied":2},"outcomes":[{"utterance_id":"bell-01","reference_words":2,"nemo":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0},"moonshine":{"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0}},{"utterance_id":"box-02","reference_words":3,"nemo":{"candidate_count":1,"acoustic_top1_edits":0,"closed_set_oracle_edits":0},"moonshine":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":1}},{"utterance_id":"wind-03","reference_words":1,"nemo":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0},"moonshine":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0}}]}
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const names = {nemo:"NeMo", moonshine:"Moonshine"};
+const arms = Object.keys(names);
+const metricKeys = ["acoustic_top1", "closed_set_oracle"];
+const editKeys = metricKeys.map(key => key + "_edits");
+const pairKeys = ["top1_pairs", "oracle_pairs"];
+const tallyKeys = ["nemo_fewer", "moonshine_fewer", "tied"];
+const modelIds = ["moonshine-ai", "UsefulSensors"].flatMap(org => ["base", "tiny"].map(size => org + "/moonshine-" + size));
+const exact = (item, fields) => item !== null && typeof item === "object" && !Array.isArray(item) &&
+  Object.keys(item).length === fields.length && fields.every(key => Object.hasOwn(item, key));
+const count = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
+const digest = s => typeof s === "string" && s.length === 64 && /^[a-f0-9]+$/.test(s);
+const int = new Intl.NumberFormat("en");
+const pct = new Intl.NumberFormat("en", {style:"percent", maximumFractionDigits:2});
+const units = (n, word) => int.format(n) + " " + word + (n === 1 ? "" : "s");
+const scores = row => arms.map(arm => row[arm]);
+const compare = (row, key) => row.nemo[key] < row.moonshine[key] ? "nemo_fewer" : row.nemo[key] > row.moonshine[key] ? "moonshine_fewer" : "tied";
+const el = (name, value, cls) => {
+  const item = document.createElement(name);
+  if (value !== undefined) item.textContent = value;
+  if (cls) item.className = cls;
+  return item;
+};
+let revision = 0, active = null;
+
+function rejectDuplicates(text) {
+  // JSON.parse already checked syntax. Decode member names so escaped aliases match too.
+  const token = /"(?:[^"\\]|\\.)*"|[{}\[\]]/gs, colon = /\s*:/y, stack = [];
+  for (const match of text.matchAll(token)) {
+    const marker = match[0];
+    if (marker === "{") stack.push(new Set());
+    else if (marker === "[") stack.push(null);
+    else if (marker === "}" || marker === "]") stack.pop();
+    else if (stack.at(-1)) {
+      colon.lastIndex = match.index + marker.length;
+      if (!colon.test(text)) continue;
+      const field = JSON.parse(marker), seen = stack.at(-1);
+      if (seen.has(field)) throw Error("Report contains a duplicate JSON field.");
+      seen.add(field);
+    }
+  }
+}
+
+function parseReport(text) {
+  let r;
+  try { r = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  if (!exact(r,["schema","source","references_sha256","utterances",...arms,...pairKeys,"outcomes"]) ||
+      r.schema !== "jev-decoder-compare/v1") throw Error("Expected a counts-only jev-decoder-compare/v1 report.");
+  rejectDuplicates(text);
+  const source = r.source, n = source?.nemo, m = source?.moonshine;
+  if (!exact(source,arms) || !exact(n,["reader_contract","beams_sha256"]) ||
+      n.reader_contract !== "nemo-v2.7.3-write_transcription" || !digest(n.beams_sha256) ||
+      !exact(m,["declared_transformers_version","declared_model_id","declared_length_penalty","export_sha256"]) ||
+      m.declared_transformers_version !== "4.57.6" || !modelIds.includes(m.declared_model_id) ||
+      !Number.isFinite(m.declared_length_penalty) || !digest(m.export_sha256) || !digest(r.references_sha256)) {
+    throw Error("The report's source fields are missing or unsupported.");
+  }
+  if (!count(r.utterances,1,128) || !Array.isArray(r.outcomes) || r.outcomes.length !== r.utterances) {
+    throw Error("The utterance count must match 1–128 paired rows.");
+  }
+  const sums = Object.fromEntries(arms.map(arm => [arm,[0,0]]));
+  const tallies = pairKeys.map(() => ({nemo_fewer:0,moonshine_fewer:0,tied:0}));
+  let words = 0, lastId = "";
+  for (const row of r.outcomes) {
+    if (!exact(row,["utterance_id","reference_words",...arms]) || typeof row.utterance_id !== "string" ||
+        !/^[a-z0-9][a-z0-9_-]{0,31}$/u.test(row.utterance_id) || /[^a-z0-9_-]/u.test(row.utterance_id) ||
+        row.utterance_id <= lastId || !count(row.reference_words,1,250)) {
+      throw Error("Invalid row, reference count, or noncanonical utterance IDs.");
+    }
+    lastId = row.utterance_id;
+    words += row.reference_words;
+    for (const arm of arms) {
+      const value = row[arm];
+      if (!exact(value,["candidate_count",...editKeys]) || !count(value.candidate_count,1,32) ||
+          !count(value[editKeys[0]],0,Math.max(120,row.reference_words)) ||
+          !count(value[editKeys[1]],0,value[editKeys[0]]) ||
+          (value.candidate_count === 1 && value[editKeys[1]] !== value[editKeys[0]])) {
+        throw Error("A row contains impossible edit or candidate counts.");
+      }
+      editKeys.forEach((key, i) => { sums[arm][i] += value[key]; });
+    }
+    editKeys.forEach((key, i) => { tallies[i][compare(row,key)]++; });
+  }
+  for (const arm of arms) {
+    if (!exact(r[arm],metricKeys)) throw Error("The report is missing decoder totals.");
+    metricKeys.forEach((key,i) => {
+      const metric = r[arm][key];
+      if (!exact(metric,["edits","reference_words","wer"]) || metric.reference_words !== words ||
+          metric.edits !== sums[arm][i] || metric.wer !== metric.edits / words) {
+        throw Error("Decoder totals or WER do not agree with the paired rows.");
+      }
+    });
+  }
+  pairKeys.forEach((key,i) => {
+    if (!exact(r[key],tallyKeys) || tallyKeys.some(slot => r[key][slot] !== tallies[i][slot])) {
+      throw Error("Paired totals do not agree with the rows.");
+    }
+  });
+  return r;
+}
+
+function armCard(r, arm) {
+  const box = el("div",undefined,"arm"), title = el("h3",names[arm]), metrics = el("dl",undefined,"metrics");
+  for (const [i,key] of metricKeys.entries()) {
+    const {edits,reference_words: words,wer} = r[arm][key];
+    const entry = el("div"), definition = el("dd");
+    definition.append(el("span",pct.format(wer),"rate"),el("span",units(edits,"edit") + " / " + units(words,"word")));
+    entry.append(el("dt",i ? "Best in saved list" : "First pick"),definition);
+    metrics.append(entry);
+  }
+  const saved = r[arm].acoustic_top1.edits - r[arm].closed_set_oracle.edits;
+  const completion = arm === "moonshine" ? "Completion declared at end of sequence (EOS)." : "Completion not audited by this format.";
+  box.append(title,metrics,el("p","Room to recover: " + units(saved,"edit") + ".","caption"),el("p",completion,"caption"));
+  return box;
+}
+
+function renderRows() {
+  const key = $("filter").value, listed = [];
+  const cases = active.outcomes.filter(row => key === "all" ||
+    (["nemo","moonshine"].includes(key) && compare(row,editKeys[0]) === key + "_fewer") ||
+    (key === "tied" && compare(row,editKeys[0]) === "tied") ||
+    (key === "better" && scores(row).some(arm => arm[editKeys[1]] < arm[editKeys[0]])) ||
+    (key === "residual" && scores(row).some(arm => arm[editKeys[1]] > 0)));
+  for (const row of cases) {
+    const li = el("li"), disclosure = el("details"), state = compare(row,editKeys[0]);
+    const leading = state === "tied" ? "Tied on first-pick edits" : names[state.split("_")[0]] + " had fewer first-pick edits";
+    const title = el("summary",row.utterance_id + " · " + leading);
+    const labels = el("span",undefined,"tags");
+    if (scores(row).some(arm => arm[editKeys[1]] < arm[editKeys[0]])) labels.append(el("span","Better saved candidate available","tag"));
+    if (scores(row).some(arm => arm[editKeys[1]] > 0)) labels.append(el("span","Errors remain","tag residual"));
+    const table = el("table");
+    table.append(el("caption",units(row.reference_words,"reference word")));
+    const head = el("tr"), headers = el("thead"), body = el("tbody");
+    for (const label of ["Decoder","Saved candidates","First-pick edits","Best-list edits"]) {
+      const cell = el("th",label);
+      cell.scope = "col"; head.append(cell);
+    }
+    headers.append(head);
+    for (const arm of arms) {
+      const tr = el("tr"), label = el("th",names[arm]); label.scope = "row";
+      tr.append(label,el("td",row[arm].candidate_count),...editKeys.map(field => el("td",row[arm][field])));
+      body.append(tr);
+    }
+    table.append(headers,body);
+    if (labels.childElementCount) title.append(labels);
+    disclosure.append(title);
+    disclosure.append(table); li.append(disclosure); listed.push(li);
+  }
+  $("rows").replaceChildren(...listed);
+  $("filter-status").textContent = cases.length ? "Showing " + cases.length + " of " + units(active.utterances,"utterance") + "." : "No utterances match this filter.";
+}
+
+function show(r, kind, focus) {
+  active = r;
+  $("notice").textContent = "";
+  $("filter").value = "all";
+  $("kind").textContent = kind;
+  const words = r.nemo.acoustic_top1.reference_words;
+  $("denominator").textContent = units(r.utterances,"paired utterance") + " · " + units(words,"reference word") + " shared across both decoders";
+  $("arms").replaceChildren(...arms.map(arm => armCard(r,arm)));
+  $("pairs").replaceChildren(...pairKeys.map((key,i) => {
+    const tr = el("tr"), header = el("th",i ? "Best in saved list" : "First pick");
+    header.scope = "row"; tr.append(header,...tallyKeys.map(slot => el("td",int.format(r[key][slot])))); return tr;
+  }));
+  $("provenance").replaceChildren(...[
+    ["NeMo reader",r.source.nemo.reader_contract],["NeMo beams hash",r.source.nemo.beams_sha256],
+    ["Moonshine declared model",r.source.moonshine.declared_model_id],["Moonshine export hash",r.source.moonshine.export_sha256],
+    ["Moonshine declared Transformers",r.source.moonshine.declared_transformers_version],["Shared references hash",r.references_sha256],
+  ].map(([label,value]) => {
+    const group = el("div"), dd = el("dd"); dd.append(el("code",value)); group.append(el("dt",label),dd); return group;
+  }));
+  $("report").hidden = false;
+  renderRows();
+  if (focus) $("summary-title").focus();
+}
+
+function clearReport() {
+  active = null;
+  $("report").hidden = true;
+  for (const id of ["denominator","kind","arms","pairs","rows","filter-status","provenance"]) $(id).replaceChildren();
+}
+function fail(error) {
+  clearReport(); $("file-status").textContent = "";
+  $("notice").textContent = error.message + " Choose a paired report or load the fictional example.";
+}
+function demo(focus) {
+  revision++; $("report-file").value = ""; $("file-status").textContent = "";
+  try { show(parseReport($("sample").textContent),"Fictional example",focus); }
+  catch (error) { fail(error); }
+}
+$("demo").addEventListener("click",() => demo(true));
+$("filter").addEventListener("change",() => { if (active) renderRows(); });
+$("report-file").addEventListener("change", async event => {
+  const input = event.currentTarget, file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const request = ++revision;
+  clearReport(); $("notice").textContent = ""; $("file-status").textContent = "Opening local report.";
+  try {
+    if (file.size > 131072) throw Error("The report exceeds 128 KiB.");
+    let bytes;
+    try { bytes = await file.arrayBuffer(); } catch { throw Error("The file could not be read."); }
+    if (request !== revision) return;
+    let text;
+    try { text = new TextDecoder("utf-8",{fatal:true}).decode(bytes); } catch { throw Error("The file is not valid UTF-8."); }
+    show(parseReport(text),"Local report",true);
+    $("file-status").textContent = "Local report loaded.";
+  } catch (error) {
+    if (request === revision) fail(error);
+  }
+});
+demo(false);
+</script>
+</body>
+</html>

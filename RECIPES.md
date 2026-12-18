@@ -246,6 +246,10 @@ a complete packet/report; exit **2** means no output.
 python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl
 ```
 
+The [paired evidence viewer](examples/paired/evidence.html) opens the
+counts-only JSON produced by this command and includes the fictional
+example. It does not accept beam exports or reference files.
+
 Use the raw NeMo and Moonshine JSONL files accepted by their individual
 readers, not an earlier packet or report. Supply one frozen, reviewed
 reference file: exactly one reference row per opaque `utterance_id`. All
@@ -268,8 +272,8 @@ saved list, so unequal candidate counts are not a controlled beam-depth
 comparison. Candidate order is preserved and scores are not compared,
 converted to confidence or sent to Jev.
 
-`jev-decoder-compare/v1` is a CLI JSON report, not input to either standalone
-viewer. It contains no candidate/reference text, paths or candidate scores.
+`jev-decoder-compare/v1` contains no candidate/reference text, paths, or
+candidate scores. The paired viewer accepts it; the other viewers do not.
 SHA-256 identifies bytes read, not verified audio, model, or run provenance.
 Matching IDs and references do not prove both exports used the same audio;
 the caller must establish that. Opaque IDs and hashes are not anonymization.

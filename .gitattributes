@@ -1,1 +1,2 @@
 examples/nemo/*.jsonl text eol=lf
+examples/paired/*.jsonl text eol=lf

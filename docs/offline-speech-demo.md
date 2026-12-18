@@ -1,8 +1,8 @@
 # Try Jev's speech tools offline
 
-This walkthrough answers two different questions: **would the context
-change the decoder's choice?** and **did the decoder's list contain a better
-candidate at all?** The examples are fictional and separate. You won't need
+This walkthrough checks whether context would change a choice, whether a
+saved list contained a better candidate, and how two lists compare on the
+same cases. The examples are fictional and separate. You won't need
 audio, a model, an API key, an MCP client, or any Python packages.
 
 Use a local checkout of the current default branch and run from its root.
@@ -10,7 +10,7 @@ The README's pinned `v0.2.1` server install is not needed and does not include t
 The commands use Python 3.10+ (`python` or `python3`). Use unused output
 filenames: shell redirection replaces files. Use a shell that writes UTF-8
 for the redirections below (for example, PowerShell 7+, not Windows
-PowerShell 5). If you're reading on GitHub, open either linked HTML file,
+PowerShell 5). If you're reading on GitHub, open the linked HTML file,
 choose **Download raw file**, then open the saved file in your browser.
 
 ## 1. Replay a close call, then make the guard stop it
@@ -68,14 +68,35 @@ a live accuracy result. The CLI leaves raw NeMo rank and scores alone and
 does not turn them into an acoustic gap. The browser does not re-score the
 text or verify the reported file hashes.
 
+## 3. Compare two decoders on the same cases
+
+Open [the paired evidence viewer](../examples/paired/evidence.html). The
+fictional example has **2 first-pick edits over 6 words (33.33%)** for each
+decoder. The paired rows show what that tie hides: each decoder made fewer
+first-pick edits on one case, and they tied on the third. Try the filters
+and open a row to see each list's saved candidate count and edit counts.
+
+To replay the embedded demo from the command line, use an unused output
+filename:
+
+```sh
+python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl > paired-baseline.json
+```
+
+Choose that counts-only JSON with **Open local report**. Beam exports and
+reference files do not open here. The CLI did the comparison; the browser
+only checks and displays the report. Real reports can contain identifying
+IDs and source hashes even without transcripts. Keep them local.
+
 ## Which file opens where?
 
 | Output | Where to read it |
 | --- | --- |
 | Single Choice replay receipt (`jev-nbest/v1`) | Receipt inspector. Use the generated receipt, not the input replay fixture of the same schema family. |
-| Choice corpus evaluation | CLI JSON only; neither viewer accepts it. |
+| Choice corpus evaluation | CLI JSON only; no viewer accepts it. |
 | NeMo rank packet without `--references` (`jev-nemo-beams/v1`) | CLI JSON only. It contains hypothesis text, so keep it local if sensitive. |
 | NeMo baseline report with `--references` (`jev-nemo-baseline/v1`) | Baseline evidence viewer. It has counts and IDs, not hypothesis or reference text. |
+| Paired report (`jev-decoder-compare/v1`) | Paired evidence viewer. It opens the command's report, not the two beam files or the reference file. |
 
 ## What to try next
 

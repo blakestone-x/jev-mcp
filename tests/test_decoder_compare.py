@@ -45,6 +45,14 @@ def test_paired_demo_keeps_switches_visible_even_when_total_edits_tie() -> None:
                                                "audio_filepath", "raw_score", "sequence_score", "acoustic_score"))
 
 
+def test_viewer_fictional_report_matches_the_paired_cli() -> None:
+    html = (FIXTURES / "evidence.html").read_text(encoding="utf-8")
+    embedded = html.split('<script id="sample" type="application/json">', 1)[1].split("</script>", 1)[0]
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert json.loads(embedded) == json.loads(result.stdout)
+
+
 def test_row_permutations_change_only_source_hashes(tmp_path: Path) -> None:
     paths = [tmp_path / f"{index}.jsonl" for index in range(3)]
     for path, original in zip(paths, (NEMO, MOONSHINE, REFS), strict=True):
