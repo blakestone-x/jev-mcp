@@ -1,0 +1,33 @@
+{
+  "observation": {
+    "schema": "jev-nbest/v1",
+    "context": "Planetarium rehearsal: the next cue points to the Great Bear constellation.",
+    "candidates": [
+      {
+        "id": "h1",
+        "text": "Point to Ursula Major.",
+        "acoustic_score": 7900
+      },
+      {
+        "id": "h2",
+        "text": "Point to Ursa Major.",
+        "acoustic_score": 7550
+      }
+    ]
+  },
+  "choice_response": {
+    "ok": true,
+    "answers": {
+      "context_fit": {
+        "type": "choice",
+        "choice": "abstain",
+        "confidence": 0.65,
+        "probabilities": {
+          "h1": 0.15,
+          "h2": 0.2,
+          "abstain": 0.65
+        }
+      }
+    }
+  }
+}

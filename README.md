@@ -54,6 +54,17 @@ With no arguments the server waits silently for an MCP client on stdin. On the d
 `jev-mcp --help` or `jev-mcp --version` to check an installation without starting the server.
 The same flags work with `python -m jev_mcp`. Neither check needs a key or calls the provider.
 
+## Offline speech decoder replay
+
+Open [the receipt inspector](examples/nbest/inspector.html) from a local
+checkout (or download that single HTML file and open it in a browser).
+Click **Close call**, **Acoustic guard**, or **Context abstains**. The inspector
+displays the recorded result, not a fresh decision.
+
+The [N-best Choice adapter](RECIPES.md#review-an-acoustic-n-best-list) replays
+those fictional cases without an API key and recommends only an existing
+candidate ID without writing a transcript.
+
 ## Worked example
 
 This call classifies one state containing five support-ticket texts against one label map. It returns one label

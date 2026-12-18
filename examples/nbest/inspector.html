@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Jev N-best · Receipt inspector</title>
+<style>
+:root{color-scheme:light;--paper:#f6f5ef;--white:#fffcf6;--ink:#242638;--body:#454858;--quiet:#56596b;--line:#d5d5dc;--accent:#2e3b89;--accent-bg:#e8ebff;--bad:#862638;--bad-bg:#fae8e9;--amber:#624316;--amber-bg:#fff1ce}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}button,input,textarea{font:inherit}button,input[type=file]{max-width:100%}button{cursor:pointer}
+.wrap{width:min(100% - 2.5rem,67rem);margin:auto}.mast{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.25rem 0 1rem;border-bottom:1px solid var(--line)}
+.eyebrow,.tag,.label{font:700 .72rem/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em}.eyebrow{color:var(--accent)}.tag{display:inline-block;color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:.3rem .7rem;text-align:center;letter-spacing:.065em}
+header{padding:2.3rem 0 1.7rem}h1,h2,h3,p{margin:0}h1{font:600 clamp(2.25rem,5.9vw,4.4rem)/.98 Georgia,serif;letter-spacing:-.045em}header p{margin-top:.85rem;color:var(--body);max-width:44rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);gap:1rem;align-items:start}.card{background:var(--white);border:1px solid var(--line);border-radius:1rem;padding:1.2rem;min-width:0}.panel-header{display:flex;align-items:baseline;gap:.72rem;margin-bottom:.85rem}.panel-number{font:700 .72rem ui-monospace,monospace;color:var(--accent)}
+h2{font-size:1.22rem;letter-spacing:-.02em}.label{display:block;color:var(--body);margin:.7rem 0 .32rem}.hint,.footer,.caption{font-size:.85rem;color:var(--quiet)}
+textarea{display:block;min-height:10.75rem;width:100%;resize:vertical;padding:.7rem;background:#faf9f7;border:1px solid #75788b;border-radius:.5rem;color:var(--ink);font:16px/1.45 ui-monospace,monospace}
+textarea::placeholder{color:var(--quiet);opacity:1}button,.file::file-selector-button{padding:.48rem .8rem;border:1px solid var(--accent);border-radius:.48rem;background:var(--accent);color:white;font-weight:650}
+button.secondary,.file::file-selector-button{background:transparent;color:var(--accent)}.file::file-selector-button{margin-right:.55rem;cursor:pointer}.sample-list{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.35rem}.sample-list button{background:var(--accent-bg);color:var(--accent);border-color:#b6bce2;font-size:.82rem;padding:.26rem .55rem}.file{font-size:.85rem;color:var(--body);padding:.15rem 0}.buttons{display:flex;gap:.5rem;flex-wrap:wrap;margin:.7rem 0 .35rem}
+:focus-visible{outline:3px solid #985800;outline-offset:3px}.divider{height:1px;background:var(--line);margin:.85rem 0}.status{margin-top:.65rem;color:var(--bad);background:var(--bad-bg);border-radius:.4rem;padding:.52rem .65rem}.status:empty{display:none}.empty{min-height:16.5rem;display:grid;place-content:center;text-align:center;padding:.5rem;background:#f7f6fc;border:1px dashed #b9bbd1;border-radius:.7rem}.empty p{margin-top:.45rem}.empty svg{margin:0 auto .6rem;color:var(--accent)}
+.result-top{padding:.8rem 0 .95rem;border-bottom:1px solid var(--line)}.result-top h3{font:600 2rem/1.04 Georgia,serif;letter-spacing:-.03em;margin:.2rem 0 .35rem}.result-top p{color:var(--body);font-size:.9rem}.tag[data-state=abstained]{background:var(--amber-bg);color:var(--amber)}
+dl{margin:.85rem 0 .5rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.field{padding:.65rem .7rem;background:#f5f4f7;border-radius:.45rem;min-width:0}dt{font-size:.72rem;color:var(--quiet);font-weight:700}dd{margin:.2rem 0 0;font:650 .9rem/1.35 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}.footer{border-top:1px solid var(--line);margin-top:1.2rem;padding:.8rem 0 1.4rem}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}[hidden]{display:none!important}
+@media(max-width:43rem){.wrap{width:min(100% - 1.45rem,67rem)}.mast{padding:.8rem 0}.mast .tag{font-size:.65rem}header{padding:1.55rem 0 1.12rem}main{grid-template-columns:minmax(0,1fr);gap:.8rem}.card{padding:.86rem}textarea{min-height:7.25rem}.empty{min-height:8rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="mast"><span class="eyebrow">Jev / N-best</span><span class="tag">Offline inspector</span></div>
+<header><h1>Inspect the decision.</h1><p>Review what the N-best reranker recorded, from the acoustic first pick to the final selection or abstention.</p></header>
+<main>
+<section class="card" aria-labelledby="input-title">
+<div class="panel-header"><span class="panel-number" aria-hidden="true">01</span><h2 id="input-title">Load a receipt</h2></div>
+<form id="receipt-form" novalidate>
+<label class="label" for="receipt-input">Paste receipt JSON</label>
+<p id="input-hint" class="hint">Use an exported <code>jev-nbest/v1</code> receipt, up to 64 KiB.</p>
+<textarea id="receipt-input" aria-describedby="input-hint" spellcheck="false" autocomplete="off" placeholder="{ &quot;schema&quot;: &quot;jev-nbest/v1&quot;, … }"></textarea>
+<div class="buttons"><button type="submit">Inspect receipt</button><button type="button" class="secondary" id="clear">Clear</button></div>
+<div class="divider"></div>
+<label class="label" for="receipt-file">Or import a local UTF-8 JSON file</label>
+<input class="file" id="receipt-file" type="file" accept=".json,application/json">
+<div class="divider"></div><p class="label" id="sample-label">Try a synthetic demo receipt</p>
+<div class="sample-list" role="group" aria-labelledby="sample-label">
+<button type="button" data-receipt="close">Close call</button>
+<button type="button" data-receipt="guarded">Acoustic guard</button>
+<button type="button" data-receipt="unclear">Context abstains</button>
+</div>
+</form>
+<p class="status" id="input-error" role="alert"></p>
+</section>
+<section class="card" aria-labelledby="result-title">
+<div class="panel-header"><span class="panel-number" aria-hidden="true">02</span><h2 id="result-title" tabindex="-1">Decision receipt</h2></div>
+<div class="empty" id="empty">
+<svg aria-hidden="true" viewBox="0 0 32 32" width="35" height="35" fill="none"><path d="M2 16h5l2-7 4 14 4-20 4 26 3-13h6" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<strong>No receipt loaded</strong><p class="hint">Paste or import a receipt to see its recorded decision.</p>
+</div>
+<div hidden id="result">
+<div class="result-top"><span id="state" class="tag"></span><h3 id="reason-label"></h3><p id="reason"></p></div>
+<dl><div class="field"><dt>Selected candidate</dt><dd id="selected_id" dir="auto"></dd></div>
+<div class="field"><dt>Acoustic first pick</dt><dd id="acoustic_top_id" dir="auto"></dd></div>
+<div class="field"><dt>Context choice</dt><dd id="context_choice_id" dir="auto"></dd></div>
+<div class="field"><dt>Recorded acoustic gap</dt><dd id="acoustic_gap"></dd></div></dl>
+<p class="caption">Values come from the receipt. The inspector does not rerun or verify the decision.</p>
+</div>
+<p id="announcement" class="sr-only" role="status"></p>
+</section>
+</main>
+<footer class="footer">Read-only. No network calls, saved inputs, audio, or transcript history.</footer>
+</div>
+<script id="sample-exports" type="application/json">{"close":{"schema":"jev-nbest/v1","decision":"selected","reason":"context_override","selected_id":"h2","acoustic_top_id":"h1","context_choice_id":"h2","acoustic_gap":350},"guarded":{"schema":"jev-nbest/v1","decision":"abstained","reason":"acoustic_guard","selected_id":null,"acoustic_top_id":"h1","context_choice_id":"h2","acoustic_gap":1400},"unclear":{"schema":"jev-nbest/v1","decision":"abstained","reason":"context_abstains","selected_id":null,"acoustic_top_id":"h1","context_choice_id":"abstain","acoustic_gap":null}}</script>
+<script>
+"use strict";
+const byId = name => document.getElementById(name);
+const input = byId("receipt-input"), file = byId("receipt-file"), error = byId("input-error");
+const result = byId("result"), empty = byId("empty"), announcement = byId("announcement");
+const maxBytes = 64 * 1024;
+const reasons = Object.freeze({
+  context_agrees: "Context agrees",
+  context_override: "Context override",
+  context_abstains: "Context abstains",
+  acoustic_guard: "Acoustic guard",
+  context_weak: "Weak contextual signal",
+  invalid_choice: "Invalid context choice"
+});
+let revision = 0;
+
+function parse(text) {
+  if (new TextEncoder().encode(text).length > maxBytes) throw Error("Receipt exceeds 64 KiB.");
+  const source = text.trim().replace(/^\uFEFF/, "").trim();
+  let data;
+  try { data = JSON.parse(source); } catch { throw Error("Receipt isn't valid JSON."); }
+  if (!data || Array.isArray(data) || typeof data !== "object") throw Error("Expected one JSON receipt object.");
+  if (data.schema !== "jev-nbest/v1") throw Error("Unsupported or missing receipt schema. Use jev-nbest/v1.");
+  const names = ["schema","decision","reason","selected_id","acoustic_top_id","context_choice_id","acoustic_gap"];
+  if (Object.keys(data).length !== names.length || !names.every(key => Object.hasOwn(data,key))) {
+    throw Error("Unexpected receipt fields. Export a decision receipt, not an input trace.");
+  }
+  const id = value => typeof value === "string" && /^h[1-9][0-9]?$/.test(value);
+  if (!["selected","abstained"].includes(data.decision) || typeof data.reason !== "string"
+      || !Object.hasOwn(reasons,data.reason)
+      || !id(data.acoustic_top_id) || !(data.selected_id === null || id(data.selected_id))
+      || !(data.context_choice_id === null || data.context_choice_id === "abstain" || id(data.context_choice_id))
+      || !(data.acoustic_gap === null || (Number.isInteger(data.acoustic_gap) && data.acoustic_gap >= 0 && data.acoustic_gap <= 10000))
+      || (data.decision === "selected") !== (data.selected_id !== null)) {
+    throw Error("Invalid decision, reason, candidate ID, or acoustic gap.");
+  }
+  // All allowed values are scalars. Walk the members of the already-parsed
+  // object so duplicate names (including escaped spellings) can't be hidden.
+  const fields = source.slice(1,-1).trim();
+  const member = /\s*("(?:[^"\\]|\\.)*")\s*:\s*(?:"(?:[^"\\]|\\.)*"|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(?:,|$)/gy;
+  const seen = new Set();
+  while (member.lastIndex < fields.length) {
+    const next = member.exec(fields);
+    if (!next) throw Error("Expected a flat receipt with scalar fields.");
+    const name = JSON.parse(next[1]);
+    if (seen.has(name)) throw Error("Receipt contains a duplicate field.");
+    seen.add(name);
+  }
+  return data;
+}
+function reset() {
+  result.hidden = true; empty.hidden = false; error.textContent = "";
+  input.removeAttribute("aria-invalid"); announcement.textContent = "";
+  for (const name of ["selected_id","acoustic_top_id","context_choice_id","acoustic_gap","state","reason-label","reason"]) {
+    byId(name).textContent = "";
+  }
+}
+function fail(problem, pasted = true) {
+  error.textContent = problem.message;
+  if (pasted) input.setAttribute("aria-invalid","true");
+}
+function render(receipt) {
+  const state = byId("state");
+  state.textContent = receipt.decision === "selected" ? "Selected" : "Abstained";
+  state.dataset.state = receipt.decision;
+  byId("reason-label").textContent = reasons[receipt.reason];
+  byId("reason").textContent = "Recorded reason: " + receipt.reason;
+  for (const name of ["selected_id","acoustic_top_id","context_choice_id","acoustic_gap"]) {
+    byId(name).textContent = receipt[name] === null ? "Not recorded" : String(receipt[name]);
+  }
+  empty.hidden = true; result.hidden = false;
+  announcement.textContent = state.textContent + ". " + reasons[receipt.reason] + ".";
+  byId("result-title").focus({preventScroll:false});
+}
+byId("receipt-form").addEventListener("submit", event => {
+  event.preventDefault(); revision++; reset();
+  try { render(parse(input.value)); } catch (problem) { fail(problem); input.focus(); }
+});
+input.addEventListener("input", () => { revision++; reset(); });
+byId("clear").addEventListener("click", () => {
+  revision++; input.value = ""; file.value = ""; reset(); input.focus();
+});
+const sampleExports = JSON.parse(byId("sample-exports").textContent);
+for (const button of document.querySelectorAll("button[data-receipt]")) {
+  button.addEventListener("click", () => {
+    revision++; reset();
+    input.value = JSON.stringify(sampleExports[button.dataset.receipt],null,2);
+    try { render(parse(input.value)); } catch (problem) { fail(problem); }
+  });
+}
+file.addEventListener("change", async () => {
+  const selected = file.files[0]; file.value = "";
+  if (!selected) return;
+  const generation = ++revision; input.value = ""; reset();
+  try {
+    if (selected.size > maxBytes) throw Error("Receipt file exceeds 64 KiB.");
+    const bytes = await selected.arrayBuffer();
+    if (generation !== revision) return;
+    let text;
+    try { text = new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch { throw Error("Receipt file isn't UTF-8."); }
+    const receipt = parse(text);
+    input.value = JSON.stringify(receipt,null,2);
+    render(receipt);
+  } catch (problem) { if (generation === revision) fail(problem,false); }
+});
+</script>
+</body>
+</html>

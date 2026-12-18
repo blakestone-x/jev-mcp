@@ -2,6 +2,75 @@
 
 These patterns keep the decision in a small, typed answer set and leave any consequential action to the caller.
 
+## Review an acoustic N-best list
+
+A speech decoder can produce several existing hypotheses for one utterance.
+This adapter asks Jev which one fits the recent context, then locally checks
+whether the evidence is strong enough to recommend an ID. It cannot generate
+a transcript, revise the decoder's candidates, or authorize a downstream action.
+
+Open [the standalone receipt inspector](examples/nbest/inspector.html) from
+a local checkout or download that HTML file and open it in a browser.
+Choose any of its three synthetic examples, or paste/open a local JSON
+receipt exported by the CLI. The inspector does not authenticate receipts
+or repeat the decision; nothing is uploaded or saved by the page.
+
+From a source checkout, the fictional CLI replays need only Python 3.10+:
+no installed SDK, key, audio, or network. They use recorded synthetic
+Choice envelopes, not live Jev answers.
+
+```sh
+python -m jev_mcp.nbest examples/nbest/close.json
+python -m jev_mcp.nbest examples/nbest/guarded.json
+python -m jev_mcp.nbest examples/nbest/unclear.json
+```
+
+The first recommends `h2` (“Ursa Major”) over acoustic leader `h1` (“Ursula
+Major”) when their synthetic decoder scores are close. The second returns
+`acoustic_guard` with the same contextual preference but a bigger decoder
+gap. The third returns `context_abstains`. Exit codes: **0** recommends an ID,
+**1** abstains, **2** rejects invalid replay/observation input. The JSON
+receipt contains only IDs, outcome/reason, and the decoder score gap;
+candidate text and context are not echoed, logged or saved by the adapter.
+Redirect the output to a new JSON file (for example,
+`python -m jev_mcp.nbest examples/nbest/close.json > receipt.json`) to open
+it in the inspector.
+
+A caller supplies an observation with schema `jev-nbest/v1`, one nonblank
+recent-context string and 2–8 distinct candidate IDs (`h1` through `h99`).
+Each candidate has its existing decoder `text` and integer `acoustic_score`
+on a caller-defined normalized 0–10,000 ranking scale (higher is better;
+use the same scale within the list). Scores need not sum to anything. The
+800-point override limit is a demo heuristic, **not** a conversion from
+decoder log scores, a calibrated probability, or a portable threshold.
+
+For an integration, build arguments with
+`Observation.parse(observation).choice_request()`, pass them to the
+existing `jev_ask` via your MCP client, then pass its structured result to
+`observation.decide(result.structured_content)`. The adapter offers a
+closed Choice with explicit abstention and leaves the decoder scores local.
+The replay command does not make that call. An actual Jev call sends
+candidate text and relevant context to the configured provider; use only
+when authorized and appropriate for that data. The adapter itself has no
+network, persistent state, or audio processing path.
+
+Before recommending a candidate, the example policy requires complete
+finite contextual probabilities summing to within 0.02 of 1, confidence
+at least 0.80, candidate support at least 0.55, and a lead of at least 0.15
+over any other answer, including abstain. When the candidate trails the
+acoustic leader by more than 800, the policy abstains rather than silently
+falling back. The original decoder leader is available for review in the
+receipt; exact acoustic ties use lexical ID order. These are uncalibrated
+demo thresholds. The wrapper is not a security boundary for untrusted
+speech, and the examples do not measure accuracy or latency.
+
+N-best contextual reranking is established work
+([IJCAI 2024](https://www.ijcai.org/proceedings/2024/716)); using Jev for an
+acoustic N-best list has also been proposed
+([public Jev write-up](https://marsggbo.github.io/blog/2026/20260919-jev/)).
+This example is a concrete adapter with replay and an acoustic guard, not
+a new recognition method or a claim of improved word error rates.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.
