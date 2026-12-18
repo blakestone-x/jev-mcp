@@ -60,3 +60,28 @@ Open that JSON under **Open local report**. Real replay input contains
 hypotheses and context; keep it private. The viewer opens only the
 counts-only report, and it cannot authenticate the replay or establish
 that a model ran.
+
+## Compare what happens after abstention
+
+Choose **Load fictional fallback example**. It uses the same saved
+candidates, references, and glossary, but a separate handwritten replay
+variant. On **case-02**, the acoustic guard now blocks a recorded
+proposal. The first-pick fallback uses rank 1 and makes no edits;
+the glossary fallback uses rank 2 and makes three. Both policies keep
+every recorded selection. Neither changes what Choice abstained on.
+
+The selected-only result is **1 edit over 9 words**. That is not the
+full-cohort result. After each policy fills the same five abstentions,
+the first-pick version has **4 edits over 24 words** and the glossary
+version has **7 over 24**. The fallback section shows exactly what it
+added. These are two explicit simulations, not live results or
+recommended defaults.
+
+To reproduce this counts-only report, choose an unused output filename:
+
+```sh
+python -S -m jev_mcp.choice_fallback --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --glossary examples/glossary/counterfactual-matched.json --choice-replays examples/glossary/fallback-choice-replays.jsonl > choice-fallback.json
+```
+
+Use **Open local report** to open the JSON. Prior glossary and
+selected-only Choice reports still open in the same viewer.

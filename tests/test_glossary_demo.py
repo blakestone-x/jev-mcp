@@ -85,3 +85,37 @@ def test_embedded_recorded_choice_example_matches_documented_cli() -> None:
     assert actual["references_sha256"] == glossary_comparison["references_sha256"]
     assert actual["utterances"] == 8
     assert actual["choice"]["selected_utterances"] == actual["choice"]["abstained_utterances"] == 4
+
+
+def test_embedded_choice_fallback_example_matches_documented_cli() -> None:
+    root = Path(__file__).resolve().parents[1]
+    demo = root / "examples" / "glossary"
+    rendered = (demo / "counterfactual.html").read_text(encoding="utf-8")
+    samples = re.findall(r'<script id="fallback-sample" type="application/json">(.*?)</script>', rendered, re.S)
+    previous = re.findall(r'<script id="choice-sample" type="application/json">(.*?)</script>', rendered, re.S)
+    assert len(samples) == len(previous) == 1
+    result = subprocess.run(
+        [
+            sys.executable, "-S", "-m", "jev_mcp.choice_fallback",
+            "--nemo", str(demo / "counterfactual-nemo.jsonl"),
+            "--references", str(demo / "counterfactual-references.jsonl"),
+            "--glossary", str(demo / "counterfactual-matched.json"),
+            "--choice-replays", str(demo / "fallback-choice-replays.jsonl"),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
+    )
+    assert result.stderr == ""
+    actual = json.loads(result.stdout)
+    assert json.loads(samples[0]) == actual
+    comparison = actual["comparison"]
+    recorded_choice = json.loads(previous[0])
+    for key in ("source", "references_sha256", "glossary_sha256"):
+        assert comparison[key] == recorded_choice[key]
+    assert comparison["choice"]["selected_utterances"] == 3
+    assert comparison["choice"]["abstained_utterances"] == 5
+    assert actual["fallbacks"]["first_pick"]["wer"] == {"edits": 4, "reference_words": 24, "wer": 4 / 24}
+    assert actual["fallbacks"]["glossary"]["wer"] == {"edits": 7, "reference_words": 24, "wer": 7 / 24}

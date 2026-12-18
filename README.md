@@ -12,6 +12,9 @@ one fictional change helps, one hurts, and one ties, even though the total
 error count is unchanged. The CLI examples use Python alone and the report
 viewers open locally. No API key, model, audio or provider calls are needed.
 
+[Compare two explicit fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention)
+for the same recorded abstentions.
+
 For an independent local check of prepared inputs, see
 [the optional paired WAV receipt](RECIPES.md#verify-paired-wav-input-bytes-locally).
 On Windows, use trusted, non-changing local directories; the fallback checks

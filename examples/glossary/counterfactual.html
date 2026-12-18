@@ -43,9 +43,9 @@ footer{padding:1rem 0 1.55rem;color:var(--muted);font-size:.86rem}
 <main class="stack">
 <section class="panel" aria-labelledby="load-title">
 <h2 id="load-title">Open an evidence report</h2>
-<p id="file-hint" class="caption">Choose counts-only JSON from <code>jev_mcp.glossary_compare</code> or <code>jev_mcp.choice_compare</code>, not raw inputs or a single-glossary report. Up to 128 KiB.</p>
+<p id="file-hint" class="caption">Choose counts-only JSON from <code>jev_mcp.glossary_compare</code>, <code>jev_mcp.choice_compare</code>, or <code>jev_mcp.choice_fallback</code>, not raw inputs or a single-glossary report. Up to 128 KiB.</p>
 <div class="controls"><label class="picker"><input type="file" id="report-file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label>
-<button type="button" id="demo">Load fictional example</button><button type="button" id="choice-demo">Load fictional Choice example</button><button type="button" id="clear-report" disabled>Clear report</button></div>
+<button type="button" id="demo">Load fictional example</button><button type="button" id="choice-demo">Load fictional Choice example</button><button type="button" id="fallback-demo">Load fictional fallback example</button><button type="button" id="clear-report" disabled>Clear report</button></div>
 <p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
 </section>
 <div id="report" class="stack" hidden>
@@ -81,6 +81,12 @@ footer{padding:1rem 0 1.55rem;color:var(--muted);font-size:.86rem}
 <dl id="choice-selected-metrics" class="cards"></dl><p id="choice-paired" class="caption"></p>
 <p class="caption">All three figures use the same selected cases. Abstentions do not count as correct, and no fallback is assumed. The selected subset may be easier or harder than the full set.</p>
 </section>
+<section id="fallback-mode" class="panel" aria-labelledby="fallback-title" hidden>
+<div class="hgroup"><div><h2 id="fallback-title">Full-cohort fallback policies</h2><p id="fallback-coverage" class="caption"></p></div><span class="pill">Explicit simulation</span></div>
+<dl id="fallback-metrics" class="cards"></dl>
+<p id="fallback-paired" class="caption"></p>
+<p class="caption">Both policies keep each recorded Choice selection. Only abstentions use first pick or glossary, respectively. The two totals use the same full cohort; neither is a standalone Choice score or a recommended default.</p>
+</section>
 <section class="panel" aria-labelledby="choice-full-title">
 <h2 id="choice-full-title">Baselines across the full case set</h2>
 <dl id="choice-full-metrics" class="cards"></dl>
@@ -104,6 +110,9 @@ footer{padding:1rem 0 1.55rem;color:var(--muted);font-size:.86rem}
 </script>
 <script id="choice-sample" type="application/json">
 {"schema":"jev-choice-compare/v1","source":{"adapter":"nemo","export_sha256":"6bf63d110702e33a903f11d47fb4e3e429bf8015c3f0f80c7becf840b11cb5ee"},"references_sha256":"711c2e327dd62e34772b24cba5e0491d60032ce300f8935338588e7af8eacbd6","glossary_sha256":"d090c74204295686d4ada53b6e4702f03d51165a7c049f0138f6ab28e33a9ebe","choice_replay_sha256":"3010d69e852f99b99b7b43a42ce1c08ea8cf58bde8f6e1173f1a66f94e804cfc","utterances":8,"acoustic_top1":{"edits":5,"reference_words":24,"wer":0.20833333333333334},"closed_set_oracle":{"edits":1,"reference_words":24,"wer":0.041666666666666664},"glossary":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"promotions":{"total":3,"improved":1,"worsened":1,"tied":1}},"choice":{"selected_utterances":4,"abstained_utterances":4,"selected_only":{"edits":1,"reference_words":12,"wer":0.08333333333333333},"acoustic_on_selected":{"edits":2,"reference_words":12,"wer":0.16666666666666666},"glossary_on_selected":{"edits":4,"reference_words":12,"wer":0.3333333333333333},"reason_counts":{"acoustic_guard":1,"context_abstains":1,"context_agrees":1,"context_override":3,"context_weak":1,"invalid_choice":1}},"paired_on_selected":{"choice_fewer":2,"glossary_fewer":1,"tied":1},"outcomes":[{"utterance_id":"case-01","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-02","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":3},"choice":{"selected_rank":1,"reason":"context_agrees","choice_edits":0}},{"utterance_id":"case-03","reference_words":3,"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":1},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-04","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":1}},{"utterance_id":"case-05","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":1,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_abstains","choice_edits":null}},{"utterance_id":"case-06","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"rank1_has_phrase","glossary_edits":0},"choice":{"selected_rank":null,"reason":"acoustic_guard","choice_edits":null}},{"utterance_id":"case-07","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_matching_alternates","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_weak","choice_edits":null}},{"utterance_id":"case-08","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_phrases_in_alternate","glossary_edits":1},"choice":{"selected_rank":null,"reason":"invalid_choice","choice_edits":null}}]}
+</script>
+<script id="fallback-sample" type="application/json">
+{"schema":"jev-choice-fallback/v1","comparison":{"schema":"jev-choice-compare/v1","source":{"adapter":"nemo","export_sha256":"6bf63d110702e33a903f11d47fb4e3e429bf8015c3f0f80c7becf840b11cb5ee"},"references_sha256":"711c2e327dd62e34772b24cba5e0491d60032ce300f8935338588e7af8eacbd6","glossary_sha256":"d090c74204295686d4ada53b6e4702f03d51165a7c049f0138f6ab28e33a9ebe","choice_replay_sha256":"224fe607405a920b35ea349ab5c0af54e662d8316497b0aebe5e7cc2e1d996c5","utterances":8,"acoustic_top1":{"edits":5,"reference_words":24,"wer":0.20833333333333334},"closed_set_oracle":{"edits":1,"reference_words":24,"wer":0.041666666666666664},"glossary":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"promotions":{"total":3,"improved":1,"worsened":1,"tied":1}},"choice":{"selected_utterances":3,"abstained_utterances":5,"selected_only":{"edits":1,"reference_words":9,"wer":0.1111111111111111},"acoustic_on_selected":{"edits":2,"reference_words":9,"wer":0.2222222222222222},"glossary_on_selected":{"edits":1,"reference_words":9,"wer":0.1111111111111111},"reason_counts":{"acoustic_guard":2,"context_abstains":1,"context_agrees":0,"context_override":3,"context_weak":1,"invalid_choice":1}},"paired_on_selected":{"choice_fewer":1,"glossary_fewer":1,"tied":1},"outcomes":[{"utterance_id":"case-01","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-02","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":3},"choice":{"selected_rank":null,"reason":"acoustic_guard","choice_edits":null}},{"utterance_id":"case-03","reference_words":3,"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":1},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-04","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":1}},{"utterance_id":"case-05","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":1,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_abstains","choice_edits":null}},{"utterance_id":"case-06","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"rank1_has_phrase","glossary_edits":0},"choice":{"selected_rank":null,"reason":"acoustic_guard","choice_edits":null}},{"utterance_id":"case-07","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_matching_alternates","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_weak","choice_edits":null}},{"utterance_id":"case-08","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_phrases_in_alternate","glossary_edits":1},"choice":{"selected_rank":null,"reason":"invalid_choice","choice_edits":null}}]},"fallbacks":{"first_pick":{"wer":{"edits":4,"reference_words":24,"wer":0.16666666666666666},"fallback_utterances":5,"fallback_reference_words":15,"fallback_edits":3},"glossary":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"fallback_utterances":5,"fallback_reference_words":15,"fallback_edits":6}},"paired":{"first_pick_fewer":1,"glossary_fewer":0,"tied":7},"outcomes":[{"utterance_id":"case-01","first_pick":{"source":"recorded_choice","selected_rank":2,"edits":0},"glossary":{"source":"recorded_choice","selected_rank":2,"edits":0}},{"utterance_id":"case-02","first_pick":{"source":"first_pick","selected_rank":1,"edits":0},"glossary":{"source":"glossary","selected_rank":2,"edits":3}},{"utterance_id":"case-03","first_pick":{"source":"recorded_choice","selected_rank":2,"edits":0},"glossary":{"source":"recorded_choice","selected_rank":2,"edits":0}},{"utterance_id":"case-04","first_pick":{"source":"recorded_choice","selected_rank":2,"edits":1},"glossary":{"source":"recorded_choice","selected_rank":2,"edits":1}},{"utterance_id":"case-05","first_pick":{"source":"first_pick","selected_rank":1,"edits":1},"glossary":{"source":"glossary","selected_rank":2,"edits":1}},{"utterance_id":"case-06","first_pick":{"source":"first_pick","selected_rank":1,"edits":0},"glossary":{"source":"glossary","selected_rank":1,"edits":0}},{"utterance_id":"case-07","first_pick":{"source":"first_pick","selected_rank":1,"edits":1},"glossary":{"source":"glossary","selected_rank":1,"edits":1}},{"utterance_id":"case-08","first_pick":{"source":"first_pick","selected_rank":1,"edits":1},"glossary":{"source":"glossary","selected_rank":1,"edits":1}}]}
 </script>
 <script>
 "use strict";
@@ -400,12 +409,97 @@ function parseChoiceReport(r,text) {
   return r;
 }
 
+const fallbackSchema = "jev-choice-fallback/v1";
+const fallbackModes = ["first_pick","glossary"];
+const fallbackLabels = {first_pick:"First-pick fallback",glossary:"Glossary fallback"};
+let fallbackById = null;
+
+function parseFallbackReport(r,text) {
+  if (!exact(r,["schema","comparison","fallbacks","paired","outcomes"]) ||
+      !exact(r.fallbacks,fallbackModes) || r.comparison?.schema !== choiceSchema) {
+    throw Error("Expected a counts-only jev-choice-fallback/v1 report.");
+  }
+  // The nested report's strict validator also rejects duplicate members in the wrapper text.
+  const choice = parseChoiceReport(r.comparison,text);
+  if (!Array.isArray(r.outcomes) || r.outcomes.length !== choice.utterances) {
+    throw Error("The fallback rows must cover the full comparison.");
+  }
+  const cohort = new Map(choice.outcomes.map(row => [row.utterance_id,row]));
+  const sums = Object.fromEntries(fallbackModes.map(name => [name,{edits:0,utterances:0,words:0,branchEdits:0}]));
+  const paired = {first_pick_fewer:0,glossary_fewer:0,tied:0};
+  for (const row of r.outcomes) {
+    if (!exact(row,["utterance_id",...fallbackModes]) || !cohort.has(row.utterance_id)) {
+      throw Error("The fallback rows have a missing, duplicate, or unexpected case.");
+    }
+    const reference = cohort.get(row.utterance_id);
+    cohort.delete(row.utterance_id);
+    const selected = reference.choice.selected_rank !== null;
+    // Check reported routes and edit counts against existing evidence; the CLI is the only policy runner.
+    for (const name of fallbackModes) {
+      const x = row[name], s = sums[name];
+      if (!exact(x,["source","selected_rank","edits"]) || x.source !== (selected ? "recorded_choice" : name)) {
+        throw Error("A fallback route disagrees with the recorded Choice decision.");
+      }
+      const prior = selected ? reference.choice : name === "glossary" ? reference.glossary : null;
+      const rank = prior ? prior.selected_rank : 1;
+      const edits = prior ? prior[selected ? "choice_edits" : "glossary_edits"] : reference.acoustic_top1_edits;
+      if (x.selected_rank !== rank || x.edits !== edits) throw Error("A fallback rank or edit count disagrees with its source.");
+      s.edits += x.edits;
+      if (!selected) { s.utterances++; s.words += reference.reference_words; s.branchEdits += x.edits; }
+    }
+    const left = row.first_pick.edits, right = row.glossary.edits;
+    paired[left < right ? "first_pick_fewer" : left > right ? "glossary_fewer" : "tied"]++;
+  }
+  const words = choice.acoustic_top1.reference_words;
+  for (const name of fallbackModes) {
+    const arm = r.fallbacks[name], s = sums[name];
+    if (!exact(arm,["wer","fallback_utterances","fallback_reference_words","fallback_edits"]) ||
+        !exact(arm.wer,["edits","reference_words","wer"]) || arm.wer.edits !== s.edits ||
+        arm.wer.reference_words !== words || arm.wer.wer !== s.edits / words ||
+        arm.fallback_utterances !== s.utterances || arm.fallback_reference_words !== s.words ||
+        arm.fallback_edits !== s.branchEdits) {
+      throw Error("Full-cohort or fallback-branch totals do not match the rows.");
+    }
+  }
+  const groups = Object.keys(paired);
+  if (!exact(r.paired,groups) || groups.some(key => r.paired[key] !== paired[key])) {
+    throw Error("The paired fallback counts do not match the rows.");
+  }
+  return r;
+}
+function showFallback(report,displayKind,focus) {
+  fallbackById = new Map(report.outcomes.map(row => [row.utterance_id,row]));
+  showChoice(report.comparison,displayKind,focus);
+  $("fallback-mode").hidden = false;
+  $("hero-kicker").textContent = "Recorded Choice with explicit fallback";
+  $("hero-title").textContent = "What happens when Choice abstains?";
+  $("hero-caption").textContent = "Keep the recorded selections fixed. Compare first-pick and glossary fallback on exactly the same abstentions.";
+  const choice = report.comparison.choice;
+  const words = report.comparison.acoustic_top1.reference_words;
+  $("fallback-coverage").textContent = units(report.comparison.utterances,"case") + " · " + units(words,"reference word") +
+    " in both policies. " + units(choice.selected_utterances,"recorded selection") + " kept in each policy; " +
+    units(choice.abstained_utterances,"abstention") + " took a fallback.";
+  $("fallback-metrics").replaceChildren(...fallbackModes.map(name => {
+    const arm = report.fallbacks[name], m = arm.wer;
+    const item = term("Recorded Choice + " + fallbackLabels[name].toLowerCase(),undefined,"metric");
+    item.lastChild.append(el("span",percent.format(m.wer),"rate"),
+      el("span",units(m.edits,"edit") + " / " + units(m.reference_words,"word")),
+      el("p","Fallback branch: " + units(arm.fallback_edits,"edit") + " / " + units(arm.fallback_reference_words,"word") +
+        " across " + units(arm.fallback_utterances,"case") + ".","caption"));
+    return item;
+  }));
+  const p = report.paired;
+  $("fallback-paired").textContent = "First-pick fallback policy had fewer edits on " + units(p.first_pick_fewer,"case") +
+    "; glossary fallback policy on " + units(p.glossary_fewer,"case") + "; " + units(p.tied,"case") + " tied.";
+}
+
 function parseAnyReport(text) {
   let r;
   try { r = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  if (r?.schema === fallbackSchema) return parseFallbackReport(r,text);
   if (r?.schema === choiceSchema) return parseChoiceReport(r,text);
   if (r?.schema === "jev-glossary-compare/v1") return parseReport(text);
-  throw Error("Expected a counts-only jev-glossary-compare/v1 or jev-choice-compare/v1 report.");
+  throw Error("Expected a counts-only glossary comparison, Choice comparison, or Choice fallback report.");
 }
 function mode(choice) {
   $("glossary-mode").hidden = choice;
@@ -431,6 +525,14 @@ function choiceCase(row) {
   details.append(summary,values,el("p",units(row.reference_words,"reference word") + " · " + units(row.candidate_count,"saved candidate"),"caption"),
     el("p","Glossary rank " + row.glossary.selected_rank + ". " + reasons[row.glossary.reason],"caption"),
     el("p",(chosen ? "Choice rank " + c.selected_rank + ". " : "Choice abstained. ") + choiceReasons[c.reason],"caption"));
+  const fallback = fallbackById?.get(row.utterance_id);
+  if (fallback) {
+    if (chosen) details.append(el("p","Both fallback policies keep this recorded selection.","caption"));
+    else for (const name of fallbackModes) {
+      const x = fallback[name];
+      details.append(el("p",fallbackLabels[name] + ": rank " + x.selected_rank + " · " + units(x.edits,"edit"),"caption"));
+    }
+  }
   entry.append(details);
   return entry;
 }
@@ -462,7 +564,7 @@ function showChoice(report,kind,focus) {
   $("choice-coverage").textContent = adapterNames[report.source.adapter] + " export · Choice selected " +
     c.selected_utterances + " of " + units(report.utterances,"case") + "; " +
     c.abstained_utterances + " abstained, including " + units(c.reason_counts.acoustic_guard,"acoustic guard block") +
-    ". No fallback is assumed.";
+    (fallbackById ? ". No fallback enters these selected-case figures." : ". No fallback is assumed.");
   const worst = report.outcomes.filter(row => risk(row) > 0).sort((a,b) => risk(b) - risk(a) || (a.utterance_id < b.utterance_id ? -1 : 1));
   $("choice-worst-caption").textContent = worst.length ? "Largest edit increases versus the first pick or glossary:" :
     !c.selected_utterances ? "Choice abstained on every case; there are no selected-case comparisons." :
@@ -481,17 +583,23 @@ function showChoice(report,kind,focus) {
   if (focus) $("choice-summary-title").focus();
 }
 function showTyped(report,kind,focus) {
-  if (isChoice(report)) showChoice(report,kind,focus);
+  $("fallback-mode").hidden = true;
+  fallbackById = null;
+  if (report.schema === fallbackSchema) showFallback(report,kind,focus);
+  else if (isChoice(report)) showChoice(report,kind,focus);
   else { mode(false); show(report,kind,focus); }
 }
 
 function clear() {
   active = null;
+  fallbackById = null;
+  $("fallback-mode").hidden = true;
   $("report").hidden = true;
   $("clear-report").disabled = true;
   for (const id of ["report-kind","denominator","worst-caption","worst","metrics","between","vocabulary-count","provenance","filter-status","rows",
     "choice-report-kind","choice-coverage","choice-worst-caption","choice-worst","choice-selected-metrics",
-    "choice-full-metrics","choice-paired","choice-provenance","choice-filter-status","choice-rows"]) $(id).replaceChildren();
+    "choice-full-metrics","choice-paired","choice-provenance","choice-filter-status","choice-rows",
+    "fallback-coverage","fallback-metrics","fallback-paired"]) $(id).replaceChildren();
 }
 function fail(error) {
   clear();
@@ -508,6 +616,7 @@ function example(focus,id = "sample") {
 }
 $("demo").addEventListener("click",() => example(true));
 $("choice-demo").addEventListener("click",() => example(true,"choice-sample"));
+$("fallback-demo").addEventListener("click",() => example(true,"fallback-sample"));
 $("choice-filter").addEventListener("change",() => { if (active && isChoice(active)) choiceRows(); });
 $("clear-report").addEventListener("click",() => {
   revision++; $("report-file").value = ""; $("notice").textContent = "";

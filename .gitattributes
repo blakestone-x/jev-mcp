@@ -2,3 +2,4 @@ examples/nemo/*.jsonl text eol=lf
 examples/paired/*.jsonl text eol=lf
 examples/glossary/*.json text eol=lf
 examples/glossary/*.jsonl text eol=lf
+examples/glossary/counterfactual.html text eol=lf
