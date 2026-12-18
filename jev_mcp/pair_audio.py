@@ -28,6 +28,7 @@ HEX_DIGEST = re.compile(r"[0-9a-f]{64}")
 DEVICE_ID = re.compile(r"con|prn|aux|nul|com[0-9]|lpt[0-9]")
 OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
 REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+_WINDOWS = os.name == "nt"
 
 
 class Receipt(TypedDict):
@@ -104,9 +105,28 @@ def open_arm(path: Path) -> Generator[Arm, None, None]:
         yield Arm(resolved, initial, None)
 
 
-def _unchanged(before: os.stat_result, after: os.stat_result) -> bool:
+def _same_file(before: os.stat_result, after: os.stat_result) -> bool:
     return (os.path.samestat(before, after) and before.st_size == after.st_size
-            and before.st_mtime_ns == after.st_mtime_ns and before.st_ctime_ns == after.st_ctime_ns)
+            and before.st_mtime_ns == after.st_mtime_ns)
+
+
+def _unchanged(before: os.stat_result, after: os.stat_result) -> bool:
+    return _same_file(before, after) and before.st_ctime_ns == after.st_ctime_ns
+
+
+def _same_path_and_handle(named: os.stat_result, opened: os.stat_result) -> bool:
+    if not _WINDOWS:
+        return _unchanged(named, opened)
+    if not named.st_ino or not opened.st_ino:
+        return False  # Equal missing file IDs cannot establish identity.
+    # CPython 3.12 Windows lstat reports creation time in st_ctime_ns for
+    # compatibility, whereas fstat can report the handle's ChangeTime.
+    # Compare creation time across APIs; keep ctime comparisons within each API.
+    named_birth = getattr(named, "st_birthtime_ns", None)
+    opened_birth = getattr(opened, "st_birthtime_ns", None)
+    if named_birth is None and opened_birth is None:
+        return _unchanged(named, opened)
+    return _same_file(named, opened) and named_birth == opened_birth
 
 
 @contextmanager
@@ -119,16 +139,18 @@ def open_regular(arm: Arm, name: str, *, minimum: int, limit: int) -> Generator[
     fd = arm.open_leaf(name)
     with os.fdopen(fd, "rb") as stream:
         opened = os.fstat(stream.fileno())
-        if not stat.S_ISREG(opened.st_mode) or not _unchanged(initial, opened):
+        if not stat.S_ISREG(opened.st_mode) or not _same_path_and_handle(initial, opened):
             raise ValueError("file changed before verification")
         # Also check the named leaf before reading, especially on platforms
         # without O_NOFOLLOW and directory-relative descriptors.
         named = arm.stat_leaf(name)
-        if _link(named) or not _unchanged(opened, named):
+        if _link(named) or not _unchanged(initial, named) or not _same_path_and_handle(named, opened):
             raise ValueError("file changed before verification")
         yield stream, opened.st_size
         final = arm.stat_leaf(name)
-        if _link(final) or not _unchanged(opened, final) or not _unchanged(opened, os.fstat(stream.fileno())):
+        handle_final = os.fstat(stream.fileno())
+        if (_link(final) or not _unchanged(initial, final) or not _unchanged(opened, handle_final)
+                or not _same_path_and_handle(final, handle_final)):
             raise ValueError("file changed during verification")
 
 
