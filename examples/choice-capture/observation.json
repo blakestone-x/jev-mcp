@@ -1,0 +1,16 @@
+{
+  "schema": "jev-nbest/v1",
+  "context": "Planetarium rehearsal: the next cue points to the Great Bear constellation.",
+  "candidates": [
+    {
+      "id": "h1",
+      "text": "Point to Ursula Major.",
+      "acoustic_score": 7900
+    },
+    {
+      "id": "h2",
+      "text": "Point to Ursa Major.",
+      "acoustic_score": 7550
+    }
+  ]
+}

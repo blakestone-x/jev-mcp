@@ -105,6 +105,9 @@ IDs and source hashes even without transcripts. Keep them local.
 
 ## What to try next
 
+- [Capture one already-returned Choice locally](choice-capture.md), then
+  open its fictional counts-only comparison in the evidence viewer.
+
 - [Generate a matched binding and comparison](../RECIPES.md#run-one-matched-paired-evidence-demo)
   from one fictional WAV and export cohort, with a separate reference file.
 

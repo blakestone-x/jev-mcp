@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "answers": {
+    "context_fit": {
+      "type": "choice",
+      "choice": "h2",
+      "confidence": 0.9,
+      "probabilities": {
+        "h1": 0.05,
+        "h2": 0.9,
+        "abstain": 0.05
+      }
+    }
+  }
+}

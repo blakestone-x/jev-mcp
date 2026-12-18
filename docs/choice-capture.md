@@ -1,0 +1,64 @@
+# Save a Choice replay locally
+
+`choice_capture` packages one result your application already received.
+It never calls Jev, reenacts the request, or turns on logging. The
+original provider call is separate and must already be authorized.
+
+## Try it without a provider
+
+From a local checkout's root, use Python 3.10+ and a fresh private
+temporary directory outside the checkout. The example reuses the fictional planetarium cue from the speech walkthrough.
+Its observation and response were written by hand, not captured from a model.
+
+```sh
+out="$(mktemp -d)"
+python -S -m jev_mcp.choice_capture --utterance-id cue-01 --observation examples/choice-capture/observation.json --choice-response examples/choice-capture/application-response.json --output "$out/cue-01-replay.jsonl" --allow-raw-text
+python -S -m jev_mcp.choice_compare --nemo examples/choice-capture/nemo.jsonl --references examples/choice-capture/references.jsonl --glossary examples/choice-capture/glossary.json --choice-replays "$out/cue-01-replay.jsonl" > "$out/cue-01-report.json"
+echo "$out/cue-01-report.json"
+```
+
+In PowerShell 7+, set `$out` to a new private temporary directory instead
+of running the first line. Capture is quiet on success and writes one
+UTF-8 JSONL row. It preserves JSON values, not input whitespace. The
+comparison writes a counts-only report; don't reuse the same directory
+without choosing an unused report filename. Open the
+[offline evidence viewer](../examples/glossary/counterfactual.html) and choose `cue-01-report.json` with **Open local report**. From GitHub,
+use **Download raw file** first. On **cue-01**, the recorded Choice selects
+rank 2 with **0 edits over 4 words**; rank 1 and the intentionally unrelated
+glossary each have **1 edit over 4 words**. The demo measures the replay
+mechanics, not model accuracy. Do not open the raw replay in the viewer.
+
+## What your caller must save
+
+- Keep the exact `jev-nbest/v1` observation used to build the original
+  request, including its candidate IDs, text, order and scores. For a
+  cohort comparison those candidates must also match the saved decoder
+  list exactly, with one replay per case. Do not rebuild scores or reorder
+  candidates to make a replay pass.
+- Save the **completed application response** consumed by
+  `Observation.decide`: the object with top-level `ok` and, on success,
+  `answers`. For the Python MCP client this is
+  `call.structured_content`, not the outer MCP/JSON-RPC tool result
+  containing `content`, `structuredContent` or `isError`.
+- Explicitly opt in with `--allow-raw-text`. The new JSONL file contains
+  context, candidate text, scores and the response, without redaction.
+  Save raw input copies only when you opt in, in private local storage
+  outside your checkout. Delete raw copies and replays when no longer
+  needed. Capture never appends to or overwrites an existing destination. On POSIX it requests owner-only
+  file permissions where enforceable; this is not a privacy guarantee on
+  other systems or shared storage. Use trusted local input files, not
+  remote or untrusted directories. Each input and replay row has a 16 KiB
+  limit (not counting the row's final newline).
+
+A completed application failure (`ok: false`, a nonblank `error`, and no
+`answers`) can be saved; the replay treats it as an abstention. A transport
+timeout with no application result cannot be saved. Do not fabricate
+a response. Capture does not authenticate either input.
+An application response can report success yet lack the complete support
+needed by the stricter replay. Capture rejects it rather than inventing
+confidence or probabilities. A missing opt-in, invalid input or used
+destination exits **2**, with a short error on stderr and no replay on
+stdout. Input validation happens before creating the destination. A
+write failure after creation may leave an incomplete file. Don't use that
+output; check and remove it if present, then retry
+with a new filename. Capture does not guarantee an atomic or durable write.

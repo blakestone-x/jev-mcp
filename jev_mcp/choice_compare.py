@@ -93,13 +93,15 @@ def _mapping(value: object) -> dict[str, object]:
     return cast(dict[str, object], value)
 
 
-def _live_order(observation: object, saved: list[str]) -> Observation:
+def _live_order(observation: object, saved: list[str] | None) -> Observation:
     parsed = Observation.parse(observation)
     # Observation.parse sorts candidate IDs; independently validate the literal
     # saved rank order so that an out-of-order replay cannot pass by sorting.
     raw = cast(list[object], _mapping(observation)["candidates"])
-    expected = [f"h{i}" for i in range(1, len(saved) + 1)]
-    if [_mapping(row)["id"] for row in raw] != expected or [c.text for c in parsed.candidates] != saved:
+    count = len(parsed.candidates) if saved is None else len(saved)
+    expected = [f"h{i}" for i in range(1, count + 1)]
+    if ([_mapping(row)["id"] for row in raw] != expected
+            or (saved is not None and [c.text for c in parsed.candidates] != saved)):
         raise ValueError("replay candidates must exactly match saved IDs, text and rank order")
     scores = [row.acoustic_score for row in parsed.candidates]
     if any(left < right for left, right in zip(scores[:-1], scores[1:], strict=True)):
@@ -136,6 +138,11 @@ def _decision(observation: Observation, response: object) -> Decision:
     return decision
 
 
+def validate_replay(observation: object, response: object, saved: list[str] | None = None) -> Decision:
+    """Apply archived replay checks, joining exact decoder text when a saved list is supplied."""
+    return _decision(_live_order(observation, saved), response)
+
+
 def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
     saved = dict(ranked)
     if any(not 2 <= len(candidates) <= 8 for candidates in saved.values()):
@@ -161,8 +168,7 @@ def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[
     for key, candidates in ranked:
         number, record = by_case[key]
         try:
-            observation = _live_order(record["observation"], candidates)
-            decisions[key] = _decision(observation, record["choice_response"])
+            decisions[key] = validate_replay(record["observation"], record["choice_response"], candidates)
         except ValueError as exc:
             raise ValueError(f"Choice replay line {number}: {exc}") from exc
     return decisions, digest
