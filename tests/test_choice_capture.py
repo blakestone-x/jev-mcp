@@ -127,8 +127,11 @@ def test_no_clobber_when_destination_is_file_or_input_or_directory(tmp_path: Pat
         assert not (tmp_path / "absent").exists()
 
 
-def test_existing_dangling_output_symlink_is_not_followed(tmp_path: Path) -> None:
-    target = tmp_path / "absent"
+@pytest.mark.parametrize("dangling", [True, False])
+def test_existing_output_symlink_is_not_followed(tmp_path: Path, dangling: bool) -> None:
+    target = tmp_path / "target"
+    if not dangling:
+        target.write_bytes(b"original\n")
     link = tmp_path / "PRIVATE-replay.jsonl"
     try:
         link.symlink_to(target)
@@ -136,7 +139,22 @@ def test_existing_dangling_output_symlink_is_not_followed(tmp_path: Path) -> Non
         pytest.skip("platform cannot create local symlinks")
     result, _ = _capture(tmp_path, _json(OBSERVATION), _json(APP_FAILURE), output=link)
     assert result.returncode == 2 and not result.stdout and b"PRIVATE" not in result.stderr
-    assert link.is_symlink() and not target.exists()
+    assert link.is_symlink()
+    if dangling:
+        assert not target.exists()
+    else:
+        assert target.read_bytes() == b"original\n"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows named file streams")
+def test_windows_does_not_create_an_alternate_output_stream(tmp_path: Path) -> None:
+    existing = tmp_path / "normal.txt"
+    existing.write_bytes(b"original\n")
+    stream = tmp_path / "normal.txt:sensitive"
+    result, _ = _capture(tmp_path, _json(OBSERVATION), _json(APP_FAILURE), output=stream)
+    assert result.returncode == 2 and not result.stdout and b"normal.txt" not in result.stderr
+    assert existing.read_bytes() == b"original\n"
+    assert not stream.exists()
 
 
 def test_parsed_row_has_semantic_json_content_not_input_formatting() -> None:
