@@ -1,0 +1,8 @@
+{"utterance_id":"case-01","pred_text":"find quiet valve","beams":[["find quiet valve",-1],["find amber valve",-2],["find marble flag",-3]]}
+{"utterance_id":"case-02","pred_text":"check plain gear","beams":[["check plain gear",-1],["bury amber valve",-2]]}
+{"utterance_id":"case-03","pred_text":"mark old vent","beams":[["mark old vent",-1],["mark juniper vent",-2]]}
+{"utterance_id":"case-04","pred_text":"listen empty floor","beams":[["listen empty floor",-1],["listen attic floor",-2]]}
+{"utterance_id":"case-05","pred_text":"record dull flag","beams":[["record dull flag",-1],["record cedar flag",-2],["record marble flag",-3]]}
+{"utterance_id":"case-06","pred_text":"check amber valve","beams":[["check amber valve",-1],["rotate marble flag",-2]]}
+{"utterance_id":"case-07","pred_text":"find clear flag","beams":[["find clear flag",-1],["find cedar flag",-2],["find amber valve",-3]]}
+{"utterance_id":"case-08","pred_text":"say normal vent","beams":[["say normal vent",-1],["say juniper vent",-2],["amber valve cedar flag",-3]]}

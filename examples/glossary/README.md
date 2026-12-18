@@ -24,3 +24,5 @@ The CLI selects and scores; the browser only checks and displays the
 recorded report. No packages, audio, model, API key, or network are needed.
 Imported case IDs are shown on screen. Use deidentified IDs before sharing
 and keep private reports local.
+
+Next: [Compare two vocabularies on the same saved candidates](counterfactual.md).

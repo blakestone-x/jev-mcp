@@ -12,7 +12,7 @@ from typing import Literal, TypedDict, cast
 
 from . import moonshine_beams, nemo_beams
 from ._nbest_io import exact_object, reject_duplicate_fields
-from ._rank_baseline import parse_references, read_jsonl, score
+from ._rank_baseline import RankOutcome, parse_references, read_jsonl, score
 from .nbest_eval import Wer
 
 SCHEMA = "jev-glossary-eval/v1"
@@ -151,33 +151,34 @@ def _input_error(label: str, error: Exception) -> ValueError:
     return ValueError(f"{label}: {str(error) if type(error) is ValueError else 'unreadable input'}")
 
 
-def _saved(adapter: Adapter, path: Path) -> tuple[list[tuple[str, list[str]]], Source]:
-    rows, digest = read_jsonl(path)
-    if adapter == "nemo":
-        ranked = [(row["utterance_id"], [item["text"] for item in row["beams"]])
-                  for row in nemo_beams.parse_manifest(rows)]
-    else:
-        _, utterances = moonshine_beams.parse_export(rows, digest)
-        moonshine_beams.require_complete_beams(utterances)
-        ranked = [(row["utterance_id"], [item["text"] for item in row["sequences"]]) for row in utterances]
-    return sorted(ranked), {"adapter": adapter, "export_sha256": digest}
-
-
-def evaluate(adapter: Adapter, export: Path, references: Path, glossary: Path) -> Evaluation:
+def read_saved(adapter: Adapter, path: Path) -> tuple[list[tuple[str, list[str]]], Source]:
     try:
-        ranked, source = _saved(adapter, export)
+        rows, digest = read_jsonl(path)
+        if adapter == "nemo":
+            ranked = [(row["utterance_id"], [item["text"] for item in row["beams"]])
+                      for row in nemo_beams.parse_manifest(rows)]
+        else:
+            _, utterances = moonshine_beams.parse_export(rows, digest)
+            moonshine_beams.require_complete_beams(utterances)
+            ranked = [(row["utterance_id"], [item["text"] for item in row["sequences"]]) for row in utterances]
+        return sorted(ranked), {"adapter": adapter, "export_sha256": digest}
     except (OSError, ValueError) as exc:
         raise _input_error("Candidate export", exc) from exc
+
+def read_reviewed_references(path: Path) -> tuple[dict[str, tuple[str, ...]], str]:
     try:
-        lexicon, glossary_digest = read_glossary(glossary)
-    except (OSError, ValueError) as exc:
-        raise _input_error("Glossary", exc) from exc
-    try:
-        rows, ref_digest = read_jsonl(references)
-        refs = parse_references(rows)
+        rows, digest = read_jsonl(path)
+        return parse_references(rows), digest
     except (OSError, ValueError) as exc:
         raise _input_error("References", exc) from exc
-    top, oracle, baseline = score(ranked, refs)
+
+
+def score_policy(
+    ranked: list[tuple[str, list[str]]],
+    refs: dict[str, tuple[str, ...]],
+    lexicon: Lexicon,
+    baseline: list[RankOutcome],
+) -> tuple[Wer, Promotions, list[Outcome]]:
     decisions = [choose(candidates, lexicon) for _, candidates in ranked]
     selected = [(key, [candidates[rank - 1]])
                 for (key, candidates), (rank, _) in zip(ranked, decisions, strict=True)]
@@ -199,6 +200,18 @@ def evaluate(adapter: Adapter, export: Path, references: Path, glossary: Path) -
             "selected_rank": rank, "reason": reason, "acoustic_top1_edits": before,
             "closed_set_oracle_edits": previous["closed_set_oracle_edits"], "glossary_edits": after,
         })
+    return policy, movements, outcomes
+
+
+def evaluate(adapter: Adapter, export: Path, references: Path, glossary: Path) -> Evaluation:
+    ranked, source = read_saved(adapter, export)
+    try:
+        lexicon, glossary_digest = read_glossary(glossary)
+    except (OSError, ValueError) as exc:
+        raise _input_error("Glossary", exc) from exc
+    refs, ref_digest = read_reviewed_references(references)
+    top, oracle, baseline = score(ranked, refs)
+    policy, movements, outcomes = score_policy(ranked, refs, lexicon, baseline)
     return {
         "schema": SCHEMA, "source": source, "references_sha256": ref_digest,
         "glossary_sha256": glossary_digest, "utterances": len(ranked), "acoustic_top1": top,

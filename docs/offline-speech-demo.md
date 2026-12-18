@@ -7,6 +7,8 @@ audio, a model, an API key, an MCP client, or any Python packages.
 
 [Run the separate exact-phrase glossary baseline](../examples/glossary/README.md)
 to see when vocabulary changes help, hurt or leave the word error count unchanged.
+Then [compare two vocabularies on the same saved candidates](../examples/glossary/counterfactual.md)
+to see how equal totals can hide different regressions.
 
 Use a local checkout of the current default branch and run from its root.
 The README's pinned `v0.2.1` server install is not needed and does not include these demos.
