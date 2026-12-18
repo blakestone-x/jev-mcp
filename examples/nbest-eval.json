@@ -1,0 +1,180 @@
+{
+  "schema": "jev-nbest-eval/v1",
+  "cases": [
+    {
+      "id": "rescued",
+      "reference": "Point to Ursa Major.",
+      "observation": {
+        "schema": "jev-nbest/v1",
+        "context": "Planetarium rehearsal: the next cue points to the Great Bear constellation.",
+        "candidates": [
+          {
+            "id": "h1",
+            "text": "Point to Ursula Major.",
+            "acoustic_score": 7900
+          },
+          {
+            "id": "h2",
+            "text": "Point to Ursa Major.",
+            "acoustic_score": 7550
+          }
+        ]
+      },
+      "choice_response": {
+        "ok": true,
+        "answers": {
+          "context_fit": {
+            "type": "choice",
+            "choice": "h2",
+            "confidence": 0.9,
+            "probabilities": {
+              "h1": 0.05,
+              "h2": 0.9,
+              "abstain": 0.05
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "guarded",
+      "reference": "Point to Ursa Major.",
+      "observation": {
+        "schema": "jev-nbest/v1",
+        "context": "Planetarium rehearsal: the next cue points to the Great Bear constellation.",
+        "candidates": [
+          {
+            "id": "h1",
+            "text": "Point to Ursula Major.",
+            "acoustic_score": 8900
+          },
+          {
+            "id": "h2",
+            "text": "Point to Ursa Major.",
+            "acoustic_score": 7500
+          }
+        ]
+      },
+      "choice_response": {
+        "ok": true,
+        "answers": {
+          "context_fit": {
+            "type": "choice",
+            "choice": "h2",
+            "confidence": 0.9,
+            "probabilities": {
+              "h1": 0.05,
+              "h2": 0.9,
+              "abstain": 0.05
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "unclear",
+      "reference": "Point to Ursula Major.",
+      "observation": {
+        "schema": "jev-nbest/v1",
+        "context": "Planetarium rehearsal: the next cue points to the Great Bear constellation.",
+        "candidates": [
+          {
+            "id": "h1",
+            "text": "Point to Ursula Major.",
+            "acoustic_score": 7900
+          },
+          {
+            "id": "h2",
+            "text": "Point to Ursa Major.",
+            "acoustic_score": 7550
+          }
+        ]
+      },
+      "choice_response": {
+        "ok": true,
+        "answers": {
+          "context_fit": {
+            "type": "choice",
+            "choice": "abstain",
+            "confidence": 0.65,
+            "probabilities": {
+              "h1": 0.15,
+              "h2": 0.2,
+              "abstain": 0.65
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "harmed",
+      "reference": "Point to Ursula Major.",
+      "observation": {
+        "schema": "jev-nbest/v1",
+        "context": "A fictional play includes a portrait of the character Ursula Major.",
+        "candidates": [
+          {
+            "id": "h1",
+            "text": "Point to Ursula Major.",
+            "acoustic_score": 7900
+          },
+          {
+            "id": "h2",
+            "text": "Point to Ursa Major.",
+            "acoustic_score": 7550
+          }
+        ]
+      },
+      "choice_response": {
+        "ok": true,
+        "answers": {
+          "context_fit": {
+            "type": "choice",
+            "choice": "h2",
+            "confidence": 0.9,
+            "probabilities": {
+              "h1": 0.05,
+              "h2": 0.9,
+              "abstain": 0.05
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "oracle-gap",
+      "reference": "Now point to Sirius.",
+      "observation": {
+        "schema": "jev-nbest/v1",
+        "context": "Planetarium rehearsal: the next cue points to the Great Bear constellation.",
+        "candidates": [
+          {
+            "id": "h1",
+            "text": "Point to Ursula Major.",
+            "acoustic_score": 8900
+          },
+          {
+            "id": "h2",
+            "text": "Point to Ursa Major.",
+            "acoustic_score": 7500
+          }
+        ]
+      },
+      "choice_response": {
+        "ok": true,
+        "answers": {
+          "context_fit": {
+            "type": "choice",
+            "choice": "h2",
+            "confidence": 0.9,
+            "probabilities": {
+              "h1": 0.05,
+              "h2": 0.9,
+              "abstain": 0.05
+            }
+          }
+        }
+      }
+    }
+  ]
+}

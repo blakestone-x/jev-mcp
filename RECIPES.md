@@ -71,6 +71,43 @@ acoustic N-best list has also been proposed
 This example is a concrete adapter with replay and an acoustic guard, not
 a new recognition method or a claim of improved word error rates.
 
+## Measure a replay corpus without mistaking abstention for accuracy
+
+```sh
+python -m jev_mcp.nbest_eval examples/nbest-eval.json
+```
+
+This fictional corpus deliberately contains one improved recommendation,
+one worsened recommendation and three abstentions. Acoustic top-1 is 5
+edits over 20 reference words; an oracle that always picks the lowest-error
+candidate in the supplied N-best list is 3 over 20. The adapter selected 2
+of 5 utterances. On those two utterances it and acoustic top-1 both make 1
+edit over 8 words. An **explicit simulation** using acoustic top-1 for
+abstentions makes 5 edits over 20 words; the adapter does not actually do
+that fallback.
+
+To score reviewed local data, use schema `jev-nbest-eval/v1` and a
+`cases` array. Each case has a unique opaque lowercase `id`, nonblank
+`reference` transcription, normal `observation`, and a captured
+`choice_response` for **that observation**. No call is made for missing
+or invalid Choice evidence; the existing adapter abstains. The reference
+is for scoring only and is never passed into the Choice request or used to
+select a prediction. The report contains counts, reason codes and case IDs,
+not references or hypotheses. Keep the input file local and private.
+
+Word error rate (WER) here is the sum of word substitutions, deletions and
+insertions divided by **total reference words**, not an average of
+per-utterance percentages. It can exceed 100% with extra words. The scorer
+case-folds and splits on whitespace; punctuation remains significant.
+Selected-only WER and its paired acoustic baseline share precisely the
+same cases and reference-word denominator. With no selections, both WERs
+are `null`, not zero. Improved/worsened/unchanged count only selected
+utterances; every other case is counted as an abstention. The oracle measures
+best possible WER for this closed list and reference, not real-world
+recognition accuracy. Exit **0** reports a valid corpus even if the results
+are bad; **2** reports malformed input with no partial metrics. The fictional
+corpus tests reporting, not a live model or a change in word error rate.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

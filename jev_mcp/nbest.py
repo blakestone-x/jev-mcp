@@ -12,6 +12,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal, TypedDict, cast
 
+from ._nbest_io import exact_object, reject_duplicate_fields
+
 MAX_REPLAY_BYTES = 16_384
 QUESTION_ID = "context_fit"
 ABSTAIN = "abstain"
@@ -55,15 +57,6 @@ class Decision(TypedDict):
     acoustic_gap: int | None
 
 
-def _object(value: object, keys: set[str], label: str) -> dict[str, object]:
-    if not isinstance(value, dict):
-        raise ValueError(f"invalid {label} fields")
-    fields = cast(dict[str, object], value)
-    if set(fields) != keys:
-        raise ValueError(f"invalid {label} fields")
-    return fields
-
-
 def _bounded_text(value: object, limit: int) -> str:
     if not isinstance(value, str) or not (0 < len(value) <= limit and value.strip() and value.isprintable()):
         raise ValueError("candidate and context text must be nonblank, bounded, and printable")
@@ -77,7 +70,7 @@ class Observation:
 
     @classmethod
     def parse(cls, value: object) -> Observation:
-        data = _object(value, {"schema", "context", "candidates"}, "observation")
+        data = exact_object(value, {"schema", "context", "candidates"}, "observation")
         if data["schema"] != SCHEMA:
             raise ValueError("unsupported observation schema")
         context = _bounded_text(data["context"], 500)
@@ -90,7 +83,7 @@ class Observation:
         candidates: list[Candidate] = []
         ids: set[str] = set()
         for item in items:
-            fields = _object(item, {"id", "text", "acoustic_score"}, "candidate")
+            fields = exact_object(item, {"id", "text", "acoustic_score"}, "candidate")
             key, score = fields["id"], fields["acoustic_score"]
             if not isinstance(key, str) or re.fullmatch(r"h[1-9][0-9]?", key) is None or key in ids:
                 raise ValueError("candidate IDs must be distinct h1 through h99")
@@ -143,7 +136,7 @@ class Observation:
             if choice == ABSTAIN:
                 result.update(reason="context_abstains", context_choice_id=ABSTAIN)
                 return result
-            probabilities = _object(answer.get("probabilities"), {*acoustic, ABSTAIN}, "choice probabilities")
+            probabilities = exact_object(answer.get("probabilities"), {*acoustic, ABSTAIN}, "choice probabilities")
             support = {key: _probability(probabilities[key]) for key in probabilities}
             confidence = _probability(answer.get("confidence"))
             if abs(sum(support.values(), Decimal(0)) - 1) > NORMALIZATION_TOLERANCE:
@@ -176,13 +169,6 @@ def _probability(value: object) -> Decimal:
     return Decimal(str(value))
 
 
-def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("duplicate JSON key")
-    return result
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("replay", type=Path, help="local JSON containing an observation and recorded Choice envelope")
@@ -194,8 +180,8 @@ def main() -> int:
             raw = stream.read(MAX_REPLAY_BYTES + 1)
         if len(raw) > MAX_REPLAY_BYTES:
             raise ValueError("replay is too large")
-        document: object = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
-        replay = _object(document, {"observation", "choice_response"}, "replay")
+        document: object = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_fields)
+        replay = exact_object(document, {"observation", "choice_response"}, "replay")
         observation = Observation.parse(replay["observation"])
     except (OSError, ValueError, RecursionError) as exc:
         # I/O exceptions can echo the user-supplied filename; validation
