@@ -281,6 +281,65 @@ The synthetic numbers do not show real decoder performance. The command
 only uses local Python: exit **0** emits a complete report; **2** emits no
 report. It does not load any audio, run a provider, or drop an utterance.
 
+## Verify paired WAV input bytes locally
+
+Matching IDs and references in the [paired decoder comparison](#compare-nemo-and-moonshine-on-one-exact-cohort)
+does not prove the two audio sets match. Use this optional companion to
+check the actual files you intend to provide to each decoder:
+
+```sh
+python -S examples/pair-audio/make_demo.py pair-audio-demo
+python -S -m jev_mcp.pair_audio --nemo-dir pair-audio-demo/nemo --moonshine-dir pair-audio-demo/moonshine
+```
+
+The demo creates 2 fictional WAV files in each arm (488 bytes per arm).
+Use a new output directory; the fixture generator refuses to overwrite
+one. The verifier reads only those WAVs and manifests, never transcripts
+or other files. It does not create, alter or transmit your inputs.
+The receipt is a separate `jev-pair-audio/v1` JSON result on stdout, not
+input to either decoder command or evidence viewer.
+
+Supply two distinct local directories you are authorized to read. Each
+has `audio.jsonl`, with exactly one line per case:
+
+```json
+{"utterance_id":"example-01","wav_sha256":"<64 lowercase hexadecimal digits>"}
+```
+
+Set the expected digest from the reviewed file bytes before verification.
+An ID is lowercase ASCII (up to 32 letters, digits, hyphens or underscores,
+starting with a letter or digit; Windows device basenames are excluded).
+The only WAV leaf the verifier reads for an ID is `<utterance_id>.wav` in
+that arm directory. The manifest cannot specify paths. Unlisted files are
+not inspected. Both manifests must have exactly the same IDs and declared
+digests. The verifier then hashes **both** files and checks each agrees
+with the declaration. Row order can differ; changing a manifest's bytes
+still changes its reported manifest SHA-256.
+
+The receipt records the count, verified total bytes per arm, both raw
+manifest SHA-256 values, and one cohort SHA-256. The cohort hash starts
+with ASCII `jev-pair-audio/v1` plus LF; then for each sorted ID it hashes
+the ID's ASCII bytes, a NUL, the digest's 32 raw bytes, and the length as
+an unsigned 8-byte big-endian integer. No filenames, IDs or audio are in
+the receipt. That is not anonymization: compare and share hashes only
+when appropriate.
+
+Limits: at most 128 cases, 256 KiB per manifest, 16 KiB per manifest line,
+16 MiB per WAV and 128 MiB across WAVs per arm. The verifier checks only
+the 12-byte `RIFF`/`WAVE` envelope and RIFF length; it does not decode PCM, verify
+audio contents or accept RF64/RIFX. It rejects leaf symlinks and special
+files and performs identity and size checks around reads. Use trusted,
+non-mutating directories; this is not an atomic snapshot or a defense
+against an adversary changing the filesystem concurrently. On Windows
+the portable fallback uses path and file identity checks rather than
+directory-relative file descriptors.
+
+The receipt says the files read matched the declared byte digests and
+lengths. It does not prove independent copies, who supplied the files,
+decoder consumption, model identity, or a connection to a paired export.
+Nothing calls a model or provider. Exit **0** emits a receipt; **2** fails
+without one.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

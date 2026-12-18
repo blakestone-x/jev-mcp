@@ -10,6 +10,11 @@ NeMo baseline report to see where the saved list contained a better candidate.
 The CLI examples use Python alone; both report viewers open locally. No
 API key, model, audio or provider calls are needed.
 
+For an independent local check of prepared inputs, see
+[the optional paired WAV receipt](RECIPES.md#verify-paired-wav-input-bytes-locally).
+On Windows, use trusted, non-changing local directories; the fallback checks
+file identity around reads but does not hold directory-relative handles.
+
 ## Install
 
 Set `TYPESAFE_API_KEY` in the environment used by your MCP client, then run:

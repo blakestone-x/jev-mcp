@@ -100,6 +100,9 @@ IDs and source hashes even without transcripts. Keep them local.
 
 ## What to try next
 
+- [Verify paired WAV input bytes](../RECIPES.md#verify-paired-wav-input-bytes-locally)
+  locally before comparing stored decoder outputs. It does not attest decoder use.
+
 - [Compare stored NeMo and Moonshine results](../RECIPES.md#compare-nemo-and-moonshine-on-one-exact-cohort)
   on one exact synthetic cohort, with paired results even when aggregate WER ties.
 

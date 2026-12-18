@@ -1,0 +1,236 @@
+"""Verify paired local RIFF/WAVE files against two explicit SHA-256 manifests."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import stat
+import sys
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+from typing import BinaryIO, NoReturn, TypedDict
+
+from ._nbest_io import exact_object, reject_duplicate_fields
+from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, utterance_id
+
+SCHEMA = "jev-pair-audio/v1"
+MAX_WAV_BYTES = 16 * 1024 * 1024
+MAX_ARM_BYTES = 128 * 1024 * 1024
+BLOCK_BYTES = 65_536
+HEX_DIGEST = re.compile(r"[0-9a-f]{64}")
+DEVICE_ID = re.compile(r"con|prn|aux|nul|com[0-9]|lpt[0-9]")
+OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+
+
+class Receipt(TypedDict):
+    schema: str
+    verified_cases: int
+    verified_bytes_per_arm: int
+    nemo_manifest_sha256: str
+    moonshine_manifest_sha256: str
+    cohort_sha256: str
+
+
+def _link(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & REPARSE)
+
+
+@dataclass(frozen=True)
+class Arm:
+    path: Path
+    identity: os.stat_result
+    fd: int | None
+
+    def stat_leaf(self, name: str) -> os.stat_result:
+        if self.fd is not None:
+            return os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+        identity = self.path.lstat()
+        if _link(identity) or not os.path.samestat(self.identity, identity):
+            raise ValueError("arm directory changed during verification")
+        return (self.path / name).lstat()
+
+    def open_leaf(self, name: str) -> int:
+        if self.fd is not None:
+            return os.open(name, OPEN_FLAGS, dir_fd=self.fd)
+        return os.open(self.path / name, OPEN_FLAGS)
+
+
+@contextmanager
+def open_arm(path: Path) -> Generator[Arm, None, None]:
+    # The CLI argument chooses the directory; manifest contents cannot choose paths.
+    resolved = path.resolve(strict=True)
+    initial = resolved.lstat()
+    if _link(initial) or not stat.S_ISDIR(initial.st_mode):
+        raise ValueError("arm must resolve to a local directory")
+    if os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd and os.stat in os.supports_follow_symlinks:
+        fd = os.open(resolved, OPEN_FLAGS | getattr(os, "O_DIRECTORY", 0))
+        try:
+            held = os.fstat(fd)
+            if not os.path.samestat(initial, held):
+                raise ValueError("arm directory changed during verification")
+            yield Arm(resolved, held, fd)
+        finally:
+            os.close(fd)
+    else:
+        yield Arm(resolved, initial, None)
+
+
+def _unchanged(before: os.stat_result, after: os.stat_result) -> bool:
+    return (os.path.samestat(before, after) and before.st_size == after.st_size
+            and before.st_mtime_ns == after.st_mtime_ns and before.st_ctime_ns == after.st_ctime_ns)
+
+
+@contextmanager
+def open_regular(arm: Arm, name: str, *, minimum: int, limit: int) -> Generator[tuple[BinaryIO, int], None, None]:
+    initial = arm.stat_leaf(name)
+    if _link(initial) or not stat.S_ISREG(initial.st_mode):
+        raise ValueError("expected a regular file, not a link or special file")
+    if not minimum <= initial.st_size <= limit:
+        raise ValueError("file size is outside verification limits")
+    fd = arm.open_leaf(name)
+    with os.fdopen(fd, "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or not _unchanged(initial, opened):
+            raise ValueError("file changed before verification")
+        # Also check the named leaf before reading, especially on platforms
+        # without O_NOFOLLOW and directory-relative descriptors.
+        named = arm.stat_leaf(name)
+        if _link(named) or not _unchanged(opened, named):
+            raise ValueError("file changed before verification")
+        yield stream, opened.st_size
+        final = arm.stat_leaf(name)
+        if _link(final) or not _unchanged(opened, final) or not _unchanged(opened, os.fstat(stream.fileno())):
+            raise ValueError("file changed during verification")
+
+
+def _manifest(arm: Arm) -> tuple[dict[str, str], str]:
+    with open_regular(arm, "audio.jsonl", minimum=1, limit=MAX_BYTES) as (stream, size):
+        raw = stream.read(size + 1)
+        if len(raw) != size:
+            raise ValueError("manifest changed while it was read")
+    records: dict[str, str] = {}
+    ids: set[str] = set()
+    lines = raw.split(b"\n")
+    if lines[-1] == b"":
+        lines.pop()
+    if not 1 <= len(lines) <= MAX_ROWS:
+        raise ValueError("manifest must contain 1 to 128 records")
+    for number, line in enumerate(lines, 1):
+        try:
+            if not line.strip() or len(line) > MAX_LINE_BYTES:
+                raise ValueError("blank or oversized manifest record")
+            value: object = json.loads(line.decode("utf-8"), object_pairs_hook=reject_duplicate_fields)
+            record = exact_object(value, {"utterance_id", "wav_sha256"}, "audio manifest row")
+            ident = utterance_id(record["utterance_id"], ids)
+            if DEVICE_ID.fullmatch(ident):
+                raise ValueError("reserved file basename")
+            digest = record["wav_sha256"]
+            if not isinstance(digest, str) or HEX_DIGEST.fullmatch(digest) is None:
+                raise ValueError("wav_sha256 must be 64 lowercase hexadecimal digits")
+        except (ValueError, RecursionError) as exc:
+            raise ValueError(f"manifest line {number}: invalid or duplicate ID, digest, shape or record limit") from exc
+        records[ident] = digest
+    return records, sha256(raw).hexdigest()
+
+
+def _wav(arm: Arm, ident: str, expected: str, budget: int) -> int:
+    with open_regular(arm, ident + ".wav", minimum=12, limit=min(MAX_WAV_BYTES, budget)) as (stream, size):
+        header = stream.read(12)
+        if (len(header) != 12 or header[:4] != b"RIFF" or header[8:] != b"WAVE"
+                or int.from_bytes(header[4:8], "little") + 8 != size):
+            raise ValueError("expected a RIFF/WAVE header with matching file size")
+        digest = sha256(header)
+        remaining = size - len(header)
+        while remaining:
+            block = stream.read(min(BLOCK_BYTES, remaining))
+            if not block:
+                raise ValueError("WAV changed while it was read")
+            digest.update(block)
+            remaining -= len(block)
+        if stream.read(1):
+            raise ValueError("WAV changed while it was read")
+        if digest.hexdigest() != expected:
+            raise ValueError("WAV bytes disagree with the declared SHA-256")
+        return size
+
+
+def _detail(error: Exception) -> str:
+    return str(error) if type(error) is ValueError else "unreadable or missing local input"
+
+
+def verify(nemo_dir: Path, moonshine_dir: Path) -> Receipt:
+    with open_arm(nemo_dir) as nemo, open_arm(moonshine_dir) as moon:
+        if os.path.samestat(nemo.identity, moon.identity):
+            raise ValueError("choose two distinct arm directories")
+        try:
+            left, left_hash = _manifest(nemo)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"NeMo manifest: {_detail(exc)}") from exc
+        try:
+            right, right_hash = _manifest(moon)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"Moonshine manifest: {_detail(exc)}") from exc
+
+        missing = left.keys() - right.keys()
+        extra = right.keys() - left.keys()
+        if missing or extra:
+            raise ValueError(f"arm IDs differ: {len(missing)} missing in Moonshine, {len(extra)} extra in Moonshine")
+        mismatch = sum(left[key] != right[key] for key in left)
+        if mismatch:
+            raise ValueError(f"declared WAV digests differ for {mismatch} case(s)")
+
+        total = 0
+        cohort = sha256((SCHEMA + "\n").encode("ascii"))
+        for index, ident in enumerate(sorted(left), 1):
+            try:
+                nemo_size = _wav(nemo, ident, left[ident], MAX_ARM_BYTES - total)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"NeMo case {index}: {_detail(exc)}") from exc
+            try:
+                moon_size = _wav(moon, ident, right[ident], MAX_ARM_BYTES - total)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"Moonshine case {index}: {_detail(exc)}") from exc
+            if nemo_size != moon_size:
+                raise ValueError("paired WAV byte counts differ")
+            total += nemo_size
+            # ID has no NUL; the fixed-length hash and size make framing unambiguous.
+            cohort.update(ident.encode("ascii") + b"\0" + bytes.fromhex(left[ident]) + nemo_size.to_bytes(8, "big"))
+    return {
+        "schema": SCHEMA,
+        "verified_cases": len(left),
+        "verified_bytes_per_arm": total,
+        "nemo_manifest_sha256": left_hash,
+        "moonshine_manifest_sha256": right_hash,
+        "cohort_sha256": cohort.hexdigest(),
+    }
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # argparse can echo arbitrary unexpected arguments, including filenames.
+        self.exit(2, "jev-pair-audio: pass --nemo-dir DIR and --moonshine-dir DIR (see --help)\n")
+
+
+def main() -> int:
+    parser = _Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--nemo-dir", type=Path, required=True,
+                        help="directory containing audio.jsonl and ID.wav files")
+    parser.add_argument("--moonshine-dir", type=Path, required=True, help="separate directory with the paired inputs")
+    args = parser.parse_args()
+    try:
+        receipt = verify(args.nemo_dir, args.moonshine_dir)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"jev-pair-audio: {_detail(exc)}", file=sys.stderr)
+        return 2
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
