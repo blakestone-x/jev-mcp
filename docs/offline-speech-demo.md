@@ -79,6 +79,9 @@ text or verify the reported file hashes.
 
 ## What to try next
 
+- [Compare stored NeMo and Moonshine results](../RECIPES.md#compare-nemo-and-moonshine-on-one-exact-cohort)
+  on one exact synthetic cohort, with paired results even when aggregate WER ties.
+
 - [Read a stored Moonshine export](../RECIPES.md#inspect-already-exported-moonshine-sequences)
   if you already have per-utterance beam scores; this has a separate CLI format.
 

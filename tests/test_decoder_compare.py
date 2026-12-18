@@ -1,0 +1,116 @@
+"""Verify the paired cohort using the real dependency-free command."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import cast
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "examples" / "paired"
+NEMO, MOONSHINE, REFS = (FIXTURES / f"{name}.jsonl" for name in ("nemo", "moonshine", "references"))
+
+
+def run(nemo: Path = NEMO, moonshine: Path = MOONSHINE, refs: Path = REFS) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, "-S", "-m", "jev_mcp.decoder_compare",
+                           "--nemo", str(nemo), "--moonshine", str(moonshine), "--references", str(refs)],
+                          cwd=ROOT, capture_output=True, text=True, timeout=10)
+
+
+def test_paired_demo_keeps_switches_visible_even_when_total_edits_tie() -> None:
+    result = run()
+    assert result.returncode == 0 and result.stderr == ""
+    assert run().stdout == result.stdout
+    report = json.loads(result.stdout)
+    assert report["schema"] == "jev-decoder-compare/v1" and report["utterances"] == 3
+    assert report["nemo"]["acoustic_top1"] == report["moonshine"]["acoustic_top1"] == {
+        "edits": 2, "reference_words": 6, "wer": 1/3,
+    }
+    assert report["nemo"]["closed_set_oracle"] == {"edits": 0, "reference_words": 6, "wer": 0}
+    assert report["moonshine"]["closed_set_oracle"] == {"edits": 1, "reference_words": 6, "wer": 1/6}
+    assert report["top1_pairs"] == {"nemo_fewer": 1, "moonshine_fewer": 1, "tied": 1}
+    assert report["oracle_pairs"] == {"nemo_fewer": 1, "moonshine_fewer": 0, "tied": 2}
+    outcomes = report["outcomes"]
+    assert [row["utterance_id"] for row in outcomes] == ["bell-01", "box-02", "wind-03"]
+    assert [row["reference_words"] for row in outcomes] == [2, 3, 1]
+    assert outcomes[1]["nemo"] == {"candidate_count": 1, "acoustic_top1_edits": 0, "closed_set_oracle_edits": 0}
+    assert outcomes[1]["moonshine"] == {"candidate_count": 2, "acoustic_top1_edits": 1, "closed_set_oracle_edits": 1}
+    assert report["source"]["nemo"]["beams_sha256"] == hashlib.sha256(NEMO.read_bytes()).hexdigest()
+    assert report["source"]["moonshine"]["export_sha256"] == hashlib.sha256(MOONSHINE.read_bytes()).hexdigest()
+    assert report["references_sha256"] == hashlib.sha256(REFS.read_bytes()).hexdigest()
+    assert all(s not in result.stdout for s in ("Morning", "blue box", "MANIFEST_COPY_NOT_REFERENCE",
+                                               "audio_filepath", "raw_score", "sequence_score", "acoustic_score"))
+
+
+def test_row_permutations_change_only_source_hashes(tmp_path: Path) -> None:
+    paths = [tmp_path / f"{index}.jsonl" for index in range(3)]
+    for path, original in zip(paths, (NEMO, MOONSHINE, REFS), strict=True):
+        path.write_bytes(b"\n".join(reversed(original.read_bytes().splitlines())) + b"\n")
+    original = run()
+    permuted = run(*paths)
+    assert original.returncode == permuted.returncode == 0
+    before, after = json.loads(original.stdout), json.loads(permuted.stdout)
+    assert before.pop("source") != after.pop("source")
+    assert before.pop("references_sha256") != after.pop("references_sha256")
+    assert before == after
+
+
+def test_both_arms_match_the_independent_existing_cli_reports() -> None:
+    result = run()
+    assert result.returncode == 0, result.stderr
+    paired = json.loads(result.stdout)
+    for arm, cli, source in (("nemo", "nemo_beams", NEMO), ("moonshine", "moonshine_beams", MOONSHINE)):
+        single = subprocess.run([sys.executable, "-S", "-m", f"jev_mcp.{cli}", str(source),
+                                 "--references", str(REFS)], cwd=ROOT, capture_output=True, text=True, check=True)
+        report = json.loads(single.stdout)
+        for metric in ("acoustic_top1", "closed_set_oracle"):
+            assert report[metric] == paired[arm][metric]
+        outcomes = {row["utterance_id"]: row for row in report["outcomes"]}
+        for row in paired["outcomes"]:
+            existing = outcomes[row["utterance_id"]]
+            assert existing["reference_words"] == row["reference_words"]
+            for key in ("acoustic_top1_edits", "closed_set_oracle_edits"):
+                assert existing[key] == row[arm][key]
+
+
+def test_join_never_scores_intersection_or_accepts_same_length_wrong_ids(tmp_path: Path) -> None:
+    n = NEMO.read_bytes()
+    m = MOONSHINE.read_bytes()
+    r = REFS.read_bytes()
+    path = tmp_path / "PRIVATE_PATH.jsonl"
+    for mode, body, expected in (
+        ("nemo", n.splitlines()[0], "NeMo: 2 missing IDs, 0 extra IDs"),
+        ("moonshine", m.replace(b"wind-03", b"private-case"), "Moonshine: 1 missing IDs, 1 extra IDs"),
+        ("references", r.replace(b"wind-03", b"private-case"), "NeMo: 1 missing IDs, 1 extra IDs; Moonshine"),
+        ("references", b"", "References: JSONL has no records"),
+    ):
+        path.write_bytes(body)
+        args = {"nemo": NEMO, "moonshine": MOONSHINE, "refs": REFS}
+        args["refs" if mode == "references" else mode] = path
+        result = run(**args)
+        assert result.returncode == 2 and result.stdout == "" and expected in result.stderr
+        assert "PRIVATE_PATH" not in result.stderr and "private-case" not in result.stderr
+
+
+def test_invalid_reference_or_incomplete_adapter_blocks_whole_report(tmp_path: Path) -> None:
+    path = tmp_path / "PRIVATE_PATH.jsonl"
+    original = cast(dict[str, object], json.loads(REFS.read_bytes().splitlines()[0]))
+    malformed = [
+        json.dumps({**original, "reference": " "}).encode(),
+        json.dumps({**original, "neither": "PRIVATE_REFERENCE"}).encode(),
+        REFS.read_bytes() + REFS.read_bytes().splitlines()[0],
+    ]
+    for bad in malformed:
+        path.write_bytes(bad)
+        result = run(refs=path)
+        assert result.returncode == 2 and result.stdout == "" and "References:" in result.stderr
+        assert "PRIVATE" not in result.stderr
+    path.write_bytes(MOONSHINE.read_bytes().replace(b'["eos","eos"]', b'["eos","unknown"]', 1))
+    result = run(moonshine=path)
+    assert result.returncode == 2 and result.stdout == "" and "no complete-beam v1 baseline" in result.stderr
+    path.write_bytes(NEMO.read_bytes().replace(b'"beams":[', b'"not-a-beam-list":[', 1))
+    result = run(nemo=path)
+    assert result.returncode == 2 and result.stdout == "" and "NeMo: manifest line 1: missing beams" in result.stderr

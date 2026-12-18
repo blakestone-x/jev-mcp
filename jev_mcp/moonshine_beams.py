@@ -115,6 +115,13 @@ def parse_export(rows: list[tuple[int, dict[str, object]]], digest: str) -> tupl
     return provenance, utterances
 
 
+def require_complete_beams(rows: list[Utterance]) -> None:
+    """Apply the complete-beam v1 rule without dropping any utterances."""
+    blocked = sum(any(candidate["completion"] != "eos" for candidate in row["sequences"]) for row in rows)
+    if blocked:
+        raise ValueError(f"{blocked} utterance(s) have non-EOS/unknown slots; no complete-beam v1 baseline")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("export", type=Path, help="already exported Moonshine JSONL; no audio or model")
@@ -126,9 +133,7 @@ def main() -> int:
         if args.references is None:
             result = {"schema": "jev-moonshine-beams/v1", "source": source, "utterances": rows}
         else:
-            blocked = sum(any(candidate["completion"] != "eos" for candidate in row["sequences"]) for row in rows)
-            if blocked:
-                raise ValueError(f"{blocked} utterance(s) have non-EOS/unknown slots; no complete-beam v1 baseline")
+            require_complete_beams(rows)
             reference_rows, reference_digest = read_jsonl(args.references)
             ranked = [(row["utterance_id"], [candidate["text"] for candidate in row["sequences"]]) for row in rows]
             top, oracle, outcomes = score(ranked, parse_references(reference_rows))

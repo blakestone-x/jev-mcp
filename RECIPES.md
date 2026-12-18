@@ -240,6 +240,43 @@ reviewed utterance IDs, references and evaluation population. Both formats
 allow up to 128 rows, 256 KiB per file and 16 KiB per line. Exit **0** means
 a complete packet/report; exit **2** means no output.
 
+## Compare NeMo and Moonshine on one exact cohort
+
+```sh
+python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl
+```
+
+Use the raw NeMo and Moonshine JSONL files accepted by their individual
+readers, not an earlier packet or report. Supply one frozen, reviewed
+reference file: exactly one reference row per opaque `utterance_id`. All
+three sets of IDs must match exactly; file row order can differ. An extra
+or missing ID, duplicate, blank reference, or invalid decoder row rejects
+the entire comparison. Moonshine requires all slots to declare EOS under
+the project’s complete-beam rule. The NeMo manifest contract has no
+completion attestation, so its termination is not audited.
+
+The demo's first-pick results tie at **2 edits / 6 words** per decoder.
+The paired rows show what that aggregate hides: Moonshine has fewer edits
+on the bell, NeMo has fewer on the box, and the wind case ties. The
+best-saved-candidate results are **0 / 6** for NeMo and **1 / 6** for Moonshine.
+A tie in edit count does not mean two outputs contained the same words.
+
+The report gives both corpus WERs (total edits / total reference words),
+paired counts of which arm had fewer edits or tied, and per-case edit
+counts and saved candidate counts. The oracle uses each decoder's own
+saved list, so unequal candidate counts are not a controlled beam-depth
+comparison. Candidate order is preserved and scores are not compared,
+converted to confidence or sent to Jev.
+
+`jev-decoder-compare/v1` is a CLI JSON report, not input to either standalone
+viewer. It contains no candidate/reference text, paths or candidate scores.
+SHA-256 identifies bytes read, not verified audio, model, or run provenance.
+Matching IDs and references do not prove both exports used the same audio;
+the caller must establish that. Opaque IDs and hashes are not anonymization.
+The synthetic numbers do not show real decoder performance. The command
+only uses local Python: exit **0** emits a complete report; **2** emits no
+report. It does not load any audio, run a provider, or drop an utterance.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.
