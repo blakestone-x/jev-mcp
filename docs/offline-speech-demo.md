@@ -5,6 +5,9 @@ saved list contained a better candidate, and how two lists compare on the
 same cases. The examples are fictional and separate. You won't need
 audio, a model, an API key, an MCP client, or any Python packages.
 
+[Run the separate exact-phrase glossary baseline](../examples/glossary/README.md)
+to see when vocabulary changes help, hurt or leave the word error count unchanged.
+
 Use a local checkout of the current default branch and run from its root.
 The README's pinned `v0.2.1` server install is not needed and does not include these demos.
 The commands use Python 3.10+ (`python` or `python3`). Use unused output

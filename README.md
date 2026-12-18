@@ -7,8 +7,10 @@ Jev provides typed judgments over a closed answer set in about 130 ms, with no t
 [Follow the synthetic speech walkthrough](docs/offline-speech-demo.md).
 Replay a close Choice and a guarded abstention, then review a separate
 NeMo baseline report to see where the saved list contained a better candidate.
-The CLI examples use Python alone; both report viewers open locally. No
-API key, model, audio or provider calls are needed.
+Then [try the exact-phrase glossary baseline](examples/glossary/README.md):
+one fictional change helps, one hurts, and one ties, even though the total
+error count is unchanged. The CLI examples use Python alone and the report
+viewers open locally. No API key, model, audio or provider calls are needed.
 
 For an independent local check of prepared inputs, see
 [the optional paired WAV receipt](RECIPES.md#verify-paired-wav-input-bytes-locally).

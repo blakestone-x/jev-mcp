@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Glossary baseline · Jev evidence</title>
+<style>
+:root{color-scheme:light;--bg:#f4f2ea;--white:#fffdfa;--ink:#212a33;--muted:#505a63;--edge:#cbd0d0;--teal:#12554a;--mint:#e3f1eb;--brick:#853b29;--warm:#faeade;--navy:#273e7c;--blue:#eaf0fc}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.52 system-ui,sans-serif}
+.wrap{width:min(67rem,calc(100% - 2rem));margin:auto}.mast{display:flex;justify-content:space-between;gap:.55rem;align-items:center;padding:1rem 0;border-bottom:1px solid var(--edge);color:var(--navy)}
+.kicker{font:720 .76rem/1.4 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+h1,h2,h3,p{margin:0}h1{font:650 clamp(2.4rem,6.5vw,4.8rem)/1 Georgia,serif;letter-spacing:-.05em;margin:.6rem 0 .75rem}
+header{padding:2rem 0 1.45rem}header p{max-width:56rem}h2{font-size:1.32rem;line-height:1.25;letter-spacing:-.02em}h3{font-size:1.05rem}
+.panel{background:var(--white);border:1px solid var(--edge);border-radius:.9rem;padding:clamp(.87rem,2.4vw,1.35rem);min-width:0}
+.stack{display:grid;gap:1rem}.caption{color:var(--muted);font-size:.9rem;margin-top:.36rem}.hgroup{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;flex-wrap:wrap}
+.pill{display:inline-block;border-radius:1.2rem;background:var(--blue);color:var(--navy);font-size:.8rem;font-weight:740;padding:.24rem .6rem}
+.controls,.filters{display:flex;gap:.58rem;flex-wrap:wrap;align-items:center;margin:.69rem 0 0}
+button,.picker,select{min-height:2.75rem;max-width:100%;border:1px solid var(--navy);border-radius:.45rem;padding:.5rem .72rem;font:650 .9rem system-ui,sans-serif;background:var(--white);color:var(--navy)}
+button,.picker{cursor:pointer}button:disabled{color:var(--muted);border-color:var(--edge);cursor:default}
+.picker{display:inline-flex;align-items:center;background:var(--navy);color:white}
+input[type=file]{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+:focus-visible,.picker:has(input:focus-visible){outline:3px solid #9a5612;outline-offset:3px}
+.notice{color:var(--brick);font-weight:680}.notice:not(:empty){margin-top:.58rem}
+.cards,.buckets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.88rem 0}.buckets{grid-template-columns:repeat(4,minmax(0,1fr))}
+.metric,.bucket{background:var(--blue);border-radius:.58rem;color:var(--navy);padding:.73rem .82rem;min-width:0}.metric.policy{background:var(--mint);color:var(--teal)}
+.metric dt,.bucket dt{font-weight:720;font-size:.86rem}.metric dd,.bucket dd{margin:0}.rate{display:block;font:650 clamp(1.65rem,4vw,2.5rem)/1.22 Georgia,serif;overflow-wrap:anywhere}.bucket dd{font-size:1.43rem;font-weight:760}
+.bucket.helped,.tag.helped{background:var(--mint);color:var(--teal)}.bucket.hurt,.tag.hurt{background:var(--warm);color:var(--brick)}
+.rows{list-style:none;margin:.55rem 0 0;padding:0;display:grid;gap:.51rem}
+details{border:1px solid var(--edge);border-radius:.57rem;padding:.51rem .68rem}summary{min-height:2.1rem;cursor:pointer;font-weight:700;padding:.18rem 0;overflow-wrap:anywhere}
+.tag{display:inline-block;margin-left:.42rem;border-radius:.36rem;background:var(--blue);color:var(--navy);padding:.14rem .37rem;font-size:.81rem}
+.row-values,.provenance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.56rem;margin:.55rem 0}.row-values dt,.provenance dt{font-weight:650;font-size:.85rem}.row-values dd,.provenance dd{margin:0}code{overflow-wrap:anywhere}
+footer{padding:1rem 0 1.55rem;color:var(--muted);font-size:.86rem}
+@media(max-width:44rem){.cards{grid-template-columns:minmax(0,1fr)}.buckets,.provenance{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:25rem){.wrap{width:calc(100% - 1rem)}header{padding:1.4rem 0 1.1rem}.provenance{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="mast"><span class="kicker">Jev · Speech evidence</span><span class="pill">Offline viewer</span></div>
+<header><p class="kicker">Exact glossary baseline</p><h1>A glossary can help. It can also hurt.</h1>
+<p>If the first pick has no approved phrase and just one alternate matches a single approved phrase, the glossary selects it. Inspect what that choice fixed, what it made worse, and where it left the first pick alone.</p></header>
+<main class="stack">
+<section class="panel" aria-labelledby="load-title">
+<h2 id="load-title">Open a glossary report</h2>
+<p id="file-hint" class="caption">Choose the counts-only JSON from <code>jev_mcp.glossary_eval</code>, not the glossary, reference, or beam files. Up to 128 KiB.</p>
+<div class="controls"><label class="picker"><input type="file" id="report-file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label>
+<button type="button" id="demo">Load fictional example</button><button type="button" id="clear-report" disabled>Clear report</button></div>
+<p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
+</section>
+<div id="report" class="stack" hidden>
+<section class="panel" aria-labelledby="summary-title">
+<div class="hgroup"><div><h2 id="summary-title" tabindex="-1">One case set, three results</h2><p id="denominator" class="caption"></p></div><span class="pill" id="report-kind"></span></div>
+<dl id="metrics" class="cards"></dl>
+<p class="caption">The oracle chooses the lowest-error saved candidate after seeing the reference. If that candidate still has edits, none of the saved candidates matched the reference exactly. A different decoder could still do better. The fictional example demonstrates mechanics, not live model accuracy.</p>
+</section>
+<section class="panel" aria-labelledby="outcome-title">
+<h2 id="outcome-title">Look past the total</h2>
+<p id="promotion-count" class="caption"></p>
+<dl id="buckets" class="buckets"></dl>
+<p class="caption">Helped, hurt, and tied describe changes away from rank 1. No glossary match means no saved candidate contained an approved phrase. Words inside a multi-word phrase need whitespace between them; punctuation does not join them. Other keeps are explained in the rows.</p>
+</section>
+<section class="panel" aria-labelledby="cases-title">
+<h2 id="cases-title">Inspect a case</h2>
+<div class="filters"><label for="filter">Show</label><select id="filter">
+<option value="all">All cases</option><option value="helped">Helped</option><option value="hurt">Hurt</option><option value="tied">Tied after changing</option><option value="no-option">No glossary match</option><option value="kept">All first picks kept</option>
+</select></div>
+<p id="filter-status" class="caption" role="status"></p><ul id="rows" class="rows"></ul>
+</section>
+<section class="panel"><details><summary>Reported source hashes</summary><dl id="provenance" class="provenance"></dl>
+<p class="caption">Hashes describe inputs claimed by the report. The viewer cannot authenticate the report or verify those source files. Imported case IDs are displayed. Use deidentified IDs before sharing and keep private reports local.</p></details></section>
+</div>
+</main>
+<footer>The browser displays recorded results; it does not choose candidates, score transcript text, or run Jev. Nothing is sent or saved by the page.</footer>
+</div>
+<script id="sample" type="application/json">
+{"schema":"jev-glossary-eval/v1","source":{"adapter":"nemo","export_sha256":"8c4aad6c78b6999b5b6b985e92af3c010a80e8e853961980399620a5e9f53cef"},"references_sha256":"dc90b355b7ce0e7c78638fb673b6b793439e3969c5fb9e4bbd43c8412a1484ac","glossary_sha256":"6fc7e5e9b754db2229416cd1543a0a79c1dcbd6703c87883b9cfad98e3e52dd6","utterances":7,"acoustic_top1":{"edits":5,"reference_words":21,"wer":0.23809523809523808},"closed_set_oracle":{"edits":2,"reference_words":21,"wer":0.09523809523809523},"glossary":{"edits":5,"reference_words":21,"wer":0.23809523809523808},"promotions":{"total":3,"improved":1,"worsened":1,"tied":1},"outcomes":[{"utterance_id":"case-01","reference_words":3,"candidate_count":2,"selected_rank":2,"reason":"promoted_single_phrase","acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary_edits":0},{"utterance_id":"case-02","reference_words":3,"candidate_count":2,"selected_rank":2,"reason":"promoted_single_phrase","acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary_edits":1},{"utterance_id":"case-03","reference_words":3,"candidate_count":2,"selected_rank":2,"reason":"promoted_single_phrase","acoustic_top1_edits":1,"closed_set_oracle_edits":1,"glossary_edits":1},{"utterance_id":"case-04","reference_words":3,"candidate_count":2,"selected_rank":1,"reason":"no_glossary_match","acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary_edits":1},{"utterance_id":"case-05","reference_words":3,"candidate_count":2,"selected_rank":1,"reason":"rank1_has_phrase","acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary_edits":0},{"utterance_id":"case-06","reference_words":3,"candidate_count":3,"selected_rank":1,"reason":"multiple_matching_alternates","acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary_edits":1},{"utterance_id":"case-07","reference_words":3,"candidate_count":2,"selected_rank":1,"reason":"multiple_phrases_in_alternate","acoustic_top1_edits":1,"closed_set_oracle_edits":1,"glossary_edits":1}]}
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const measure = [["acoustic_top1","Decoder first pick"],["glossary","Glossary choice"],["closed_set_oracle","Best in saved list"]];
+const adapter = {nemo:"NeMo",moonshine:"Moonshine"};
+const reasons = {
+  rank1_has_phrase:"Kept rank 1: it already has an approved phrase.",
+  no_glossary_match:"Kept rank 1: no saved candidate matched an approved phrase.",
+  multiple_matching_alternates:"Kept rank 1: more than one alternate matched.",
+  multiple_phrases_in_alternate:"Kept rank 1: the only matching alternate contained more than one approved phrase.",
+  promoted_single_phrase:"Changed: one alternate matched exactly one approved phrase.",
+};
+const labels = {helped:"Helped",hurt:"Hurt",tied:"Tied after changing","no-option":"No glossary match",kept:"First pick kept"};
+const count = (n,min,max) => Number.isSafeInteger(n) && n >= min && n <= max;
+const hash = s => typeof s === "string" && s.length === 64 && /^[0-9a-f]+$/.test(s);
+const exact = (x,keys) => x !== null && typeof x === "object" && !Array.isArray(x) &&
+  Object.keys(x).length === keys.length && keys.every(key => Object.hasOwn(x,key));
+const integer = new Intl.NumberFormat("en");
+const percent = new Intl.NumberFormat("en",{style:"percent",maximumFractionDigits:2});
+const units = (n,word) => integer.format(n) + " " + word + (n === 1 ? "" : "s");
+const tag = row => row.reason === "promoted_single_phrase" ?
+  row.glossary_edits < row.acoustic_top1_edits ? "helped" :
+    row.glossary_edits > row.acoustic_top1_edits ? "hurt" : "tied" :
+  row.reason === "no_glossary_match" ? "no-option" : "kept";
+function el(node,text,cls) {
+  const item = document.createElement(node);
+  if (text !== undefined) item.textContent = text;
+  if (cls) item.className = cls;
+  return item;
+}
+let revision = 0, active = null;
+
+function rejectDuplicates(text) {
+  // JSON.parse already checked syntax. Decode member names so escaped aliases match too.
+  const token = /"(?:[^"\\]|\\.)*"|[{}\[\]]/gs, colon = /\s*:/y, stack = [];
+  for (const match of text.matchAll(token)) {
+    const marker = match[0];
+    if (marker === "{") stack.push(new Set());
+    else if (marker === "[") stack.push(null);
+    else if (marker === "}" || marker === "]") stack.pop();
+    else if (stack.at(-1)) {
+      colon.lastIndex = match.index + marker.length;
+      if (!colon.test(text)) continue;
+      const field = JSON.parse(marker), seen = stack.at(-1);
+      if (seen.has(field)) throw Error("Report contains a duplicate JSON field.");
+      seen.add(field);
+    }
+  }
+}
+
+function parseReport(text) {
+  let r;
+  try { r = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  if (!exact(r,["schema","source","references_sha256","glossary_sha256","utterances","acoustic_top1","closed_set_oracle","glossary","promotions","outcomes"]) ||
+      r.schema !== "jev-glossary-eval/v1") throw Error("Expected a counts-only jev-glossary-eval/v1 report.");
+  rejectDuplicates(text);
+  if (!exact(r.source,["adapter","export_sha256"]) || typeof r.source.adapter !== "string" || !Object.hasOwn(adapter,r.source.adapter) ||
+      !hash(r.source.export_sha256) || !hash(r.references_sha256) || !hash(r.glossary_sha256)) {
+    throw Error("The report source fields are missing or unsupported.");
+  }
+  if (!count(r.utterances,1,128) || !Array.isArray(r.outcomes) || r.outcomes.length !== r.utterances) {
+    throw Error("The utterance count must match 1–128 rows.");
+  }
+  const ids = new Set(), sums = [0,0,0];
+  const moves = {total:0,improved:0,worsened:0,tied:0};
+  let words = 0;
+  for (const row of r.outcomes) {
+    if (!exact(row,["utterance_id","reference_words","candidate_count","selected_rank","reason","acoustic_top1_edits","closed_set_oracle_edits","glossary_edits"]) ||
+        typeof row.utterance_id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,31}$/u.test(row.utterance_id) ||
+        /[^a-z0-9_-]/u.test(row.utterance_id) || ids.has(row.utterance_id) ||
+        typeof row.reason !== "string" || !Object.hasOwn(reasons,row.reason) || !count(row.reference_words,1,250) ||
+        !count(row.candidate_count,1,32) || !count(row.selected_rank,1,row.candidate_count)) {
+      throw Error("A case has an invalid ID, reason, reference count, or candidate rank.");
+    }
+    const [first, chosen, best] = measure.map(([key]) => row[key + "_edits"]);
+    const moved = row.reason === "promoted_single_phrase";
+    if (!count(first,0,Math.max(120,row.reference_words)) || !count(chosen,0,Math.max(120,row.reference_words)) ||
+        !count(best,0,Math.min(first,chosen)) || moved !== (row.selected_rank > 1) ||
+        (!moved && chosen !== first) || (row.candidate_count === 1 && best !== first) ||
+        (row.reason === "multiple_matching_alternates" && row.candidate_count < 3) ||
+        (row.reason === "multiple_phrases_in_alternate" && row.candidate_count < 2)) {
+      throw Error("A case has inconsistent rank or edit evidence.");
+    }
+    ids.add(row.utterance_id);
+    words += row.reference_words;
+    [first,chosen,best].forEach((value,i) => { sums[i] += value; });
+    if (moved) {
+      moves.total++;
+      moves[chosen < first ? "improved" : chosen > first ? "worsened" : "tied"]++;
+    }
+  }
+  measure.forEach(([key],i) => {
+    const m = r[key];
+    if (!exact(m,["edits","reference_words","wer"]) || m.edits !== sums[i] ||
+        m.reference_words !== words || m.wer !== m.edits / words) {
+      throw Error("Edit totals or WER do not agree with the case rows.");
+    }
+  });
+  const buckets = Object.keys(moves);
+  if (!exact(r.promotions,buckets) || buckets.some(key => r.promotions[key] !== moves[key])) {
+    throw Error("Promotion counts do not agree with the case rows.");
+  }
+  return r;
+}
+
+function term(title,value,cls) {
+  const node = el("div",undefined,cls);
+  node.append(el("dt",title),el("dd",value));
+  return node;
+}
+function renderRows() {
+  const mode = $("filter").value;
+  const rows = active.outcomes.filter(row => mode === "all" ||
+    (mode === "kept" ? row.selected_rank === 1 : tag(row) === mode));
+  $("rows").replaceChildren(...rows.map(row => {
+    const entry = el("li"), details = el("details"), summary = el("summary",row.utterance_id);
+    const label = tag(row), terms = el("dl",undefined,"row-values");
+    summary.append(el("span",labels[label],"tag " + label));
+    for (const [key,title] of measure) terms.append(term(title,units(row[key + "_edits"],"edit")));
+    details.append(summary,el("p",reasons[row.reason],"caption"),
+      el("p","Selected rank " + row.selected_rank + " of " + row.candidate_count + " · " +
+        units(row.reference_words,"reference word"),"caption"),terms);
+    entry.append(details);
+    return entry;
+  }));
+  $("filter-status").textContent = rows.length ? "Showing " + rows.length + " of " + units(active.utterances,"case") + "." : "No cases match this filter.";
+}
+function show(report,kind,focus) {
+  active = report;
+  $("notice").textContent = "";
+  $("report-kind").textContent = kind;
+  $("denominator").textContent = adapter[report.source.adapter] + " export · " + units(report.utterances,"case") +
+    " · " + units(report.acoustic_top1.reference_words,"reference word");
+  $("metrics").replaceChildren(...measure.map(([key,title]) => {
+    const {edits,reference_words,wer} = report[key];
+    const item = term(title,undefined,"metric" + (key === "glossary" ? " policy" : ""));
+    item.lastChild.append(el("span",percent.format(wer),"rate"),el("span",units(edits,"edit") + " / " + units(reference_words,"word")));
+    return item;
+  }));
+  const p = report.promotions;
+  $("promotion-count").textContent = "Changed the first pick in " + p.total + " of " + units(report.utterances,"case") + ".";
+  $("buckets").replaceChildren(
+    term("Helped",p.improved,"bucket helped"),term("Hurt",p.worsened,"bucket hurt"),
+    term("Tied after changing",p.tied,"bucket"),term("No glossary match",report.outcomes.filter(row => row.reason === "no_glossary_match").length,"bucket"));
+  $("provenance").replaceChildren(...[
+    ["Decoder export",report.source.export_sha256],["Reference input",report.references_sha256],["Glossary input",report.glossary_sha256],
+  ].map(([title,value]) => {
+    const item = term(title);
+    item.lastChild.append(el("code",value));
+    return item;
+  }));
+  $("filter").value = "all";
+  $("report").hidden = false;
+  $("clear-report").disabled = false;
+  renderRows();
+  if (focus) $("summary-title").focus();
+}
+function clear() {
+  active = null;
+  $("report").hidden = true;
+  $("clear-report").disabled = true;
+  for (const id of ["report-kind","denominator","metrics","promotion-count","buckets","provenance","filter-status","rows"]) $(id).replaceChildren();
+}
+function fail(error) {
+  clear();
+  $("file-status").textContent = "";
+  $("notice").textContent = error.message + " Open a glossary report or load the fictional example.";
+}
+function example(focus) {
+  revision++;
+  $("report-file").value = "";
+  $("file-status").textContent = "";
+  try { show(parseReport($("sample").textContent),"Fictional example",focus); }
+  catch (error) { fail(error); }
+}
+$("demo").addEventListener("click",() => example(true));
+$("clear-report").addEventListener("click",() => {
+  revision++;
+  $("report-file").value = "";
+  $("notice").textContent = "";
+  $("file-status").textContent = "Report cleared.";
+  $("report-file").focus();
+  clear();
+});
+$("filter").addEventListener("change",() => { if (active) renderRows(); });
+$("report-file").addEventListener("change", async event => {
+  const input = event.currentTarget, file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const request = ++revision;
+  clear();
+  $("clear-report").disabled = false;
+  $("notice").textContent = "";
+  $("file-status").textContent = "Opening the local report.";
+  try {
+    if (file.size > 131072) throw Error("The report exceeds 128 KiB.");
+    let bytes;
+    try { bytes = await file.arrayBuffer(); } catch { throw Error("The file could not be read."); }
+    if (request !== revision) return;
+    let text;
+    try { text = new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch { throw Error("The report is not valid UTF-8."); }
+    show(parseReport(text),"Local report",true);
+    $("file-status").textContent = "Local report loaded.";
+  } catch (error) {
+    if (request === revision) fail(error);
+  }
+});
+example(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{"utterance_id":"case-01","pred_text":"find quiet valve","beams":[["find quiet valve",-1],["find amber valve",-2]]}
+{"utterance_id":"case-02","pred_text":"find quiet valve","beams":[["find quiet valve",-1],["find amber valve",-2]]}
+{"utterance_id":"case-03","pred_text":"find quiet valve","beams":[["find quiet valve",-1],["find amber valve",-2]]}
+{"utterance_id":"case-04","pred_text":"find open valve","beams":[["find open valve",-1],["find north valve",-2]]}
+{"utterance_id":"case-05","pred_text":"find amber valve","beams":[["find amber valve",-1],["find cedar valve",-2]]}
+{"utterance_id":"case-06","pred_text":"find quiet valve","beams":[["find quiet valve",-1],["find amber valve",-2],["find cedar valve",-3]]}
+{"utterance_id":"case-07","pred_text":"find quiet valve","beams":[["find quiet valve",-1],["find amber valve cedar flag",-2]]}
