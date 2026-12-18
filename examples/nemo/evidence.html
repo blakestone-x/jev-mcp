@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Jev / NeMo baseline evidence</title>
+<style>
+:root{color-scheme:light;--paper:#f3f2ec;--white:#fffdf8;--ink:#202432;--quiet:#525b66;--line:#d4d6df;--blue:#30438b;--blue-pale:#ebeeff;--green:#145947;--green-pale:#e4f1e8;--amber:#774711;--amber-pale:#fff0d4;--error:#902c3c;--error-pale:#faeaef}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}.wrap{width:min(69rem,100% - 2.6rem);margin:auto}
+h1,h2,h3,p{margin:0}h1,h2{letter-spacing:-.04em}h1{font:620 clamp(2.5rem,6vw,4.5rem)/1 Georgia,serif}h2{font-size:1.48rem}h3{font-size:1rem}small,p.caption{font-size:.85rem;color:var(--quiet)}
+.mast,.label,.pill{font:700 .72rem/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.095em}
+.mast{display:flex;justify-content:space-between;align-items:center;gap:.8rem;padding:1.15rem 0;border-bottom:1px solid var(--line);color:var(--blue)}
+.pill{display:inline-block;background:var(--blue-pale);color:var(--blue);border-radius:999px;padding:.32rem .72rem;text-align:center}
+.hero{padding:2.55rem 0 1.65rem}.hero p{max-width:48rem;margin-top:.8rem;color:var(--quiet)}.hero .label{color:var(--blue);margin-bottom:.3rem}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:1rem;padding:1.15rem;min-width:0}
+.load{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8rem;margin-bottom:1rem}
+.load-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;max-width:100%}
+button,::file-selector-button{font:650 .88rem system-ui,sans-serif;cursor:pointer;border:1px solid var(--blue);border-radius:.45rem;padding:.57rem .8rem;background:var(--blue);color:#fff}
+button.secondary,::file-selector-button{background:transparent;color:var(--blue)}input[type=file]{font: .86rem system-ui,sans-serif;max-width:100%}::file-selector-button{margin-right:.45rem}
+:focus-visible{outline:3px solid #925408;outline-offset:3px}code{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+#report{display:grid;gap:1rem}.report-head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.7rem}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:.65rem}
+.metric{border-radius:.65rem;padding:.95rem;background:var(--blue-pale);color:var(--blue);min-width:0}.metric.oracle{background:var(--green-pale);color:var(--green)}
+.metric .label{font-size:.71rem}.rate{font:680 clamp(2.05rem,5vw,3.4rem)/1.2 Georgia,serif;letter-spacing:-.045em;overflow-wrap:anywhere}
+.denominator{font:610 .93rem system-ui,sans-serif}
+.metric-line{display:block;background:var(--white);height:.36rem;border-radius:999px;margin:.78rem 0 .18rem;overflow:hidden}.metric-line i{display:block;background:currentColor;height:100%}
+#summary p.caption{margin:.75rem 0 0}.filters{display:flex;flex-wrap:wrap;gap:.42rem;margin:.7rem 0 .45rem}
+.filters button{background:transparent;color:var(--blue);border-color:#858fb2}.filters button[aria-pressed=true]{background:var(--blue);color:white}.filter-note{min-height:1.9rem}
+.rows{list-style:none;padding:0;margin:.45rem 0 0}.rows li+li{margin-top:.42rem}
+details{border:1px solid var(--line);border-radius:.55rem;padding:.7rem}summary{cursor:pointer}summary:hover{color:var(--blue)}.row-id{font-weight:800}
+.row-stats{display:block;font-variant-numeric:tabular-nums;color:var(--quiet);font-size:.82rem;margin-left:1.1rem}.row-tag{float:right;background:var(--green-pale);color:var(--green);border-radius:999px;padding:.1rem .45rem;font-size:.75rem;font-weight:690}
+.row-tag.residual{background:var(--amber-pale);color:var(--amber)}.row-tag.zero{background:var(--blue-pale);color:var(--blue)}
+.row-detail{margin:.55rem 0 .05rem 1.1rem;color:var(--quiet);font-size:.91rem}
+.provenance summary{font-weight:750}.provenance dl{margin:.8rem 0;display:grid;grid-template-columns:1fr 1fr;gap:.72rem}.provenance div{min-width:0}.provenance dt{font-weight:680}.provenance dd{margin:.1rem 0 0}
+#notice{background:var(--error-pale);color:var(--error);margin:0 0 1rem}#notice:empty{display:none}
+.footer{color:var(--quiet);border-top:1px solid var(--line);margin-top:1.35rem;padding:.8rem 0 1.65rem;font-size:.85rem}.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+[hidden]{display:none!important}
+@media(max-width:43rem){.wrap{width:min(69rem,100% - 1.4rem)}.mast{padding:.85rem 0}.hero{padding:1.45rem 0 1.15rem}.panel{padding:.84rem} .metric{padding:.68rem}.metric .label{font-size:.64rem}.denominator{font-size:.8rem}.load-controls{width:100%}}
+@media(max-width:24rem){.row-tag{float:none;display:block;width:max-content;margin:.3rem 0 .2rem 1.1rem}.provenance dl{grid-template-columns:1fr}.metrics{gap:.4rem}.metric{padding:.53rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="mast"><span>Jev / Decoder evidence</span><span class="pill">Offline viewer</span></div>
+<header class="hero"><div class="label">NeMo · Baseline report</div><h1>What did the beam list miss?</h1>
+<p>Compare the decoder’s first pick with the best hypothesis in its saved list. Then find the utterances where a better candidate existed, or where every candidate still made an error.</p></header>
+<main>
+<section class="panel load" aria-labelledby="load-title">
+<div><h2 id="load-title">Open a baseline report</h2><p class="caption" id="file-hint">Use a local <code>jev-nemo-baseline/v1</code> JSON file, up to 64 KiB.</p></div>
+<div class="load-controls"><label class="sr-only" for="report-file">Open a local report</label>
+<input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">
+<button type="button" id="demo-button" class="secondary">Load synthetic demo</button></div></section>
+<p id="notice" class="panel" role="alert"></p><p id="activity" class="sr-only" role="status"></p>
+<div id="report" hidden>
+<section id="summary" class="panel" aria-labelledby="summary-title">
+<div class="report-head"><h2 id="summary-title" tabindex="-1">Recorded word errors</h2><span id="report-kind" class="pill"></span></div>
+<div class="metrics">
+<div class="metric"><div class="label">Acoustic top-1</div><div id="top-rate" class="rate"></div><div id="top-count" class="denominator"></div><span class="metric-line" aria-hidden="true"><i id="top-bar"></i></span></div>
+<div class="metric oracle"><div class="label">Best in saved list</div><div id="oracle-rate" class="rate"></div><div id="oracle-count" class="denominator"></div><span class="metric-line" aria-hidden="true"><i id="oracle-bar"></i></span></div>
+</div><p class="caption" id="comparison"></p>
+<p class="caption">The best-in-list baseline uses the supplied reference to choose the lowest-error candidate. It is the lowest possible WER for this saved list and these references, not measured live performance.</p>
+</section>
+<section class="panel" aria-labelledby="rows-title"><h2 id="rows-title">Triage by utterance</h2>
+<p class="caption">Open any row for its exact counts. Filters can overlap: a better beam can still have errors.</p>
+<div class="filters" role="group" aria-label="Utterance filters">
+<button type="button" data-filter="all" aria-pressed="true">All rows</button>
+<button type="button" data-filter="better" aria-pressed="false">Better beam available</button>
+<button type="button" data-filter="residual" aria-pressed="false">Errors remain</button>
+</div><p id="filter-note" class="caption filter-note" role="status"></p><ul id="rows" class="rows"></ul>
+</section>
+<details class="panel provenance"><summary>Reported provenance</summary>
+<dl><div><dt>Beams SHA-256</dt><dd id="beam-id"><code></code></dd></div><div><dt>References SHA-256</dt><dd id="reference-id"><code></code></dd></div>
+<div><dt>Reader contract</dt><dd id="profile"><code></code></dd></div></dl>
+<p class="caption">Hashes are copied from the loaded report. This page does not have the source files and cannot verify the hashes or authenticate the report.</p></details>
+</div></main>
+<footer class="footer">Runs in this tab. No network, saved input, transcript, audio, or model calls. This viewer displays recorded scores; it does not rerun decoding, reranking, or word comparisons.</footer>
+</div>
+<script id="sample-report" type="application/json">{"schema":"jev-nemo-baseline/v1","source":{"reader_contract":"nemo-v2.7.3-write_transcription","beams_sha256":"ea71e758dc7378a8209519c70bfe725f848eda3a82a7ebc5f6f8afc9bff7c169"},"references_sha256":"f375b39eac3e962aa7750434df24e72ce97eb498865bb2cebcef33ec9343e5f6","utterances":2,"acoustic_top1":{"edits":2,"reference_words":5,"wer":0.4},"closed_set_oracle":{"edits":1,"reference_words":5,"wer":0.2},"outcomes":[{"utterance_id":"bird-01","reference_words":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0},{"utterance_id":"light-02","reference_words":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":1}]}</script>
+<script>
+"use strict";
+const $ = name => document.getElementById(name);
+const buttons = [...document.querySelectorAll("button[data-filter]")];
+const storageLimit = 65536;
+const roots = ["schema", "source", "references_sha256", "utterances", "acoustic_top1", "closed_set_oracle", "outcomes"];
+const stats = ["edits", "reference_words", "wer"];
+const rowFields = ["utterance_id", "reference_words", "acoustic_top1_edits", "closed_set_oracle_edits"];
+const count = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
+const digest = s => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
+const exact = (v, keys) => v !== null && typeof v === "object" && !Array.isArray(v)
+  && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v,k));
+let revision = 0, current = null, filter = "all";
+
+function rejectDuplicates(source) {
+  // JSON.parse already checked syntax. Identify object keys without reinterpreting string values.
+  const token = /"(?:[^"\\]|\\.)*"|[{}\[\]]/gs;
+  const colon = /\s*:/y, stack = [];
+  for (const found of source.matchAll(token)) {
+    const value = found[0];
+    if (value === "{") stack.push(new Set());
+    else if (value === "[") stack.push(null);
+    else if (value === "}" || value === "]") stack.pop();
+    else if (stack.at(-1)) {
+      colon.lastIndex = found.index + value.length;
+      if (!colon.test(source)) continue;
+      const key = JSON.parse(value), names = stack.at(-1);
+      if (names.has(key)) throw Error("Report contains a duplicate JSON field.");
+      names.add(key);
+    }
+  }
+}
+
+function parse(source) {
+  let report;
+  try { report = JSON.parse(source); } catch { throw Error("File is not valid JSON."); }
+  if (!exact(report,roots) || report.schema !== "jev-nemo-baseline/v1") {
+    throw Error("Expected a text-free jev-nemo-baseline/v1 report with exactly the exported fields.");
+  }
+  rejectDuplicates(source);
+  const {source: origin, outcomes: rows, acoustic_top1: top, closed_set_oracle: best} = report;
+  if (!exact(origin,["reader_contract","beams_sha256"]) || !digest(origin.beams_sha256)
+      || !digest(report.references_sha256)
+      || origin.reader_contract !== "nemo-v2.7.3-write_transcription") {
+    throw Error("Report provenance fields are missing or unsupported.");
+  }
+  if (!count(report.utterances,1,128) || !Array.isArray(rows) || rows.length !== report.utterances) {
+    throw Error("Utterance count must match 1 to 128 outcome rows.");
+  }
+  const ids = new Set();
+  let words = 0, topEdits = 0, bestEdits = 0;
+  for (const row of rows) {
+    if (!exact(row,rowFields) || typeof row.utterance_id !== "string"
+        || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(row.utterance_id)) {
+      throw Error("Invalid utterance ID or unexpected outcome fields.");
+    }
+    if (ids.has(row.utterance_id)) throw Error("An utterance ID appears more than once.");
+    ids.add(row.utterance_id);
+    // Producer limits are 500 reference characters and 240 hypothesis
+    // characters, so whitespace token counts can reach 250 and 120.
+    if (!count(row.reference_words,1,250) || !count(row.acoustic_top1_edits,0,Math.max(row.reference_words,120))
+        || !count(row.closed_set_oracle_edits,0,row.acoustic_top1_edits)) {
+      throw Error("An outcome has invalid reference words or edit counts.");
+    }
+    words += row.reference_words; topEdits += row.acoustic_top1_edits; bestEdits += row.closed_set_oracle_edits;
+  }
+  for (const [aggregate, edits] of [[top,topEdits],[best,bestEdits]]) {
+    if (!exact(aggregate,stats) || aggregate.edits !== edits || aggregate.reference_words !== words
+        || !Number.isFinite(aggregate.wer) || aggregate.wer !== edits / words) {
+      throw Error("Aggregate counts or WER do not match the outcome rows.");
+    }
+  }
+  return report;
+}
+
+const percent = new Intl.NumberFormat("en", {style:"percent",maximumFractionDigits:2});
+const integer = new Intl.NumberFormat("en");
+const noun = (number, unit) => integer.format(number) + " " + unit + (number === 1 ? "" : "s");
+
+function rebuildRows() {
+  const list = $("rows");
+  list.replaceChildren();
+  const outcomes = current.outcomes;
+  const match = row => filter === "all" || (filter === "better" && row.closed_set_oracle_edits < row.acoustic_top1_edits)
+    || (filter === "residual" && row.closed_set_oracle_edits > 0);
+  const kept = outcomes.filter(match);
+  $("filter-note").textContent = kept.length
+    ? "Showing " + kept.length + " of " + noun(outcomes.length,"utterance") + "."
+    : "No utterances match this filter.";
+  for (const row of kept) {
+    const better = row.closed_set_oracle_edits < row.acoustic_top1_edits, remaining = row.closed_set_oracle_edits > 0;
+    const item = document.createElement("li"), section = document.createElement("details");
+    const summary = document.createElement("summary"), id = document.createElement("span");
+    const tag = document.createElement("span"), stat = document.createElement("span"), description = document.createElement("p");
+    id.className = "row-id"; id.textContent = row.utterance_id;
+    tag.className = "row-tag" + (better ? "" : remaining ? " residual" : " zero");
+    tag.textContent = better ? "Better beam available" : remaining ? "Errors remain" : "No edits needed";
+    stat.className = "row-stats";
+    stat.textContent = noun(row.acoustic_top1_edits,"top-1 edit") + " · " + noun(row.closed_set_oracle_edits,"best-in-list edit");
+    description.className = "row-detail";
+    description.textContent = noun(row.reference_words,"reference word") + ". "
+      + (better ? "A saved candidate made fewer edits than the first pick." : "No saved candidate beat the first pick.")
+      + (remaining ? " Every saved candidate still had at least one edit." : " A saved candidate matched the reference without edits.");
+    summary.append(id,tag,stat); section.append(summary,description); item.append(section); list.append(item);
+  }
+}
+
+function display(report, kind, focus) {
+  current = report; filter = "all"; $("notice").textContent = "";
+  buttons.forEach(button => button.setAttribute("aria-pressed",String(button.dataset.filter === filter)));
+  const top = report.acoustic_top1, best = report.closed_set_oracle, max = Math.max(1, top.wer, best.wer);
+  $("report-kind").textContent = kind;
+  for (const [name, value] of [["top",top],["oracle",best]]) {
+    $(name + "-rate").textContent = percent.format(value.wer);
+    $(name + "-count").textContent = noun(value.edits,"edit") + " / " + noun(value.reference_words,"reference word");
+    $(name + "-bar").style.width = 100 * value.wer / max + "%";
+  }
+  $("comparison").textContent = noun(report.utterances,"utterance") + " · "
+    + noun(top.edits - best.edits,"fewer edit")
+     + " at the best-in-list baseline. Bars share a 0–" + percent.format(max)
+    + " scale; exact counts are shown above.";
+  $("beam-id").firstElementChild.textContent = report.source.beams_sha256;
+  $("reference-id").firstElementChild.textContent = report.references_sha256;
+  $("profile").firstElementChild.textContent = report.source.reader_contract;
+  $("report").hidden = false; rebuildRows();
+  if (focus) $("summary-title").focus();
+}
+
+function failure(error) {
+  current = null; $("report").hidden = true; $("rows").replaceChildren();
+  $("activity").textContent = "";
+  $("notice").textContent = error.message;
+}
+function demo(focus) {
+  revision++; $("report-file").value = ""; $("activity").textContent = "";
+  try { display(parse($("sample-report").textContent),"Synthetic demo",focus); }
+  catch (error) { failure(error); }
+}
+
+for (const button of buttons) {
+  button.addEventListener("click", () => {
+    if (!current) return;
+    filter = button.dataset.filter;
+    buttons.forEach(control => control.setAttribute("aria-pressed",String(control === button)));
+    rebuildRows();
+  });
+}
+$("demo-button").addEventListener("click", () => demo(true));
+$("report-file").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  const generation = ++revision;
+  current = null; $("report").hidden = true; $("notice").textContent = "";
+  $("activity").textContent = "Opening report.";
+  try {
+    if (file.size > storageLimit) throw Error("Report exceeds the 64 KiB limit.");
+    const bytes = await file.arrayBuffer();
+    if (generation !== revision) return;
+    let text;
+    try { text = new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch { throw Error("Report file is not UTF-8."); }
+    display(parse(text),"Local report",true);
+    $("activity").textContent = "Local report loaded.";
+  } catch (error) { if (generation === revision) failure(error); }
+});
+demo(false);
+</script>
+</body>
+</html>

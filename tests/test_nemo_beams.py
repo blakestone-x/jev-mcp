@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +49,15 @@ def test_reference_join_uses_ids_not_line_order_and_never_outputs_text() -> None
     assert report["closed_set_oracle"] == {"edits": 1, "reference_words": 5, "wer": 0.2}
     assert [row["utterance_id"] for row in report["outcomes"]] == ["bird-01", "light-02"]
     assert all(marker not in output.stdout for marker in ("amber", "umber", "lantern", ".wav", "raw_score", "Jev"))
+
+
+def test_offline_viewer_embeds_exact_producer_report() -> None:
+    page = (MANIFEST.parent / "evidence.html").read_text(encoding="utf-8")
+    sample = re.findall(r'<script id="sample-report" type="application/json">(.*?)</script>', page, re.S)
+    assert len(sample) == 1
+    actual = run(references=REFERENCES)
+    assert actual.returncode == 0 and actual.stderr == ""
+    assert json.loads(sample[0]) == json.loads(actual.stdout)
 
 
 def test_rank_only_baseline_matches_existing_evaluator_on_same_texts(tmp_path: Path) -> None:

@@ -159,6 +159,20 @@ and oversized records are rejected for the whole
 file, not truncated, filtered or counted as abstentions. Exit **0** writes a
 complete packet or baseline and **2** reports invalid input without a result.
 
+### Read the baseline report offline
+
+Open [the evidence viewer](examples/nemo/evidence.html) from a local checkout,
+or download that one HTML file and open it in a browser. It starts with the
+synthetic report above. To inspect a fresh local export, save the second
+command's stdout to a new JSON file and pick it under **Open a baseline
+report**. The viewer has no network or storage path.
+
+The side-by-side cards show the recorded WER and exact denominator. In
+**Triage by utterance**, open a row to see its counts, or filter to **Better
+beam available** or **Errors remain**. Those groups can overlap. The viewer
+checks that rows, counts and rates agree, but does not recalculate word
+comparisons, check source hashes, estimate live accuracy or authenticate a report.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

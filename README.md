@@ -68,6 +68,8 @@ candidate ID without writing a transcript. The
 shows when guarded recommendations help, hurt, or abstain. The
 [NeMo manifest reader](RECIPES.md#inspect-stored-nemo-beams-without-converting-raw-scores)
 checks stored decoder ranks and compares top-1 with the best available candidate.
+[Download the offline evidence viewer](examples/nemo/evidence.html), then open
+the HTML file in a browser to try the synthetic report or review your own export.
 
 ## Worked example
 
