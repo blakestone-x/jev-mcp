@@ -1,0 +1,87 @@
+# Try Jev's speech tools offline
+
+This walkthrough answers two different questions: **would the context
+change the decoder's choice?** and **did the decoder's list contain a better
+candidate at all?** The examples are fictional and separate. You won't need
+audio, a model, an API key, an MCP client, or any Python packages.
+
+Use a local checkout of the current default branch and run from its root.
+The README's pinned `v0.2.1` server install is not needed and does not include these demos.
+The commands use Python 3.10+ (`python` or `python3`). Use unused output
+filenames: shell redirection replaces files. Use a shell that writes UTF-8
+for the redirections below (for example, PowerShell 7+, not Windows
+PowerShell 5). If you're reading on GitHub, open either linked HTML file,
+choose **Download raw file**, then open the saved file in your browser.
+
+## 1. Replay a close call, then make the guard stop it
+
+```sh
+python -m jev_mcp.nbest examples/nbest/close.json > close-receipt.json
+```
+
+The fictional decoder prefers `h1` (“Ursula Major”). The supplied Jev Choice
+answer prefers the existing `h2` (“Ursa Major”). The score gap is 350 on the
+fixture's ranking scale, so the policy recommends `h2` and exits **0**.
+
+```sh
+python -m jev_mcp.nbest examples/nbest/guarded.json > guarded-receipt.json
+```
+
+Here the supplied Choice answer still prefers `h2`, but the decoder gap is
+1,400. The policy writes a valid **abstained** receipt with reason
+`acoustic_guard` and exits **1**. This is expected: exit 1 is not a broken
+export.
+
+Open [the receipt inspector](../examples/nbest/inspector.html) directly in
+your browser. Pick each JSON file under **Or import a local UTF-8 JSON
+file**. Compare **Selected candidate**, **Acoustic first pick**, and
+**Context choice**. In the guarded receipt there is no selected ID. The
+inspector also has built-in examples if you want to skip the CLI.
+
+**What ran?** The CLI applied the guard to synthetic, recorded Choice
+answers. The browser only displayed the receipts. It did not rerun the
+guard or send anything to Jev. The 800-point limit is an example threshold,
+not a calibrated decoder confidence.
+
+## 2. Check whether a better candidate was in the saved list
+
+Use a separate fictional NeMo beam manifest and its separate reference
+file. This measures the list, not Jev.
+
+```sh
+python -m jev_mcp.nemo_beams examples/nemo/beams.jsonl --references examples/nemo/references.jsonl > nemo-baseline.json
+```
+
+Open [the baseline evidence viewer](../examples/nemo/evidence.html). Under
+**Open a baseline report**, use the **Open a local report** file picker to
+choose `nemo-baseline.json`. The built-in demo displays the same report.
+Check three things:
+
+- **Acoustic top-1:** 2 edits over 5 reference words (40%).
+- **Best in saved list:** 1 edit over those same 5 words (20%).
+- **Triage:** **Better beam available** finds `bird-01`; **Errors remain**
+  finds `light-02`. Open a row to see its counts.
+
+The best-in-list baseline uses the reviewed reference to pick the
+lowest-error candidate after the fact. It is not a Jev recommendation or
+a live accuracy result. The CLI leaves raw NeMo rank and scores alone and
+does not turn them into an acoustic gap. The browser does not re-score the
+text or verify the reported file hashes.
+
+## Which file opens where?
+
+| Output | Where to read it |
+| --- | --- |
+| Single Choice replay receipt (`jev-nbest/v1`) | Receipt inspector. Use the generated receipt, not the input replay fixture of the same schema family. |
+| Choice corpus evaluation | CLI JSON only; neither viewer accepts it. |
+| NeMo rank packet without `--references` (`jev-nemo-beams/v1`) | CLI JSON only. It contains hypothesis text, so keep it local if sensitive. |
+| NeMo baseline report with `--references` (`jev-nemo-baseline/v1`) | Baseline evidence viewer. It has counts and IDs, not hypothesis or reference text. |
+
+## What to try next
+
+- [Evaluate recorded recommendations](../RECIPES.md#measure-a-replay-corpus-without-mistaking-abstention-for-accuracy)
+  when you want paired word-error counts, coverage, and the cost of abstaining.
+- [Connect the adapter to `jev_ask`](../RECIPES.md#review-an-acoustic-n-best-list)
+  only if you already have an authorized provider setup and want a live
+  Choice answer. That call sends hypotheses and context to the provider;
+  nothing in this walkthrough does.

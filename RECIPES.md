@@ -2,6 +2,8 @@
 
 These patterns keep the decision in a small, typed answer set and leave any consequential action to the caller.
 
+[New to the speech tools? Start with the offline walkthrough.](docs/offline-speech-demo.md)
+
 ## Review an acoustic N-best list
 
 A speech decoder can produce several existing hypotheses for one utterance.
@@ -44,10 +46,11 @@ use the same scale within the list). Scores need not sum to anything. The
 800-point override limit is a demo heuristic, **not** a conversion from
 decoder log scores, a calibrated probability, or a portable threshold.
 
-For an integration, build arguments with
-`Observation.parse(observation).choice_request()`, pass them to the
-existing `jev_ask` via your MCP client, then pass its structured result to
-`observation.decide(result.structured_content)`. The adapter offers a
+For an integration, parse the caller's input with
+`parsed = Observation.parse(raw_observation)`. Pass
+`parsed.choice_request()` to the existing `jev_ask` via your MCP client,
+then call `parsed.decide(result.structured_content)` on the structured
+response. The adapter offers a
 closed Choice with explicit abstention and leaves the decoder scores local.
 The replay command does not make that call. An actual Jev call sends
 candidate text and relevant context to the configured provider; use only

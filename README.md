@@ -2,6 +2,14 @@
 
 Jev provides typed judgments over a closed answer set in about 130 ms, with no text generation, through [TypeSafe](https://typesafe.ai).
 
+## Try it offline first
+
+[Follow the synthetic speech walkthrough](docs/offline-speech-demo.md).
+Replay a close Choice and a guarded abstention, then review a separate
+NeMo baseline report to see where the saved list contained a better candidate.
+The CLI examples use Python alone; both report viewers open locally. No
+API key, model, audio or provider calls are needed.
+
 ## Install
 
 Set `TYPESAFE_API_KEY` in the environment used by your MCP client, then run:
@@ -53,23 +61,6 @@ The install examples pin the public `v0.2.1` tag. Omitting the tag tracks the re
 With no arguments the server waits silently for an MCP client on stdin. On the default branch, use
 `jev-mcp --help` or `jev-mcp --version` to check an installation without starting the server.
 The same flags work with `python -m jev_mcp`. Neither check needs a key or calls the provider.
-
-## Offline speech decoder replay
-
-Open [the receipt inspector](examples/nbest/inspector.html) from a local
-checkout (or download that single HTML file and open it in a browser).
-Click **Close call**, **Acoustic guard**, or **Context abstains**. The inspector
-displays the recorded result, not a fresh decision.
-
-The [N-best Choice adapter](RECIPES.md#review-an-acoustic-n-best-list) replays
-those fictional cases without an API key and recommends only an existing
-candidate ID without writing a transcript. The
-[offline corpus check](RECIPES.md#measure-a-replay-corpus-without-mistaking-abstention-for-accuracy)
-shows when guarded recommendations help, hurt, or abstain. The
-[NeMo manifest reader](RECIPES.md#inspect-stored-nemo-beams-without-converting-raw-scores)
-checks stored decoder ranks and compares top-1 with the best available candidate.
-[Download the offline evidence viewer](examples/nemo/evidence.html), then open
-the HTML file in a browser to try the synthetic report or review your own export.
 
 ## Worked example
 
