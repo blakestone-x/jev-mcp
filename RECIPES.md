@@ -100,9 +100,25 @@ Set `ensemble: true` on a classification that gates a consequential action. Jev 
 
 ## Match with abstention
 
-`jev_match` pairs a Choice over candidates with an `exists` Noul. The Choice supplies the best candidate; `exists` answers whether any candidate is genuinely a match rather than merely the closest. Use `band == "match"` only when `exists >= 0.70` and Choice confidence is at least 0.50. A middle `exists` value is `review`; a low value is `none`.
+Route on the returned `band`, not on `exists` alone. `jev_match` pairs a Choice
+with a Noul for each candidate window. `exists` is the **maximum** Noul across
+all windows. A high score in another window can flag something for review,
+but doesn't qualify the selected candidate as a match.
 
-Candidates are evaluated in windows of 20 to 254 entries. The success answer includes `windows` and
-`exists_by_window`; `exists` remains the maximum of those values. More windows create more chances for a high
-window-level score, so the maximum can be inflated as the candidate count grows. The normal billed request count is
-`ceil(n / window) + 1`, including the finalist-selection request when more than one window produces a finalist.
+- `match`: there is a selected candidate, its own window's
+  `best_window_exists` is at least 0.70, and its final Choice `confidence`
+  is at least 0.50.
+- `review`: the match requirements were not met, but at least one window
+  scored 0.30 or higher. The result can have no selected candidate.
+- `none`: no window reached 0.30 and the match requirements were not met.
+
+For example, `exists: 0.95`, `best_window_exists: 0.42` and
+`confidence: 0.98` mean `review`, not `match`. Use `best_window_index`
+to find the selected candidate's original score in `exists_by_window`.
+
+Window size is configurable from 20 to 254. More windows create more chances
+for a high maximum. The normal billed request count is
+`ceil(n / window) + 1` when there are multiple windows and at least one
+finalist. Even a single finalist is compared with abstention in that case.
+A single window or no finalists needs no final request; very large finalist
+sets may need more than one.
