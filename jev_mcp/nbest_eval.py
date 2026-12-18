@@ -99,7 +99,7 @@ def parse_corpus(value: object) -> list[Case]:
     return cases
 
 
-def _wer(edits: int, count: int) -> Wer:
+def wer(edits: int, count: int) -> Wer:
     return {"edits": edits, "reference_words": count, "wer": edits / count if count else None}
 
 
@@ -135,11 +135,11 @@ def evaluate(cases: list[Case]) -> Evaluation:
         "abstained_utterances": len(cases) - accepted, "improved_utterances": improved,
         "worsened_utterances": worsened, "unchanged_utterances": unchanged,
         "reason_counts": dict(sorted(reasons.items())),
-        "acoustic_top1": _wer(top_edits, all_words),
-        "closed_set_oracle": _wer(oracle_edits, all_words),
-        "selected_only": _wer(selected_edits, accepted_words),
-        "acoustic_on_selected": _wer(accepted_top_edits, accepted_words),
-        "simulated_acoustic_fallback": _wer(top_edits - accepted_top_edits + selected_edits, all_words),
+        "acoustic_top1": wer(top_edits, all_words),
+        "closed_set_oracle": wer(oracle_edits, all_words),
+        "selected_only": wer(selected_edits, accepted_words),
+        "acoustic_on_selected": wer(accepted_top_edits, accepted_words),
+        "simulated_acoustic_fallback": wer(top_edits - accepted_top_edits + selected_edits, all_words),
         "outcomes": outcomes,
     }
 

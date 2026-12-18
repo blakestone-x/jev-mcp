@@ -1,0 +1,2 @@
+{"utterance_id":"bird-01","audio_filepath":"fictional/ignored-one.wav","text":"IGNORED_MANIFEST_GOLD","duration":1.2,"pred_text":"An amber bird.","beams":[["An amber bird.",-9],["An umber bird.",-5],["An umber bird.",-7]]}
+{"utterance_id":"light-02","audio_filepath":"fictional/ignored-two.wav","text":"IGNORED_MANIFEST_GOLD","duration":1.4,"pred_text":"Lantern.","beams":[["Lantern.",-0.5],["",-1.25]]}

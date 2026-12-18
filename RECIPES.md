@@ -108,6 +108,57 @@ recognition accuracy. Exit **0** reports a valid corpus even if the results
 are bad; **2** reports malformed input with no partial metrics. The fictional
 corpus tests reporting, not a live model or a change in word error rate.
 
+## Inspect stored NeMo beams without converting raw scores
+
+```sh
+python -m jev_mcp.nemo_beams examples/nemo/beams.jsonl
+python -m jev_mcp.nemo_beams examples/nemo/beams.jsonl --references examples/nemo/references.jsonl
+```
+
+The first command exports a rank-preserving candidate packet. The second
+uses a separate reference sidecar and returns only rank-baseline counts:
+the synthetic example has 2 edits over 5 reference words for acoustic
+top-1 and 1 over 5 for the closed-set oracle. Both commands use only Python
+3.10+, no NeMo installation, audio access, model, key, or network.
+
+This reader targets the unprefixed, non-append manifest shape of the
+[pinned NeMo v2.7.3 writer](https://github.com/NVIDIA-NeMo/Speech/blob/1d4ee423806d461f9146ae982f9da8eb32495ae7/nemo/collections/asr/parts/utils/transcribe_utils.py#L410-L499).
+Add a stable, opaque lowercase `utterance_id` (up to 32 ASCII letters,
+digits, hyphens or underscores, starting with a letter or digit) to your
+input dataset manifest before decoding. The writer copies that field.
+Use no blank lines in the input manifest. If decoding a manifest with gold
+stripped elsewhere, configure the decoder not to calculate WER
+(`calculate_wer=false` in the [pinned driver](https://github.com/NVIDIA-NeMo/Speech/blob/1d4ee423806d461f9146ae982f9da8eb32495ae7/examples/asr/transcribe_speech.py#L193-L205)). This project only consumes
+results already available; it does not run the driver or verify decoder
+configuration/version.
+
+The adapter checks `pred_text` exactly matches the first beam, treats the
+array order as the decoder's ranking, and preserves ties and duplicate
+texts. Raw scores can increase down the ranked list when the decoder ranked
+by a normalized score but wrote the unnormalized values. It never re-sorts,
+rescales or turns them into a guarded Jev `acoustic_score`. The output records
+the file's SHA-256, source line, 1-based rank and raw score (not a confidence,
+margin, or calibrated probability). It can contain hypotheses; keep it local
+if your inputs are sensitive. It ignores copied manifest fields, including
+audio filenames and embedded gold, and does not produce a Choice request.
+
+To score, provide **exactly one** JSONL sidecar row
+`{"utterance_id":"bird-01","reference":"An umber bird."}` per beam record,
+in any order. Missing, extra and duplicate IDs fail rather than silently
+changing the denominator. Use opaque IDs without sensitive details. Scoring
+shares the corpus WER normalization above and does not return candidate or
+reference text. A guarded Jev replay still requires separately reviewed
+scores on an explicit policy scale and a captured Choice response.
+
+This example accepts UTF-8 JSONL, 1–128 utterances per file and 1–32 ranked
+beams per record, up to 256 KiB per file / 16 KiB per line. Blank hypothesis
+text is retained as an empty prediction. One explicit beam still counts
+toward both baselines; a row with only `pred_text` and no `beams` does not
+qualify. Missing beam arrays, append outputs, malformed/non-finite scores
+and oversized records are rejected for the whole
+file, not truncated, filtered or counted as abstentions. Exit **0** writes a
+complete packet or baseline and **2** reports invalid input without a result.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

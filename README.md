@@ -65,7 +65,9 @@ The [N-best Choice adapter](RECIPES.md#review-an-acoustic-n-best-list) replays
 those fictional cases without an API key and recommends only an existing
 candidate ID without writing a transcript. The
 [offline corpus check](RECIPES.md#measure-a-replay-corpus-without-mistaking-abstention-for-accuracy)
-shows when guarded recommendations help, hurt, or abstain.
+shows when guarded recommendations help, hurt, or abstain. The
+[NeMo manifest reader](RECIPES.md#inspect-stored-nemo-beams-without-converting-raw-scores)
+checks stored decoder ranks and compares top-1 with the best available candidate.
 
 ## Worked example
 
