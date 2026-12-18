@@ -1,0 +1,7 @@
+{
+  "schema": "jev-choice-assembly/v1",
+  "captures": [
+    "cue-01-replay.jsonl",
+    "cue-02-replay.jsonl"
+  ]
+}

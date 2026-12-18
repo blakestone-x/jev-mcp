@@ -9,14 +9,14 @@ import sys
 from pathlib import Path
 from typing import NoReturn, cast
 
-from ._nbest_io import reject_duplicate_fields
+from ._nbest_io import exact_object, reject_duplicate_fields
 from ._rank_baseline import MAX_LINE_BYTES, utterance_id
 from .choice_compare import validate_replay
 
 MAX_NESTING = 64
 
 
-def _consent(allow_raw_text: bool) -> None:
+def require_raw_approval(allow_raw_text: bool) -> None:
     if allow_raw_text is not True:
         raise ValueError("explicit raw-text approval is required (--allow-raw-text)")
 
@@ -46,7 +46,7 @@ def _reject_constant(_literal: str) -> NoReturn:
     raise ValueError
 
 
-def _parse_input(raw: bytes, label: str) -> dict[str, object]:
+def parse_document(raw: bytes, label: str) -> dict[str, object]:
     if len(raw) > MAX_LINE_BYTES:
         raise ValueError(f"{label}: exceeds 16 KiB")
     try:
@@ -69,10 +69,25 @@ def pack_replay(
     The bytes contain raw context, hypotheses and the full supplied application response.
     This checks replay compatibility, not that either input came from a real call.
     """
-    _consent(allow_raw_text)
+    require_raw_approval(allow_raw_text)
     ident = utterance_id(case_id, set())
-    obs = _parse_input(observation_json, "observation")
-    response = _parse_input(choice_response_json, "Choice response")
+    obs = parse_document(observation_json, "observation")
+    response = parse_document(choice_response_json, "Choice response")
+    return _encode_capture(ident, obs, response)
+
+
+def check_capture_line(line: bytes, seen: set[str]) -> None:
+    """Validate an original completed-capture row without changing its wire bytes."""
+    row = exact_object(parse_document(line, "capture"), {"utterance_id", "observation", "choice_response"},
+                       "capture row")
+    ident = utterance_id(row["utterance_id"], seen)
+    response = row["choice_response"]
+    if not isinstance(response, dict):
+        raise ValueError("Choice response: expected an application object")
+    _encode_capture(ident, row["observation"], cast(dict[str, object], response))
+
+
+def _encode_capture(ident: str, obs: object, response: dict[str, object]) -> bytes:
     if response.get("ok") is False:
         # A completed application error is different from caller timeout/no reply.
         error = response.get("error")
@@ -137,7 +152,7 @@ def _owner_only(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
-def _write_new(destination: Path, row: bytes) -> None:
+def write_new_private(destination: Path, row: bytes) -> None:
     try:
         # open owns the opener's returned descriptor, including wrap failures.
         stream = open(destination, "xb", opener=_owner_only)
@@ -153,14 +168,14 @@ def _write_new(destination: Path, row: bytes) -> None:
         raise ValueError("output write interrupted or failed; do not use the possibly incomplete output") from None
 
 
-class _PrivateArguments(argparse.ArgumentParser):
+class PrivateArguments(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         # Never echo unexpected argument values, which could be supplied raw text.
         super().error("invalid arguments; use --help for required flags")
 
 
 def main() -> int:
-    parser = _PrivateArguments(description=__doc__, allow_abbrev=False)
+    parser = PrivateArguments(description=__doc__, allow_abbrev=False)
     parser.add_argument("--utterance-id", required=True, help="opaque case ID")
     parser.add_argument("--observation", required=True, type=Path, help="exact local pre-call observation JSON")
     parser.add_argument("--choice-response", required=True, type=Path, help="completed local Choice application JSON")
@@ -168,10 +183,10 @@ def main() -> int:
     parser.add_argument("--allow-raw-text", action="store_true", help="approve saving unredacted replay text locally")
     args = parser.parse_args()
     try:
-        _consent(args.allow_raw_text)
+        require_raw_approval(args.allow_raw_text)
         row = pack_replay(args.utterance_id, _read_input(args.observation, "observation"),
                           _read_input(args.choice_response, "Choice response"), allow_raw_text=args.allow_raw_text)
-        _write_new(args.output, row)
+        write_new_private(args.output, row)
     except ValueError as exc:
         print(f"jev-choice-capture: {exc}", file=sys.stderr)
         return 2

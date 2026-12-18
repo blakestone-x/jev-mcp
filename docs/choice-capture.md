@@ -62,3 +62,5 @@ stdout. Input validation happens before creating the destination. A
 write failure after creation may leave an incomplete file. Don't use that
 output; check and remove it if present, then retry
 with a new filename. Capture does not guarantee an atomic or durable write.
+
+Next: [Assemble multiple saved captures into one cohort](choice-capture-batch.md).

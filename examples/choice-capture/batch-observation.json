@@ -1,0 +1,16 @@
+{
+  "schema": "jev-nbest/v1",
+  "context": "This second fictional cue has a completed application error.",
+  "candidates": [
+    {
+      "id": "h1",
+      "text": "Point to lunar day.",
+      "acoustic_score": 7900
+    },
+    {
+      "id": "h2",
+      "text": "Point to lunar bay.",
+      "acoustic_score": 7550
+    }
+  ]
+}
