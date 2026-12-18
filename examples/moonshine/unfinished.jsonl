@@ -1,0 +1,1 @@
+{"schema":"jev-moonshine-export/v1","utterance_id":"feather-01","transformers_version":"4.57.6","model_id":"UsefulSensors/moonshine-base","length_penalty":1.0,"num_return_sequences":2,"decoded_sequences":["Amber","Umber feather."],"sequences_scores":[-0.75,-0.8],"completion":["length_limit","unknown"]}

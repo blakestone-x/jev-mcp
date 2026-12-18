@@ -176,6 +176,70 @@ beam available** or **Errors remain**. Those groups can overlap. The viewer
 checks that rows, counts and rates agree, but does not recalculate word
 comparisons, check source hashes, estimate live accuracy or authenticate a report.
 
+## Inspect already exported Moonshine sequences
+
+```sh
+python -S -m jev_mcp.moonshine_beams examples/moonshine/complete.jsonl
+python -S -m jev_mcp.moonshine_beams examples/moonshine/complete.jsonl --references examples/moonshine/references.jsonl
+python -S -m jev_mcp.moonshine_beams examples/moonshine/unfinished.jsonl
+```
+
+These files are fictional examples of a **Jev-specific JSONL export**, not
+a native Moonshine format or captures from a model run. No audio, model,
+Transformers/PyTorch install, provider key, or network is needed. The
+adapter targets
+[Moonshine through Transformers v4.57.6](https://github.com/huggingface/transformers/blob/v4.57.6/src/transformers/models/moonshine/modeling_moonshine.py#L889-L923)
+and its
+[beam generation output](https://github.com/huggingface/transformers/blob/v4.57.6/src/transformers/generation/utils.py#L3117-L3145).
+It does not accept a Moonshine Voice, NeMo or plain top-1 export.
+
+Each UTF-8 JSONL line has exactly the fields in the synthetic fixture.
+Use `schema: jev-moonshine-export/v1`, an opaque `utterance_id`, declared
+`transformers_version: 4.57.6`, the exact supported `model_id`
+([base](https://huggingface.co/moonshine-ai/moonshine-base) or
+[tiny](https://huggingface.co/moonshine-ai/moonshine-tiny), under the current
+`moonshine-ai/` or historical `UsefulSensors/` namespace), and
+`length_penalty`. Preserve one exact model spelling across the file; the
+adapter does not normalize names or resolve an alias. Give 1–32 `num_return_sequences` per utterance. An
+exporter would group each utterance's `generate` output before decoding
+the token sequences, aligning `decoded_sequences`, `sequences_scores`
+and the exporter-supplied `completion` array. Generation must have
+returned beam scores (with `return_dict_in_generate` and `output_scores`);
+the adapter neither runs nor verifies generation.
+
+`sequences_scores` are generation's already length-adjusted scores, not
+token scores, probabilities or Jev's normalized acoustic scale. Keep them
+in the returned order. Increasing scores and sentinel-range scores
+(≤ -1e9) are rejected rather than rescued; equal scores, duplicates and
+valid empty strings retain their original ranks. Input order is not
+a promise of identical tie order across devices.
+
+`completion` is exporter metadata, not a Transformers result field.
+Declare `eos` only when the exporter can establish an actual non-padding
+EOS ending, not forced EOS at a length cap. Use `length_limit` for capped
+slots and `unknown` when termination cannot be established. Decoded text,
+padded EOS tokens and finite scores alone do not establish completion.
+Unfilled slots make the export invalid. Model, version and completion are
+declarations, not verified origin; files may contain hypotheses and
+should remain local if sensitive.
+
+With no reference argument, the CLI emits `jev-moonshine-beams/v1` with
+ranks, scores, completion and export hash. With a separate reference JSONL,
+it emits only `jev-moonshine-baseline/v1` counts, opaque IDs and hashes.
+IDs must match exactly in any order. The complete synthetic example
+reports top-1 **2 edits / 3 words** vs best in list **0 / 3**. The third
+command preserves unfinished/unknown ranks for inspection; adding
+`--references` to it exits **2** without a report. This app's v1
+complete-beam baseline requires every slot to declare EOS rather than
+silently shrinking the corpus; this is not a requirement of other WER tools.
+
+These are CLI formats, not inputs to the NeMo evidence viewer or Jev receipt
+inspector. They do not run Jev, convert a gap, align two decoders' cases, or
+prove a gain in recognition accuracy. Comparing decoders requires the same
+reviewed utterance IDs, references and evaluation population. Both formats
+allow up to 128 rows, 256 KiB per file and 16 KiB per line. Exit **0** means
+a complete packet/report; exit **2** means no output.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

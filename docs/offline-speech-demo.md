@@ -79,6 +79,9 @@ text or verify the reported file hashes.
 
 ## What to try next
 
+- [Read a stored Moonshine export](../RECIPES.md#inspect-already-exported-moonshine-sequences)
+  if you already have per-utterance beam scores; this has a separate CLI format.
+
 - [Evaluate recorded recommendations](../RECIPES.md#measure-a-replay-corpus-without-mistaking-abstention-for-accuracy)
   when you want paired word-error counts, coverage, and the cost of abstaining.
 - [Connect the adapter to `jev_ask`](../RECIPES.md#review-an-acoustic-n-best-list)
