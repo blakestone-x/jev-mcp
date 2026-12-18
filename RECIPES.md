@@ -340,6 +340,43 @@ decoder consumption, model identity, or a connection to a paired export.
 Nothing calls a model or provider. Exit **0** emits a receipt; **2** fails
 without one.
 
+### Bind exact beam exports to that WAV cohort
+
+```sh
+python -S examples/pair-audio/make_demo.py pair-audio-bind-demo --with-exports
+python -S -m jev_mcp.pair_audio --nemo-dir pair-audio-bind-demo/nemo --moonshine-dir pair-audio-bind-demo/moonshine --nemo-export pair-audio-bind-demo/nemo-beams.jsonl --moonshine-export pair-audio-bind-demo/moonshine-beams.jsonl
+```
+
+Pass both export paths or neither. With both, the command verifies the WAV
+inputs and applies the existing NeMo and Moonshine readers to the **same
+raw bytes it hashes**. Each raw export must have exactly the verified WAV
+IDs under its own role. Moonshine must meet the same declared-EOS rule as
+the paired comparison. NeMo may carry `wav_sha256` from its input manifest:
+if any row does, every row must declare the digest and match the verified WAV
+for that ID. The receipt reports `matched` or `not-present`. Moonshine v1
+does not carry a WAV hash declaration, so its per-row WAV claim remains
+unverified. This step takes only local regular export files (not symlink
+leaves), up to 256 KiB each, and retains the existing reader limits.
+
+The separate `jev-pair-audio-bind/v1` receipt includes the audio-only
+receipt, both role-specific raw export digests and one binding digest. It
+is SHA-256 of ASCII `jev-pair-audio-bind/v1` plus LF, the raw 32-byte cohort
+digest, then for each role in order (`nemo`, `moonshine`), the ASCII role
+name, NUL and its raw 32-byte export digest. Changing an export's final newline
+changes its export and binding digests even if the predictions do not change.
+The binding remains stable if only the order or formatting of the audio
+manifests changed and all per-ID WAV bytes still match.
+
+To relate a fresh local paired comparison to this receipt, compare its
+`source.nemo.beams_sha256` and `source.moonshine.export_sha256` to the
+respective binding export digests. References are not read or bound here.
+Matching IDs and recorded bytes **do not establish which audio a decoder
+actually consumed**, where an export came from, that a model ran, or that
+the receipt is authentic. A different export can use the same IDs and
+produce a different valid binding. No paths, hypotheses, audio, provider
+calls, signatures or partial receipts. Omitting both flags still gives the
+unchanged audio-only receipt.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

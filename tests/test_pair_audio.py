@@ -7,7 +7,9 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -135,12 +137,14 @@ def test_symlink_leaves_are_not_followed(arms: tuple[Path, Path]) -> None:
 
 
 def test_fifo_does_not_block_cli(arms: tuple[Path, Path]) -> None:
-    if not hasattr(os, "mkfifo"):
+    make_fifo: object = getattr(os, "mkfifo", None)
+    if not callable(make_fifo):
         pytest.skip("no FIFOs on this platform")
+    create_fifo = cast(Callable[[Path], None], make_fifo)
     nemo, moon = arms
     wav = nemo / "example-01.wav"
     wav.unlink()
-    os.mkfifo(wav)
+    create_fifo(wav)
     rejected(nemo, moon, "not a link or special file")
 
 

@@ -33,7 +33,11 @@ def read_jsonl(path: Path) -> tuple[list[tuple[int, dict[str, object]]], str]:
     if not path.is_file():
         raise ValueError("expected a regular JSONL file")
     with path.open("rb") as stream:
-        raw = stream.read(MAX_BYTES + 1)
+        return parse_jsonl(stream.read(MAX_BYTES + 1))
+
+
+def parse_jsonl(raw: bytes) -> tuple[list[tuple[int, dict[str, object]]], str]:
+    """Parse and fingerprint the same bounded snapshot."""
     if len(raw) > MAX_BYTES:
         raise ValueError("JSONL exceeds 256 KiB")
     rows: list[tuple[int, dict[str, object]]] = []

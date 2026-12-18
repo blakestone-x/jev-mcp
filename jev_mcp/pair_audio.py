@@ -13,12 +13,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import BinaryIO, NoReturn, TypedDict
+from typing import BinaryIO, Literal, NoReturn, TypedDict
 
+from . import moonshine_beams, nemo_beams
 from ._nbest_io import exact_object, reject_duplicate_fields
-from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, utterance_id
+from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, parse_jsonl, utterance_id
 
 SCHEMA = "jev-pair-audio/v1"
+BIND_SCHEMA = "jev-pair-audio-bind/v1"
 MAX_WAV_BYTES = 16 * 1024 * 1024
 MAX_ARM_BYTES = 128 * 1024 * 1024
 BLOCK_BYTES = 65_536
@@ -35,6 +37,27 @@ class Receipt(TypedDict):
     nemo_manifest_sha256: str
     moonshine_manifest_sha256: str
     cohort_sha256: str
+
+
+class NemoExport(TypedDict):
+    sha256: str
+    wav_digest_declarations: Literal["matched", "not-present"]
+
+
+class MoonshineExport(TypedDict):
+    sha256: str
+
+
+class Exports(TypedDict):
+    nemo: NemoExport
+    moonshine: MoonshineExport
+
+
+class BoundReceipt(TypedDict):
+    schema: str
+    audio: Receipt
+    exports: Exports
+    binding_sha256: str
 
 
 def _link(info: os.stat_result) -> bool:
@@ -164,7 +187,7 @@ def _detail(error: Exception) -> str:
     return str(error) if type(error) is ValueError else "unreadable or missing local input"
 
 
-def verify(nemo_dir: Path, moonshine_dir: Path) -> Receipt:
+def _verify_audio(nemo_dir: Path, moonshine_dir: Path) -> tuple[Receipt, dict[str, str]]:
     with open_arm(nemo_dir) as nemo, open_arm(moonshine_dir) as moon:
         if os.path.samestat(nemo.identity, moon.identity):
             raise ValueError("choose two distinct arm directories")
@@ -201,13 +224,83 @@ def verify(nemo_dir: Path, moonshine_dir: Path) -> Receipt:
             total += nemo_size
             # ID has no NUL; the fixed-length hash and size make framing unambiguous.
             cohort.update(ident.encode("ascii") + b"\0" + bytes.fromhex(left[ident]) + nemo_size.to_bytes(8, "big"))
-    return {
+    receipt: Receipt = {
         "schema": SCHEMA,
         "verified_cases": len(left),
         "verified_bytes_per_arm": total,
         "nemo_manifest_sha256": left_hash,
         "moonshine_manifest_sha256": right_hash,
         "cohort_sha256": cohort.hexdigest(),
+    }
+
+    return receipt, left
+
+
+def verify(nemo_dir: Path, moonshine_dir: Path) -> Receipt:
+    return _verify_audio(nemo_dir, moonshine_dir)[0]
+
+
+def _export_rows(path: Path) -> tuple[list[tuple[int, dict[str, object]]], str]:
+    # An explicit CLI filename is the only export path consulted. Parse and
+    # hash its one snapshot rather than reopening the file for a receipt.
+    with open_arm(path.parent) as arm, open_regular(arm, path.name, minimum=1, limit=MAX_BYTES) as (stream, size):
+        raw = stream.read(size + 1)
+        if len(raw) != size:
+            raise ValueError("export changed while it was read")
+    return parse_jsonl(raw)
+
+
+def _same_ids(ids: set[str], expected: dict[str, str]) -> None:
+    missing, extra = expected.keys() - ids, ids - expected.keys()
+    if missing or extra:
+        raise ValueError(f"export IDs differ from verified audio: {len(missing)} missing, {len(extra)} extra")
+
+
+def _nemo_declarations(
+    records: list[tuple[int, dict[str, object]]], expected: dict[str, str],
+) -> Literal["matched", "not-present"]:
+    present = sum("wav_sha256" in row for _, row in records)
+    if not present:
+        return "not-present"
+    if present != len(records):
+        raise ValueError("wav_sha256 declarations must be present for every NeMo export row or none")
+    for line, row in records:
+        ident = row["utterance_id"]
+        # The strict NeMo parser and exact cohort check ran first.
+        if not isinstance(ident, str) or row["wav_sha256"] != expected[ident]:
+            raise ValueError(f"export line {line}: declared wav_sha256 differs from verified audio")
+    return "matched"
+
+
+def bind(nemo_dir: Path, moonshine_dir: Path, nemo_export: Path, moonshine_export: Path) -> BoundReceipt:
+    audio, expected = _verify_audio(nemo_dir, moonshine_dir)
+    try:
+        records, nemo_digest = _export_rows(nemo_export)
+        nemo = nemo_beams.parse_manifest(records)
+        _same_ids({row["utterance_id"] for row in nemo}, expected)
+        declarations = _nemo_declarations(records, expected)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(f"NeMo export: {_detail(exc)}") from exc
+    try:
+        source, moonshine = moonshine_beams.parse_export(*_export_rows(moonshine_export))
+        moonshine_beams.require_complete_beams(moonshine)
+        _same_ids({row["utterance_id"] for row in moonshine}, expected)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(f"Moonshine export: {_detail(exc)}") from exc
+    moonshine_digest = source["export_sha256"]
+    binding = sha256(
+        (BIND_SCHEMA + "\n").encode("ascii") + bytes.fromhex(audio["cohort_sha256"])
+        + b"nemo\0" + bytes.fromhex(nemo_digest)
+        + b"moonshine\0" + bytes.fromhex(moonshine_digest)
+    )
+    return {
+        "schema": BIND_SCHEMA,
+        "audio": audio,
+        "exports": {
+            "nemo": {"sha256": nemo_digest, "wav_digest_declarations": declarations},
+            "moonshine": {"sha256": moonshine_digest},
+        },
+        "binding_sha256": binding.hexdigest(),
     }
 
 
@@ -222,9 +315,17 @@ def main() -> int:
     parser.add_argument("--nemo-dir", type=Path, required=True,
                         help="directory containing audio.jsonl and ID.wav files")
     parser.add_argument("--moonshine-dir", type=Path, required=True, help="separate directory with the paired inputs")
+    parser.add_argument("--nemo-export", type=Path, help="optional raw NeMo beam JSONL to bind; supply both exports")
+    parser.add_argument("--moonshine-export", type=Path, help="optional raw Moonshine export JSONL to bind")
     args = parser.parse_args()
     try:
-        receipt = verify(args.nemo_dir, args.moonshine_dir)
+        receipt: Receipt | BoundReceipt
+        if args.nemo_export is None and args.moonshine_export is None:
+            receipt = verify(args.nemo_dir, args.moonshine_dir)
+        elif args.nemo_export is None or args.moonshine_export is None:
+            raise ValueError("supply both --nemo-export and --moonshine-export, or neither")
+        else:
+            receipt = bind(args.nemo_dir, args.moonshine_dir, args.nemo_export, args.moonshine_export)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"jev-pair-audio: {_detail(exc)}", file=sys.stderr)
         return 2
