@@ -54,3 +54,34 @@ def test_embedded_counterfactual_example_matches_documented_cli() -> None:
     actual = json.loads(result.stdout)
     assert json.loads(samples[0]) == actual
     assert actual["between_arms"] == {"matched_fewer": 2, "mismatched_fewer": 3, "tied": 3}
+
+
+def test_embedded_recorded_choice_example_matches_documented_cli() -> None:
+    root = Path(__file__).resolve().parents[1]
+    demo = root / "examples" / "glossary"
+    rendered = (demo / "counterfactual.html").read_text(encoding="utf-8")
+    samples = re.findall(r'<script id="choice-sample" type="application/json">(.*?)</script>', rendered, re.S)
+    previous = re.findall(r'<script id="sample" type="application/json">(.*?)</script>', rendered, re.S)
+    assert len(samples) == len(previous) == 1
+    result = subprocess.run(
+        [
+            sys.executable, "-S", "-m", "jev_mcp.choice_compare",
+            "--nemo", str(demo / "counterfactual-nemo.jsonl"),
+            "--references", str(demo / "counterfactual-references.jsonl"),
+            "--glossary", str(demo / "counterfactual-matched.json"),
+            "--choice-replays", str(demo / "recorded-choice-replays.jsonl"),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
+    )
+    assert result.stderr == ""
+    actual = json.loads(result.stdout)
+    assert json.loads(samples[0]) == actual
+    glossary_comparison = json.loads(previous[0])
+    assert actual["source"] == glossary_comparison["source"]
+    assert actual["references_sha256"] == glossary_comparison["references_sha256"]
+    assert actual["utterances"] == 8
+    assert actual["choice"]["selected_utterances"] == actual["choice"]["abstained_utterances"] == 4
