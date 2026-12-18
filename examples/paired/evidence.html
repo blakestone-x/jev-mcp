@@ -16,11 +16,17 @@ h2{font-size:1.33rem;line-height:1.25;letter-spacing:-.025em}h3{font-size:1rem}h
 .panel,.report-head{border:1px solid var(--edge);border-radius:1rem;padding:clamp(.82rem,2.4vw,1.42rem);background:var(--white);min-width:0}.stack{display:grid;gap:1rem}
 .loader,.section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.8rem;flex-wrap:wrap}.controls{display:flex;gap:.58rem;flex-wrap:wrap;align-items:center;margin-top:.7rem}
 button,.picker,select{min-height:2.75rem;border:1px solid var(--blue);border-radius:.47rem;background:var(--white);color:var(--blue);font:650 .9rem system-ui,sans-serif;padding:.52rem .74rem}
-button,.picker{cursor:pointer}input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+button,.picker{cursor:pointer}button:disabled{color:var(--quiet);border-color:var(--edge);cursor:default}input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .picker{display:inline-flex;align-items:center;background:var(--blue);color:white}
 :focus-visible,.picker:has(input:focus-visible){outline:3px solid #9b5712;outline-offset:3px}
 .caption{font-size:.88rem;color:var(--quiet);margin-top:.34rem}.notice{color:var(--red);font-weight:650}.notice:not(:empty){margin-top:.62rem}
-#file-status:not(:empty){margin-top:.45rem}.arms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.78rem;margin:.9rem 0}
+#file-status:not(:empty){margin-top:.45rem}
+.receipt{border-top:1px solid var(--edge);margin-top:1rem;padding-top:1rem}
+.receipt-head{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.receipt-head .pill{background:var(--paper);color:var(--quiet)}
+.receipt-status{margin-top:.68rem;padding:.49rem .65rem;border-radius:.44rem;background:var(--paper);color:var(--quiet);font-size:.9rem;font-weight:650}
+.receipt-status[data-state=linked]{background:var(--teal-bg);color:var(--teal)}
+.receipt-status[data-state=invalid],.receipt-status[data-state=mismatch],.receipt-status[data-state=unchecked]{background:var(--amber-bg);color:var(--amber)}.arms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.78rem;margin:.9rem 0}
 .arm{background:var(--blue-bg);color:var(--blue);border-radius:.7rem;padding:.88rem;min-width:0}.arm:nth-child(2){background:var(--teal-bg);color:var(--teal)}
 .arm h3{font-size:1.13rem}.arm .caption{color:inherit}.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:.78rem 0 0}.metrics div{min-width:0}
 .metrics dt{font-size:.83rem;font-weight:720}.metrics dd{margin:0}.rate{display:block;font:650 clamp(1.7rem,4.4vw,2.6rem)/1.2 Georgia,serif;letter-spacing:-.04em;overflow-wrap:anywhere}
@@ -44,8 +50,15 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 <main class="stack">
 <section class="panel" aria-labelledby="load-title">
 <div class="loader"><div><h2 id="load-title">Open a paired report</h2><p id="file-hint" class="caption">Choose the counts-only JSON produced by <code>jev_mcp.decoder_compare</code>, not beam or reference files. Limit: 128 KiB.</p></div></div>
-<div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button></div>
+<div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button><button type="button" id="clear-report" disabled>Clear report</button></div>
 <p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
+<section class="receipt" aria-labelledby="receipt-title">
+<div class="receipt-head"><h3 id="receipt-title">Check a binding receipt</h3><span class="pill">Optional</span></div>
+<p id="receipt-hint" class="caption">Open the bound JSON from <code>jev_mcp.pair_audio</code> with both export flags. Limit: 8 KiB. The fictional example above is comparison-only.</p>
+<div class="controls"><label class="picker"><input id="receipt-file" type="file" accept=".json,application/json" aria-describedby="receipt-hint">Open binding receipt</label><button type="button" id="clear-receipt" disabled>Clear receipt</button></div>
+<p id="receipt-status" class="receipt-status" role="status" aria-atomic="true">Not linked. No binding receipt loaded.</p>
+<p class="caption">This checks agreement between supplied reports. It does not verify the original files or references, authenticate a receipt, show which audio a decoder used, or prove a model ran.</p>
+</section>
 </section>
 <div id="report" class="stack" hidden>
 <section class="panel" aria-labelledby="summary-title">
@@ -100,6 +113,9 @@ const el = (name, value, cls) => {
   return item;
 };
 let revision = 0, active = null;
+let receiptRevision = 0, binding = null, receiptError = null, readingReceipt = false;
+const bindingSchema = "jev-pair-audio-bind/v1";
+class CheckUnavailable extends Error {}
 
 function rejectDuplicates(text) {
   // JSON.parse already checked syntax. Decode member names so escaped aliases match too.
@@ -119,12 +135,17 @@ function rejectDuplicates(text) {
   }
 }
 
+function readJSON(text) {
+  let value;
+  try { value = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  rejectDuplicates(text);
+  return value;
+}
+
 function parseReport(text) {
-  let r;
-  try { r = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  const r = readJSON(text);
   if (!exact(r,["schema","source","references_sha256","utterances",...arms,...pairKeys,"outcomes"]) ||
       r.schema !== "jev-decoder-compare/v1") throw Error("Expected a counts-only jev-decoder-compare/v1 report.");
-  rejectDuplicates(text);
   const source = r.source, n = source?.nemo, m = source?.moonshine;
   if (!exact(source,arms) || !exact(n,["reader_contract","beams_sha256"]) ||
       n.reader_contract !== "nemo-v2.7.3-write_transcription" || !digest(n.beams_sha256) ||
@@ -175,6 +196,74 @@ function parseReport(text) {
     }
   });
   return r;
+}
+
+async function parseReceipt(text) {
+  const item = readJSON(text);
+  if (!exact(item,["schema","audio","exports","binding_sha256"]) ||
+      item.schema !== bindingSchema || !digest(item.binding_sha256)) {
+    throw Error("Expected a jev-pair-audio-bind/v1 receipt, not an audio-only receipt.");
+  }
+  const {audio, exports} = item;
+  if (!exact(audio,["schema","verified_cases","verified_bytes_per_arm","nemo_manifest_sha256","moonshine_manifest_sha256","cohort_sha256"]) ||
+      audio.schema !== "jev-pair-audio/v1" || !count(audio.verified_cases,1,128) ||
+      !count(audio.verified_bytes_per_arm,12 * audio.verified_cases,(16 * 1024 * 1024) * Math.min(8,audio.verified_cases)) ||
+      !digest(audio.nemo_manifest_sha256) || !digest(audio.moonshine_manifest_sha256) || !digest(audio.cohort_sha256)) {
+    throw Error("The receipt has invalid audio summary fields.");
+  }
+  if (!exact(exports,arms) || !exact(exports.nemo,["sha256","wav_digest_declarations"]) ||
+      !["matched","not-present"].includes(exports.nemo.wav_digest_declarations) ||
+      !exact(exports.moonshine,["sha256"]) || !digest(exports.nemo.sha256) || !digest(exports.moonshine.sha256)) {
+    throw Error("The receipt has invalid role-labelled export fields.");
+  }
+  if (!globalThis.crypto?.subtle) throw new CheckUnavailable("This browser does not provide offline SHA-256.");
+  const ascii = new TextEncoder();
+  const bytes = hex => Uint8Array.from(hex.match(/../g), pair => parseInt(pair,16));
+  // Match the CLI's exact domain and role order. No audio or export file is read here.
+  const parts = [ascii.encode(bindingSchema + "\n"),bytes(audio.cohort_sha256),
+    ascii.encode("nemo\0"),bytes(exports.nemo.sha256),ascii.encode("moonshine\0"),bytes(exports.moonshine.sha256)];
+  const input = new Uint8Array(parts.reduce((sum, part) => sum + part.length,0));
+  let offset = 0;
+  for (const part of parts) { input.set(part,offset); offset += part.length; }
+  let hashed;
+  try { hashed = await crypto.subtle.digest("SHA-256",input); }
+  catch { throw new CheckUnavailable("Offline SHA-256 failed in this browser."); }
+  const hex = Array.from(new Uint8Array(hashed),byte => byte.toString(16).padStart(2,"0")).join("");
+  if (hex !== item.binding_sha256) throw Error("The receipt's binding checksum does not match its fields.");
+  return {cases:audio.verified_cases,nemo:exports.nemo.sha256,moonshine:exports.moonshine.sha256};
+}
+
+function updateBinding() {
+  const status = $("receipt-status");
+  let state = "empty", message = "Not linked. No binding receipt loaded.";
+  if (readingReceipt) {
+    state = "reading"; message = "Not linked yet. Checking the receipt.";
+  } else if (receiptError) {
+    state = receiptError instanceof CheckUnavailable ? "unchecked" : "invalid";
+    message = "Not linked. " + (state === "unchecked" ? "Binding checksum not checked. " : "Invalid or unreadable binding receipt. ") + receiptError.message;
+  } else if (binding && !active) {
+    state = "awaiting-report"; message = "Not linked. Receipt loaded; open a paired comparison report.";
+  } else if (binding) {
+    const different = [];
+    if (binding.cases !== active.utterances) different.push("case count");
+    if (binding.nemo !== active.source.nemo.beams_sha256) different.push("NeMo export hash");
+    if (binding.moonshine !== active.source.moonshine.export_sha256) different.push("Moonshine export hash");
+    if (different.length) {
+      state = "mismatch"; message = "Not linked. Report and receipt differ on: " + different.join(", ") + ".";
+    } else {
+      state = "linked"; message = "Supplied reports agree on both export hashes and the case count; the binding checksum matches.";
+    }
+  }
+  status.dataset.state = state;
+  if (status.textContent !== message) status.textContent = message;
+  $("clear-receipt").disabled = !binding && !receiptError && !readingReceipt;
+}
+
+async function localText(file, maxBytes, tooLarge) {
+  if (file.size > maxBytes) throw Error(tooLarge);
+  let bytes;
+  try { bytes = await file.arrayBuffer(); } catch { throw Error("The file could not be read."); }
+  try { return new TextDecoder("utf-8",{fatal:true}).decode(bytes); } catch { throw Error("The file is not valid UTF-8."); }
 }
 
 function armCard(r, arm) {
@@ -248,13 +337,17 @@ function show(r, kind, focus) {
     const group = el("div"), dd = el("dd"); dd.append(el("code",value)); group.append(el("dt",label),dd); return group;
   }));
   $("report").hidden = false;
+  $("clear-report").disabled = false;
   renderRows();
+  updateBinding();
   if (focus) $("summary-title").focus();
 }
 
 function clearReport() {
   active = null;
   $("report").hidden = true;
+  $("clear-report").disabled = true;
+  updateBinding();
   for (const id of ["denominator","kind","arms","pairs","rows","filter-status","provenance"]) $(id).replaceChildren();
 }
 function fail(error) {
@@ -267,6 +360,46 @@ function demo(focus) {
   catch (error) { fail(error); }
 }
 $("demo").addEventListener("click",() => demo(true));
+$("clear-report").addEventListener("click",() => {
+  revision++;
+  $("report-file").value = "";
+  $("notice").textContent = "";
+  $("file-status").textContent = "Report cleared.";
+  $("report-file").focus();
+  clearReport();
+});
+$("clear-receipt").addEventListener("click",() => {
+  receiptRevision++;
+  $("receipt-file").value = "";
+  binding = null;
+  receiptError = null;
+  readingReceipt = false;
+  $("receipt-file").focus();
+  updateBinding();
+});
+$("receipt-file").addEventListener("change", async event => {
+  const input = event.currentTarget, file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  const request = ++receiptRevision;
+  binding = null;
+  receiptError = null;
+  readingReceipt = true;
+  updateBinding();
+  try {
+    const text = await localText(file,8192,"The receipt exceeds 8 KiB.");
+    if (request !== receiptRevision) return;
+    const result = await parseReceipt(text);
+    if (request === receiptRevision) binding = result;
+  } catch (error) {
+    if (request === receiptRevision) receiptError = error;
+  } finally {
+    if (request === receiptRevision) {
+      readingReceipt = false;
+      updateBinding();
+    }
+  }
+});
 $("filter").addEventListener("change",() => { if (active) renderRows(); });
 $("report-file").addEventListener("change", async event => {
   const input = event.currentTarget, file = input.files[0];
@@ -274,13 +407,10 @@ $("report-file").addEventListener("change", async event => {
   if (!file) return;
   const request = ++revision;
   clearReport(); $("notice").textContent = ""; $("file-status").textContent = "Opening local report.";
+  $("clear-report").disabled = false;
   try {
-    if (file.size > 131072) throw Error("The report exceeds 128 KiB.");
-    let bytes;
-    try { bytes = await file.arrayBuffer(); } catch { throw Error("The file could not be read."); }
+    const text = await localText(file,131072,"The report exceeds 128 KiB.");
     if (request !== revision) return;
-    let text;
-    try { text = new TextDecoder("utf-8",{fatal:true}).decode(bytes); } catch { throw Error("The file is not valid UTF-8."); }
     show(parseReport(text),"Local report",true);
     $("file-status").textContent = "Local report loaded.";
   } catch (error) {

@@ -377,6 +377,49 @@ produce a different valid binding. No paths, hypotheses, audio, provider
 calls, signatures or partial receipts. Omitting both flags still gives the
 unchanged audio-only receipt.
 
+## Run one matched paired-evidence demo
+
+These commands build one local, fictional cohort, bind the WAV and export
+bytes, and score the same two exports against a **separate** reference
+file. Start in the source checkout. Choose a new directory and use a shell
+that writes UTF-8 for redirection (e.g. PowerShell 7+, not Windows
+PowerShell 5).
+
+```sh
+python -S examples/pair-audio/make_demo.py chain-demo --with-comparison
+python -S -m jev_mcp.pair_audio --nemo-dir chain-demo/nemo --moonshine-dir chain-demo/moonshine --nemo-export chain-demo/nemo-beams.jsonl --moonshine-export chain-demo/moonshine-beams.jsonl > chain-demo/binding.json
+python -S -m jev_mcp.decoder_compare --nemo chain-demo/nemo-beams.jsonl --moonshine chain-demo/moonshine-beams.jsonl --references chain-demo/references.jsonl > chain-demo/comparison.json
+```
+
+Use **Open local report** in the [paired evidence viewer](examples/paired/evidence.html)
+with `chain-demo/comparison.json`. The comparison reports **1 edit / 4
+words** in each arm: NeMo has fewer edits on the first case and Moonshine
+on the second. The binding independently reports **2 verified cases / 488
+audio bytes per arm**. After loading the comparison, choose **Open binding
+receipt** and load `chain-demo/binding.json`. The viewer checks both export
+digests, the case count, and the binding checksum.
+
+You can also check each arm's **raw export SHA-256** in both newly
+generated reports:
+
+| Binding receipt field | Paired report field |
+| --- | --- |
+| `exports.nemo.sha256` | `source.nemo.beams_sha256` |
+| `exports.moonshine.sha256` | `source.moonshine.export_sha256` |
+
+The viewer's built-in comparison-only example is a separate cohort. Use
+the two files from the same run here; if an export changes, regenerate both
+reports. Even a newline changes its hash. Matching digests show that the
+reports agree on the export bytes. They do not authenticate either report,
+prove decoder consumption, or verify a model run. The WAV receipt does
+not bind the separate references; the comparison records their own hash.
+
+The `--with-comparison` flag writes the same bytes as `--with-exports` plus
+the fictional reference file. Without either flag, the old audio-only
+demo is unchanged. These WAVs and beam texts are generated examples, not
+actual decoder outputs. The commands do not decode audio, call Jev, or
+need a provider. Keep real IDs, inputs and reports local.
+
 ## Compare in state
 
 Put both values in `state` and ask for the comparison. The service is good at deciding what is larger or later; it is not a replacement for a parser when the caller needs an exact number back.

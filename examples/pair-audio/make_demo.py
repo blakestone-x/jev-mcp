@@ -20,7 +20,7 @@ def synthetic_wave(frames: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def make_demo(root: Path, *, with_exports: bool = False) -> None:
+def make_demo(root: Path, *, with_exports: bool = False, with_comparison: bool = False) -> None:
     root.mkdir()  # Fail if it exists; do not overwrite a previous demo.
     data = {"example-01": synthetic_wave(b"\0\0" * 80), "example-02": synthetic_wave(b"\1\0" * 120)}
     for arm in ("nemo", "moonshine"):
@@ -31,7 +31,7 @@ def make_demo(root: Path, *, with_exports: bool = False) -> None:
         ordered = data if arm == "nemo" else reversed(data)
         rows = [json.dumps({"utterance_id": key, "wav_sha256": sha256(data[key]).hexdigest()}) for key in ordered]
         (directory / "audio.jsonl").write_bytes(("\n".join(rows) + "\n").encode("ascii"))
-    if with_exports:
+    if with_exports or with_comparison:
         nemo = []
         moonshine = []
         for key, content in data.items():
@@ -47,6 +47,12 @@ def make_demo(root: Path, *, with_exports: bool = False) -> None:
             })
         for name, records in (("nemo-beams.jsonl", nemo), ("moonshine-beams.jsonl", list(reversed(moonshine)))):
             (root / name).write_bytes("".join(json.dumps(record) + "\n" for record in records).encode("ascii"))
+    if with_comparison:
+        # Supply independent fictional gold, not a runtime copy of either decoder's predictions.
+        gold = {"example-02": "Imaginary bell.", "example-01": "Fictional bell."}
+        rows = [json.dumps({"utterance_id": key, "reference": text}) for key, text in gold.items()]
+        (root / "references.jsonl").write_bytes(("\n".join(rows) + "\n").encode("ascii"))
+
 
 
 
@@ -54,8 +60,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="new demo directory")
     parser.add_argument("--with-exports", action="store_true", help="also write two fictional raw beam exports")
+    parser.add_argument("--with-comparison", action="store_true",
+                        help="write the same fictional exports and a separate reviewed-reference fixture")
     args = parser.parse_args()
-    make_demo(args.directory, with_exports=args.with_exports)
+    make_demo(args.directory, with_exports=args.with_exports, with_comparison=args.with_comparison)
 
 
 if __name__ == "__main__":

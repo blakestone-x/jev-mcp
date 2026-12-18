@@ -100,6 +100,9 @@ IDs and source hashes even without transcripts. Keep them local.
 
 ## What to try next
 
+- [Generate a matched binding and comparison](../RECIPES.md#run-one-matched-paired-evidence-demo)
+  from one fictional WAV and export cohort, with a separate reference file.
+
 - [Verify paired WAV input bytes](../RECIPES.md#verify-paired-wav-input-bytes-locally)
   locally before comparing stored decoder outputs. It does not attest decoder use.
 
