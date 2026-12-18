@@ -243,3 +243,25 @@ def test_match_window_preflight_through_stdio() -> None:
                 assert "SYNTHETIC" not in _text_result(result)
 
     asyncio.run(check())
+
+
+def test_zero_match_deadline_reports_preflight_over_stdio() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        environment["JEV_MCP_MATCH_DEADLINE_S"] = "0"
+        async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
+            async with ClientSession(read_stream, write_stream) as session:
+                await session.initialize()
+                result = await session.call_tool("jev_match", {"query": "query", "candidates": {"one": "item"}})
+                assert result.is_error is False
+                assert _as_object(json.loads(_text_result(result))) == {
+                    "ok": False,
+                    "status": 504,
+                    "error": "match deadline exceeded",
+                    "phase": "preflight",
+                    "windows_completed": 0,
+                    "windows_total": 1,
+                }
+
+    asyncio.run(check())

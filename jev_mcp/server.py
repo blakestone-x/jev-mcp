@@ -10,7 +10,7 @@ import random
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from time import perf_counter
-from typing import TypeAlias, TypeVar, cast
+from typing import Literal, TypeAlias, TypeVar, cast
 
 import msgspec
 from mcp.server import MCPServer
@@ -104,11 +104,15 @@ class InvalidToolResponseError(ValueError):
         super().__init__(OUT_OF_OPTIONS_ERROR)
 
 
+MatchPhase: TypeAlias = Literal["preflight", "windows", "finalists"]
+
+
 class MatchDeadlineExceeded(TimeoutError):
     """Raised when a match request reaches its configured wall-clock deadline."""
 
-    def __init__(self, windows_completed: int, windows_total: int) -> None:
+    def __init__(self, phase: MatchPhase, windows_completed: int, windows_total: int) -> None:
         super().__init__("match deadline exceeded")
+        self.phase = phase
         self.windows_completed = windows_completed
         self.windows_total = windows_total
 
@@ -158,6 +162,7 @@ def _failure(error: Exception) -> JSONObject:
             "ok": False,
             "status": 504,
             "error": "match deadline exceeded",
+            "phase": error.phase,
             "windows_completed": error.windows_completed,
             "windows_total": error.windows_total,
         }
@@ -315,9 +320,11 @@ def _validate_match_total_size(request: MatchInput) -> None:
         )
 
 
-def _check_match_deadline(deadline: float, *, windows_completed: int, windows_total: int) -> None:
+def _check_match_deadline(
+    deadline: float, *, phase: MatchPhase, windows_completed: int, windows_total: int
+) -> None:
     if perf_counter() >= deadline:
-        raise MatchDeadlineExceeded(windows_completed, windows_total)
+        raise MatchDeadlineExceeded(phase, windows_completed, windows_total)
 
 
 def _token_total(counts: Iterable[int | None]) -> int | None:
@@ -694,6 +701,7 @@ def _final_match_choice(
         if deadline is not None:
             _check_match_deadline(
                 deadline,
+                phase="finalists",
                 windows_completed=windows_completed,
                 windows_total=windows_total,
             )
@@ -990,16 +998,18 @@ def jev_match(
         starts = range(0, len(items), chunk_size)
         windows: list[PreparedWindow] = []
         for number, start in enumerate(starts, 1):
-            _check_match_deadline(deadline, windows_completed=0, windows_total=len(starts))
+            _check_match_deadline(deadline, phase="preflight", windows_completed=0, windows_total=len(starts))
             candidates_in_window = dict(items[start : start + chunk_size])
             windows.append(_prepare_match_window(request.query, candidates_in_window, request.question, number))
 
+        _check_match_deadline(deadline, phase="preflight", windows_completed=0, windows_total=len(windows))
         client = get_client()
         responses: list[SystemOneData] = []
         window_matches: list[WindowMatch] = []
         for prepared in windows:
             _check_match_deadline(
                 deadline,
+                phase="windows",
                 windows_completed=len(window_matches),
                 windows_total=len(windows),
             )
@@ -1008,6 +1018,7 @@ def jev_match(
             window_matches.append(match)
             _check_match_deadline(
                 deadline,
+                phase="windows",
                 windows_completed=len(window_matches),
                 windows_total=len(windows),
             )

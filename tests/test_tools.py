@@ -550,7 +550,13 @@ def test_match_reports_five_windows_and_per_window_exists(monkeypatch: pytest.Mo
     assert answers["exists"] == pytest.approx(0.60)
 
 
-def test_match_deadline_reports_completed_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("candidate_count", "timings", "phase", "windows_total"), [
+    (600, [0.4, 0.7], "windows", 3),
+    (400, [0.2, 0.2, 0.7], "finalists", 2),
+])
+def test_match_deadline_reports_phase_and_completed_windows(
+    monkeypatch: pytest.MonkeyPatch, candidate_count: int, timings: list[float], phase: str, windows_total: int
+) -> None:
     current = 0.0
     call_count = 0
 
@@ -559,8 +565,8 @@ def test_match_deadline_reports_completed_windows(monkeypatch: pytest.MonkeyPatc
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         nonlocal call_count, current
+        current += timings[call_count]
         call_count += 1
-        current += 0.4 if call_count == 1 else 0.7
         body = as_object(json.loads(request.content.decode("utf-8")))
         state = as_object(body["state"])
         candidate_ids = list(as_object(state["candidates"]))
@@ -590,7 +596,7 @@ def test_match_deadline_reports_completed_windows(monkeypatch: pytest.MonkeyPatc
     try:
         result = server.jev_match(
             "query",
-            {f"candidate-{index}": f"Candidate {index}" for index in range(600)},
+            {f"candidate-{index}": f"Candidate {index}" for index in range(candidate_count)},
             window=200,
         )
     finally:
@@ -600,9 +606,40 @@ def test_match_deadline_reports_completed_windows(monkeypatch: pytest.MonkeyPatc
         "ok": False,
         "status": 504,
         "error": "match deadline exceeded",
+        "phase": phase,
         "windows_completed": 2,
-        "windows_total": 3,
+        "windows_total": windows_total,
     }
+    assert call_count == len(timings)
+
+
+def test_match_deadline_exhausted_during_last_preflight_never_acquires_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = 0.0
+    prepare = server._prepare_match_window  # pyright: ignore[reportPrivateUsage]
+
+    def slow_preflight(
+        query: str, candidates: dict[str, str], question: str | None, number: int
+    ) -> server.PreparedWindow:
+        nonlocal current
+        prepared = prepare(query, candidates, question, number)
+        current = 1.0
+        return prepared
+
+    monkeypatch.setenv("JEV_MCP_MATCH_DEADLINE_S", "1.0")
+    monkeypatch.setattr(server, "perf_counter", lambda: current)
+    monkeypatch.setattr(server, "_prepare_match_window", slow_preflight)
+    with patch.object(server, "get_client") as get_client:
+        assert server.jev_match("query", {"item": "candidate"}) == {
+            "ok": False,
+            "status": 504,
+            "error": "match deadline exceeded",
+            "phase": "preflight",
+            "windows_completed": 0,
+            "windows_total": 1,
+        }
+    get_client.assert_not_called()
 
 
 @pytest.mark.parametrize(
