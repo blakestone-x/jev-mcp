@@ -73,9 +73,15 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 </section>
 <section class="panel" aria-labelledby="cases-title">
 <h2 id="cases-title">Inspect an utterance</h2>
-<p class="caption">Open rows for exact counts. A better saved candidate can still leave errors.</p>
-<div class="filters"><label for="filter">Show</label><select id="filter">
-<option value="all">All utterances</option><option value="nemo">NeMo fewer first-pick edits</option><option value="moonshine">Moonshine fewer first-pick edits</option><option value="tied">Tied first-pick edits</option><option value="better">Better saved candidate available</option><option value="residual">Errors remain in best saved candidate</option></select></div>
+<p id="case-hint" class="caption">Switch which recorded counts lead each row. Filters change only this list, not the
+full-cohort totals above. Candidate counts may differ; utterance coverage cannot differ in a paired report.</p>
+<div class="filters">
+<label for="basis">Compare by</label><select id="basis" aria-describedby="case-hint">
+<option value="first">First pick</option><option value="best">Best in saved list</option></select>
+<label for="filter">Show</label><select id="filter" aria-describedby="case-hint">
+<option value="all">All utterances</option><option value="nemo">NeMo fewer edits</option><option value="moonshine">Moonshine fewer edits</option><option value="tied">Tied on edits</option>
+<option value="changed">Paired result changes between views</option><option value="unequal">Different saved candidate counts</option>
+<option value="better">Better saved candidate available</option><option value="residual">Errors remain in best saved candidate</option></select></div>
 <p id="filter-status" class="caption" role="status"></p><ul id="rows" class="rows"></ul>
 </section>
 <section class="panel"><details><summary>Reported provenance</summary><dl class="prov" id="provenance"></dl>
@@ -283,16 +289,24 @@ function armCard(r, arm) {
 
 function renderRows() {
   const key = $("filter").value, listed = [];
+  const best = $("basis").value === "best";
+  const field = editKeys[best ? 1 : 0];
+  const basis = best ? "best-list edits" : "first-pick edits";
+  const changed = row => compare(row,editKeys[0]) !== compare(row,editKeys[1]);
+  const unequal = row => row.nemo.candidate_count !== row.moonshine.candidate_count;
   const cases = active.outcomes.filter(row => key === "all" ||
-    (["nemo","moonshine"].includes(key) && compare(row,editKeys[0]) === key + "_fewer") ||
-    (key === "tied" && compare(row,editKeys[0]) === "tied") ||
+    (["nemo","moonshine"].includes(key) && compare(row,field) === key + "_fewer") ||
+    (key === "tied" && compare(row,field) === "tied") ||
+    (key === "changed" && changed(row)) || (key === "unequal" && unequal(row)) ||
     (key === "better" && scores(row).some(arm => arm[editKeys[1]] < arm[editKeys[0]])) ||
     (key === "residual" && scores(row).some(arm => arm[editKeys[1]] > 0)));
   for (const row of cases) {
-    const li = el("li"), disclosure = el("details"), state = compare(row,editKeys[0]);
-    const leading = state === "tied" ? "Tied on first-pick edits" : names[state.split("_")[0]] + " had fewer first-pick edits";
+    const li = el("li"), disclosure = el("details"), state = compare(row,field);
+    const leading = state === "tied" ? "Tied on " + basis : names[state.split("_")[0]] + " had fewer " + basis;
     const title = el("summary",row.utterance_id + " · " + leading);
     const labels = el("span",undefined,"tags");
+    if (changed(row)) labels.append(el("span","Paired result changes","tag"));
+    if (unequal(row)) labels.append(el("span","Different saved depths","tag residual"));
     if (scores(row).some(arm => arm[editKeys[1]] < arm[editKeys[0]])) labels.append(el("span","Better saved candidate available","tag"));
     if (scores(row).some(arm => arm[editKeys[1]] > 0)) labels.append(el("span","Errors remain","tag residual"));
     const table = el("table");
@@ -314,13 +328,17 @@ function renderRows() {
     disclosure.append(table); li.append(disclosure); listed.push(li);
   }
   $("rows").replaceChildren(...listed);
-  $("filter-status").textContent = cases.length ? "Showing " + cases.length + " of " + units(active.utterances,"utterance") + "." : "No utterances match this filter.";
+  const lens = best ? "Comparing best in saved list." : "Comparing first picks.";
+  $("filter-status").textContent = cases.length ?
+    "Showing " + cases.length + " of " + units(active.utterances,"paired utterance") + ". " + lens :
+    "No utterances match this filter. " + lens;
 }
 
 function show(r, kind, focus) {
   active = r;
   $("notice").textContent = "";
   $("filter").value = "all";
+  $("basis").value = "first";
   $("kind").textContent = kind;
   const words = r.nemo.acoustic_top1.reference_words;
   $("denominator").textContent = units(r.utterances,"paired utterance") + " · " + units(words,"reference word") + " shared across both decoders";
@@ -401,6 +419,7 @@ $("receipt-file").addEventListener("change", async event => {
   }
 });
 $("filter").addEventListener("change",() => { if (active) renderRows(); });
+$("basis").addEventListener("change",() => { if (active) renderRows(); });
 $("report-file").addEventListener("change", async event => {
   const input = event.currentTarget, file = input.files[0];
   input.value = "";

@@ -265,6 +265,14 @@ on the bell, NeMo has fewer on the box, and the wind case ties. The
 best-saved-candidate results are **0 / 6** for NeMo and **1 / 6** for Moonshine.
 A tie in edit count does not mean two outputs contained the same words.
 
+In the viewer, choose **Compare by → Best in saved list**, then **Show →
+Paired result changes between views**. On **bell-01**, Moonshine has fewer
+first-pick edits, but both lists contain a candidate with zero edits.
+**Different saved candidate counts** isolates **box-02**, where one list
+contains one candidate and the other contains two. These filters narrow
+the cases on screen; the paired totals always use the full shared cohort.
+No case was excluded from either decoder's report.
+
 The report gives both corpus WERs (total edits / total reference words),
 paired counts of which arm had fewer edits or tied, and per-case edit
 counts and saved candidate counts. The oracle uses each decoder's own
