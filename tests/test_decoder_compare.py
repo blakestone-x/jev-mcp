@@ -9,14 +9,21 @@ import sys
 from pathlib import Path
 from typing import cast
 
+import pytest
+
+from jev_mcp import decoder_compare
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "examples" / "paired"
 NEMO, MOONSHINE, REFS = (FIXTURES / f"{name}.jsonl" for name in ("nemo", "moonshine", "references"))
 
 
-def run(nemo: Path = NEMO, moonshine: Path = MOONSHINE, refs: Path = REFS) -> subprocess.CompletedProcess[str]:
+def run(
+    nemo: Path = NEMO, moonshine: Path = MOONSHINE, refs: Path = REFS, *, expected: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    extra = () if expected is None else ("--expected-saved-candidates", expected)
     return subprocess.run([sys.executable, "-S", "-m", "jev_mcp.decoder_compare",
-                           "--nemo", str(nemo), "--moonshine", str(moonshine), "--references", str(refs)],
+                           "--nemo", str(nemo), "--moonshine", str(moonshine), "--references", str(refs), *extra],
                           cwd=ROOT, capture_output=True, text=True, timeout=10)
 
 
@@ -98,7 +105,7 @@ def test_join_never_scores_intersection_or_accepts_same_length_wrong_ids(tmp_pat
         path.write_bytes(body)
         args = {"nemo": NEMO, "moonshine": MOONSHINE, "refs": REFS}
         args["refs" if mode == "references" else mode] = path
-        result = run(**args)
+        result = run(args["nemo"], args["moonshine"], args["refs"])
         assert result.returncode == 2 and result.stdout == "" and expected in result.stderr
         assert "PRIVATE_PATH" not in result.stderr and "private-case" not in result.stderr
 
@@ -122,3 +129,40 @@ def test_invalid_reference_or_incomplete_adapter_blocks_whole_report(tmp_path: P
     path.write_bytes(NEMO.read_bytes().replace(b'"beams":[', b'"not-a-beam-list":[', 1))
     result = run(nemo=path)
     assert result.returncode == 2 and result.stdout == "" and "NeMo: manifest line 1: missing beams" in result.stderr
+
+
+def test_fixed_saved_depth_rejects_the_existing_unequal_depth_fixture() -> None:
+    assert run().returncode == 0
+    result = run(expected="2")
+    assert result.returncode == 2 and not result.stdout
+    assert "NeMo: 1 below, 0 above" in result.stderr
+    assert not any(s in result.stderr for s in ("Moonshine:", "box-02", "blue box"))
+    over = run(expected="1")
+    assert over.returncode == 2 and not over.stdout
+    assert "NeMo: 0 below, 2 above; Moonshine: 0 below, 3 above" in over.stderr
+
+
+def test_fixed_depth_pass_keeps_the_report_identical(tmp_path: Path) -> None:
+    path = tmp_path / "existing-demo"
+    subprocess.run([sys.executable, "-B", "-S", ROOT / "examples/pair-audio/make_demo.py", path, "--with-comparison"],
+                   cwd=ROOT, capture_output=True, check=True, timeout=15)
+    sources = (path / "nemo-beams.jsonl", path / "moonshine-beams.jsonl", path / "references.jsonl")
+    old = run(*sources)
+    new = run(*sources, expected="1")
+    assert old.returncode == 0 and (new.returncode, new.stdout, new.stderr) == (0, old.stdout, "")
+
+
+@pytest.mark.parametrize("k", ["SECRET", "0", "33", "2.0", "９"])
+def test_invalid_expected_depth_does_not_echo_argument(k: str) -> None:
+    result = run(expected=k)
+    assert result.returncode == 2 and not result.stdout
+    assert "expected an integer from 1 to 32" in result.stderr and k not in result.stderr.splitlines()[-1]
+
+
+def test_fixed_depth_refuses_before_the_edit_scorer(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_scoring(*_args: object) -> None:
+        pytest.fail("wrong saved depth must stop before scoring")
+
+    monkeypatch.setattr(decoder_compare, "score", no_scoring)
+    with pytest.raises(ValueError, match="NeMo: 1 below"):
+        decoder_compare.compare(NEMO, MOONSHINE, REFS, expected_saved_candidates=2)

@@ -14,6 +14,7 @@ from .nbest_eval import Wer
 from .pair_audio import AudioAnchor, bind, check_input_receipt
 
 SCHEMA = "jev-decoder-compare/v1"
+SAVED_DEPTH_LIMIT = 32
 
 
 class PairCounts(TypedDict):
@@ -98,8 +99,12 @@ def _verify_bound_snapshots(
 
 def compare(
     nemo_path: Path, moonshine_path: Path, references_path: Path, *, preflight_path: Path | None = None,
-    audio_dirs: tuple[Path, Path] | None = None,
+    audio_dirs: tuple[Path, Path] | None = None, expected_saved_candidates: int | None = None,
 ) -> Comparison:
+    if expected_saved_candidates is not None and (
+        type(expected_saved_candidates) is not int or not 1 <= expected_saved_candidates <= SAVED_DEPTH_LIMIT
+    ):
+        raise ValueError("expected saved candidate count must be an integer from 1 to 32")
     if audio_dirs is not None and preflight_path is None:
         raise ValueError("paired WAV verification requires the original --preflight receipt")
     try:
@@ -137,6 +142,17 @@ def compare(
     if discrepancies:
         raise ValueError("cohort mismatch against the reference file; " + "; ".join(discrepancies))
 
+    if expected_saved_candidates is not None:
+        k = expected_saved_candidates
+        wrong_depth: list[str] = []
+        for name, arm in (("NeMo", nemo), ("Moonshine", moonshine)):
+            short = sum(len(row) < k for row in arm.values())
+            long = sum(len(row) > k for row in arm.values())
+            if short or long:
+                wrong_depth.append(f"{name}: {short} below, {long} above")
+        if wrong_depth:
+            raise ValueError(f"expected exactly {k} saved candidates per case in both arms; " + "; ".join(wrong_depth))
+
     # Sort only utterance IDs, never candidates. Both arms receive one parsed set of gold references.
     ids = sorted(expected)
     nemo_top, nemo_oracle, nemo_cases = score([(key, nemo[key]) for key in ids], refs)
@@ -165,6 +181,12 @@ def compare(
     }
 
 
+def _saved_depth(value: str) -> int:
+    if len(value) <= 2 and value.isascii() and value.isdecimal() and 1 <= int(value) <= SAVED_DEPTH_LIMIT:
+        return int(value)
+    raise argparse.ArgumentTypeError("expected an integer from 1 to 32")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--nemo", required=True, type=Path, help="raw stored NeMo beam manifest JSONL")
@@ -173,12 +195,15 @@ def main() -> int:
     parser.add_argument("--preflight", type=Path, help="optional jev-pair-inputs/v1 reference readback receipt")
     parser.add_argument("--nemo-dir", type=Path, help="reverify preflight WAVs and bind the exact exports (both dirs)")
     parser.add_argument("--moonshine-dir", type=Path, help="the other preflight arm directory")
+    parser.add_argument("--expected-saved-candidates", type=_saved_depth,
+                        help="require this many saved candidates in every case in both arms (1–32)")
     args = parser.parse_args()
     try:
         if (args.nemo_dir is None) != (args.moonshine_dir is None):
             raise ValueError("supply both --nemo-dir and --moonshine-dir, or neither")
         dirs = None if args.nemo_dir is None else (args.nemo_dir, args.moonshine_dir)
-        report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight, audio_dirs=dirs)
+        report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight,
+                         audio_dirs=dirs, expected_saved_candidates=args.expected_saved_candidates)
     except ValueError as exc:
         print(f"jev-decoder-compare: {exc}", file=sys.stderr)
         return 2

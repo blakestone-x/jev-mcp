@@ -280,6 +280,16 @@ saved list, so unequal candidate counts are not a controlled beam-depth
 comparison. Candidate order is preserved and scores are not compared,
 converted to confidence or sent to Jev.
 
+For a protocol that requires exactly **K saved candidates per case in
+both arms**, add `--expected-saved-candidates K` (1–32). For example, add
+`--expected-saved-candidates 2` to the command above: it exits **2** without
+a report because one case in the NeMo export has only one saved candidate.
+This option refuses any short or long list before scoring; it never
+truncates candidates or drops cases. Without it, unequal list sizes are
+allowed and reported. Success emits the usual viewer-ready JSON. Equal
+saved counts do not establish equal search effort, the requested count,
+or why a candidate was missing. Keep actual producer settings separately.
+
 `jev-decoder-compare/v1` contains no candidate/reference text, paths, or
 candidate scores. The paired viewer accepts it; the other viewers do not.
 SHA-256 identifies bytes read, not verified audio, model, or run provenance.
