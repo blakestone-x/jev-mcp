@@ -75,10 +75,10 @@ def make(tmp: Path, arm: str) -> Files:
     return export, refs, glossary, replays
 
 
-def run(arm: str, files: Files) -> subprocess.CompletedProcess[str]:
+def run(arm: str, files: Files, *extra: str | Path) -> subprocess.CompletedProcess[str]:
     export, refs, glossary, replays = files
     return subprocess.run([sys.executable, "-S", "-m", "jev_mcp.choice_compare", f"--{arm}", export,
-                           "--references", refs, "--glossary", glossary, "--choice-replays", replays],
+                           "--references", refs, "--glossary", glossary, "--choice-replays", replays, *extra],
                           cwd=ROOT, capture_output=True, text=True, timeout=10)
 
 
@@ -195,3 +195,64 @@ def test_reference_drift_and_unsupported_candidate_depth_fail_closed(tmp_path: P
         export.write_bytes(_dump(rows))
         result = run("nemo", files)
         assert result.returncode == 2 and not result.stdout and "no truncation" in result.stderr
+
+
+def test_public_watch_audits_only_overrides_and_keeps_the_regular_report() -> None:
+    base = ROOT / "examples" / "glossary"
+    files = tuple(base / name for name in (
+        "counterfactual-nemo.jsonl", "counterfactual-references.jsonl", "counterfactual-matched.json",
+        "recorded-choice-replays.jsonl",
+    ))
+    watch = base / "choice-watched.json"
+    result = run("nemo", cast(Files, files), "--watch-overrides", watch)
+    assert result.returncode == 0 and not result.stderr
+    data = json.loads(result.stdout)
+    assert data["schema"] == "jev-choice-override-watch/v1"
+    assert data["comparison"] == json.loads(run("nemo", cast(Files, files)).stdout)
+    assert data["watched_phrases_sha256"] == hashlib.sha256(watch.read_bytes()).hexdigest()
+    assert data["overrides_audited"] == 3 and data["watched_phrase_count"] == 3
+    assert data["totals"] == {
+        "reference_present_cells": 2, "reference_absent_cells": 7,
+        "reference_matches_removed": 0, "reference_matches_added": 2,
+        "spurious_matches_added": 1, "spurious_matches_removed": 0,
+    }
+    assert [row["utterance_id"] for row in data["outcomes"]] == ["case-01", "case-03", "case-04"]
+    assert data["outcomes"][2]["spurious_matches_added"] == 1
+    assert not any(text in result.stdout for text in ("attic floor", "amber valve", "juniper vent"))
+
+
+@pytest.mark.parametrize("arm", ["nemo", "moonshine"])
+def test_watched_override_detects_phrase_swap_even_if_both_have_one_edit(tmp_path: Path, arm: str) -> None:
+    files = make(tmp_path, arm)
+    refs = _read(files[1])
+    for row in refs:
+        if row["utterance_id"] == "harm":
+            row["reference"] = "Cloudy sky."
+    files[1].write_bytes(_dump(refs))
+    watched = tmp_path / "PRIVATE-watch.json"
+    watched.write_text('{"schema":"jev-exact-glossary/v1","phrases":["Quiet sky","Noisy sky"]}', encoding="utf-8")
+    result = run(arm, files, "--watch-overrides", watched)
+    assert result.returncode == 0 and not result.stderr
+    data = json.loads(result.stdout)
+    case = next(row for row in data["comparison"]["outcomes"] if row["utterance_id"] == "harm")
+    assert case["acoustic_top1_edits"] == case["choice"]["choice_edits"] == 1
+    row = next(row for row in data["outcomes"] if row["utterance_id"] == "harm")
+    assert row["spurious_matches_added"] == row["spurious_matches_removed"] == 1
+    watched.write_text('{"schema":"jev-exact-glossary/v1","phrases":["Private","PRIVATE"]}', encoding="utf-8")
+    refusal = run(arm, files, "--watch-overrides", watched)
+    assert refusal.returncode == 2 and refusal.stdout == "" and "duplicate after normalization" in refusal.stderr
+    assert "PRIVATE" not in refusal.stderr
+
+
+def test_no_actual_overrides_is_zero_cells_not_a_rate(tmp_path: Path) -> None:
+    files = make(tmp_path, "nemo")
+    replays = _read(files[3])
+    for row in replays:
+        row["choice_response"] = _choice("abstain")
+    files[3].write_bytes(_dump(replays))
+    result = run("nemo", files, "--watch-overrides", files[2])
+    assert result.returncode == 0 and not result.stderr
+    data = json.loads(result.stdout)
+    assert data["comparison"]["choice"]["abstained_utterances"] == len(CASES)
+    assert data["overrides_audited"] == 0 and data["outcomes"] == []
+    assert set(data["totals"].values()) == {0}

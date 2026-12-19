@@ -7,7 +7,7 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 from ._nbest_io import exact_object
 from ._rank_baseline import read_jsonl, score, utterance_id
@@ -15,6 +15,7 @@ from .glossary_eval import (
     Adapter,
     Promotions,
     Source,
+    phrase_matches,
     read_glossary,
     read_reviewed_references,
     read_saved,
@@ -165,7 +166,9 @@ def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[
     return decisions, digest
 
 
-def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path) -> Comparison:
+def _compare(
+    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path,
+) -> tuple[Comparison, list[tuple[str, list[str]]], dict[str, tuple[str, ...]]]:
     ranked, source = read_saved(adapter, export)
     refs, ref_digest = read_reviewed_references(references)
     try:
@@ -206,7 +209,7 @@ def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, re
                          "glossary_edits": gloss["glossary_edits"]},
             "choice": {"selected_rank": rank, "reason": reason, "choice_edits": edits},
         })
-    return {
+    comparison: Comparison = {
         "schema": SCHEMA, "source": source, "references_sha256": ref_digest, "glossary_sha256": glossary_digest,
         "choice_replay_sha256": replay_digest, "utterances": len(ranked),
         "acoustic_top1": top, "closed_set_oracle": oracle,
@@ -221,6 +224,73 @@ def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, re
         "paired_on_selected": pairs, "outcomes": rows,
     }
 
+    return comparison, ranked, refs
+
+
+def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path) -> Comparison:
+    return _compare(adapter, export, references, glossary, replays)[0]
+
+
+class WatchCounts(TypedDict):
+    reference_present_cells: int
+    reference_absent_cells: int
+    reference_matches_removed: int
+    reference_matches_added: int
+    spurious_matches_added: int
+    spurious_matches_removed: int
+
+
+class WatchedOverride(WatchCounts):
+    utterance_id: str
+
+
+class OverrideWatch(TypedDict):
+    schema: Literal["jev-choice-override-watch/v1"]
+    comparison: Comparison
+    watched_phrases_sha256: str
+    watched_phrase_count: int
+    overrides_audited: int
+    totals: WatchCounts
+    outcomes: list[WatchedOverride]
+
+
+def compare_watched(
+    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path, watched: Path,
+) -> OverrideWatch:
+    """Trace phrase gains and losses only for actual Choice overrides."""
+    try:
+        watch, watch_digest = read_glossary(watched)
+    except (OSError, ValueError) as exc:
+        detail = str(exc) if type(exc) is ValueError else "unreadable input"
+        raise ValueError(f"Watched phrases: {detail}") from exc
+    phrase_count = sum(map(len, watch.values()))
+    comparison, ranked, refs = _compare(adapter, export, references, glossary, replays)
+    outcomes: list[WatchedOverride] = []
+    totals: WatchCounts = {"reference_present_cells": 0, "reference_absent_cells": 0,
+                           "reference_matches_removed": 0, "reference_matches_added": 0,
+                           "spurious_matches_added": 0, "spurious_matches_removed": 0}
+    for case, (key, candidates) in zip(comparison["outcomes"], ranked, strict=True):
+        rank = case["choice"]["selected_rank"]
+        if rank is None or rank == 1:
+            continue
+        before = phrase_matches(candidates[0], watch)
+        after = phrase_matches(candidates[rank - 1], watch)
+        expected = phrase_matches(" ".join(refs[key]), watch)
+        added, removed = after - before, before - after
+        row: WatchedOverride = {
+            "utterance_id": key, "reference_present_cells": len(expected),
+            "reference_absent_cells": phrase_count - len(expected),
+            "reference_matches_removed": len(removed & expected), "reference_matches_added": len(added & expected),
+            "spurious_matches_added": len(added - expected), "spurious_matches_removed": len(removed - expected),
+        }
+        outcomes.append(row)
+        for field in ("reference_present_cells", "reference_absent_cells", "reference_matches_removed",
+                      "reference_matches_added", "spurious_matches_added", "spurious_matches_removed"):
+            totals[field] += row[field]
+    return {"schema": "jev-choice-override-watch/v1", "comparison": comparison, "watched_phrases_sha256": watch_digest,
+            "watched_phrase_count": phrase_count, "overrides_audited": len(outcomes), "totals": totals,
+            "outcomes": outcomes}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
@@ -231,11 +301,17 @@ def main() -> int:
     parser.add_argument("--glossary", required=True, type=Path, help="separate reviewed phrase glossary JSON")
     parser.add_argument("--choice-replays", required=True, type=Path,
                         help="local observations and recorded Choice JSONL")
+    parser.add_argument("--watch-overrides", type=Path, help="audit fixed watched phrases on actual Choice overrides")
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     export = args.nemo if args.nemo is not None else args.moonshine
     try:
-        report = compare(adapter, export, args.references, args.glossary, args.choice_replays)
+        report: Comparison | OverrideWatch
+        if args.watch_overrides is None:
+            report = compare(adapter, export, args.references, args.glossary, args.choice_replays)
+        else:
+            report = compare_watched(adapter, export, args.references, args.glossary, args.choice_replays,
+                                     args.watch_overrides)
     except ValueError as exc:
         print(f"jev-choice-compare: {exc}", file=sys.stderr)
         return 2

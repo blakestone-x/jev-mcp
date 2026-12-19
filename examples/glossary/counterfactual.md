@@ -108,3 +108,23 @@ of 27. This is exact phrase presence under the existing normalization, not
 semantic accuracy, occurrence-level error, or evidence from a recognizer.
 The report does not include phrase text or transcripts; keep IDs and hashes
 private when warranted.
+
+## Audit watched phrases on actual Choice overrides
+
+Add `--watch-overrides examples/glossary/choice-watched.json` to the
+`choice_compare` command above. Read the resulting
+`jev-choice-override-watch/v1` JSON directly (not in the viewer).
+The report includes the unchanged comparison plus a phrase audit of
+rank 1 versus Choice's selected candidate **only where Choice overrode
+rank 1**. Agreement and abstention are outside these denominators.
+
+With the fictional fixture, Choice adds two reference-present matches
+across **2 present cells** and adds one spurious match on **case-04**
+across **7 absent cells** over the three overrides. The watched list
+is separate from the glossary used to choose a candidate. No selection
+changes. Additions and removals are counted separately, even if one
+wrong phrase replaces another and total edit counts tie. An utterance ×
+phrase is one cell, not a word, occurrence, or severity rating. Zero
+override cases produce zero denominators and no rows, not a perfect rate.
+There is no phrase text or transcript in the output; IDs and hashes
+may still need to stay private.
