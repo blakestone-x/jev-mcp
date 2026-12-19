@@ -62,18 +62,20 @@ def parse_document(raw: bytes, label: str) -> dict[str, object]:
 
 
 def pack_replay(
-    case_id: str, observation_json: bytes, choice_response_json: bytes, *, allow_raw_text: bool = False,
+    case_id: str, observation_json: bytes, choice_response_json: bytes, *,
+    allow_raw_text: bool = False, prepared_request_json: bytes | None = None,
 ) -> bytes:
     """Produce one validated replay row (UTF-8 + LF) without accessing any files or services.
 
     The bytes contain raw context, hypotheses and the full supplied application response.
-    This checks replay compatibility, not that either input came from a real call.
+    The optional prepared request checks argument agreement, not response provenance.
     """
     require_raw_approval(allow_raw_text)
     ident = utterance_id(case_id, set())
     obs = parse_document(observation_json, "observation")
     response = parse_document(choice_response_json, "Choice response")
-    return _encode_capture(ident, obs, response)
+    prepared = None if prepared_request_json is None else parse_document(prepared_request_json, "prepared request")
+    return _encode_capture(ident, obs, response, prepared_request=prepared)
 
 
 def check_capture_line(line: bytes, seen: set[str]) -> None:
@@ -87,7 +89,9 @@ def check_capture_line(line: bytes, seen: set[str]) -> None:
     _encode_capture(ident, row["observation"], cast(dict[str, object], response))
 
 
-def _encode_capture(ident: str, obs: object, response: dict[str, object]) -> bytes:
+def _encode_capture(
+    ident: str, obs: object, response: dict[str, object], *, prepared_request: dict[str, object] | None = None,
+) -> bytes:
     if response.get("ok") is False:
         # A completed application error is different from caller timeout/no reply.
         error = response.get("error")
@@ -95,7 +99,7 @@ def _encode_capture(ident: str, obs: object, response: dict[str, object]) -> byt
             raise ValueError("Choice response: completed failure needs a nonblank application error")
     try:
         # Capture has no external decoder export; compare joins that text later.
-        validate_replay(obs, response)
+        validate_replay(obs, response, prepared_request=prepared_request)
     except ValueError as exc:
         # The shared replay validator raises only fixed validation messages.
         raise ValueError(f"replay: {exc}") from None
@@ -121,14 +125,18 @@ def main() -> int:
     parser.add_argument("--utterance-id", required=True, help="opaque case ID")
     parser.add_argument("--observation", required=True, type=Path, help="exact local pre-call observation JSON")
     parser.add_argument("--choice-response", required=True, type=Path, help="completed local Choice application JSON")
+    parser.add_argument("--prepared-request", type=Path, help="optional original jev_ask arguments from choice_prepare")
     parser.add_argument("--output", required=True, type=Path, help="new private local replay JSONL")
     parser.add_argument("--allow-raw-text", action="store_true", help="approve saving unredacted replay text locally")
     args = parser.parse_args()
     try:
         require_raw_approval(args.allow_raw_text)
+        prepared = None
+        if args.prepared_request is not None:
+            prepared = read_capture_input(args.prepared_request, "prepared request")
         row = pack_replay(args.utterance_id, read_capture_input(args.observation, "observation"),
                           read_capture_input(args.choice_response, "Choice response"),
-                          allow_raw_text=args.allow_raw_text)
+                          allow_raw_text=args.allow_raw_text, prepared_request_json=prepared)
         write_new_private(args.output, row)
     except ValueError as exc:
         print(f"jev-choice-capture: {exc}", file=sys.stderr)

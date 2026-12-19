@@ -167,7 +167,8 @@ with TypeSafeClient(api_key='mock-only', retry=RetryPolicy(max_retries=0), timeo
     response, archive = tmp_path / "response.json", tmp_path / "replay.jsonl"
     response.write_text(json.dumps(answer), encoding="utf-8")
     captured = cli("choice_capture", "--utterance-id", "cue-01", "--observation", source,
-                   "--choice-response", response, "--output", archive, "--allow-raw-text")
+                   "--choice-response", response, "--prepared-request", output,
+                   "--output", archive, "--allow-raw-text")
     assert (captured.returncode, captured.stdout, captured.stderr) == (0, b"", b"")
     replay = cli("choice_compare", "--nemo", fixtures / "nemo.jsonl", "--references", fixtures / "references.jsonl",
                  "--glossary", fixtures / "glossary.json", "--choice-replays", archive)

@@ -123,9 +123,15 @@ def _decision(observation: Observation, response: object) -> Decision:
     return decision
 
 
-def validate_replay(observation: object, response: object, saved: list[str] | None = None) -> Decision:
-    """Apply archived replay checks, joining exact decoder text when a saved list is supplied."""
-    return _decision(parse_replay_observation(observation, saved), response)
+def validate_replay(
+    observation: object, response: object, saved: list[str] | None = None,
+    *, prepared_request: dict[str, object] | None = None,
+) -> Decision:
+    """Validate a replay, optionally checking supplied source arguments or decoder text."""
+    parsed = parse_replay_observation(observation, saved)
+    if prepared_request is not None and prepared_request != parsed.choice_request():
+        raise ValueError("prepared request arguments differ from this observation")
+    return _decision(parsed, response)
 
 
 def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:

@@ -12,7 +12,8 @@ Its observation and response were written by hand, not captured from a model.
 
 ```sh
 out="$(mktemp -d)"
-python -S -m jev_mcp.choice_capture --utterance-id cue-01 --observation examples/choice-capture/observation.json --choice-response examples/choice-capture/application-response.json --output "$out/cue-01-replay.jsonl" --allow-raw-text
+python -S -m jev_mcp.choice_prepare --observation examples/choice-capture/observation.json --output "$out/jev-ask-arguments.json" --allow-raw-text
+python -S -m jev_mcp.choice_capture --utterance-id cue-01 --observation examples/choice-capture/observation.json --choice-response examples/choice-capture/application-response.json --prepared-request "$out/jev-ask-arguments.json" --output "$out/cue-01-replay.jsonl" --allow-raw-text
 python -S -m jev_mcp.choice_compare --nemo examples/choice-capture/nemo.jsonl --references examples/choice-capture/references.jsonl --glossary examples/choice-capture/glossary.json --choice-replays "$out/cue-01-replay.jsonl" > "$out/cue-01-report.json"
 echo "$out/cue-01-report.json"
 ```
@@ -32,11 +33,8 @@ mechanics, not model accuracy. Do not open the raw replay in the viewer.
 
 If your MCP caller accepts JSON arguments, generate them from the same
 local observation you will retain for capture, rather than copying
-candidate IDs or text by hand. Using the fresh private directory above:
-
-```sh
-python -S -m jev_mcp.choice_prepare --observation examples/choice-capture/observation.json --output "$out/jev-ask-arguments.json" --allow-raw-text
-```
+candidate IDs or text by hand. The first Python command above creates
+that arguments file without sending anything.
 
 The file is the `state` and `questions` arguments for the existing
 `jev_ask` tool, not a tool envelope or a result. The command does not
@@ -49,13 +47,24 @@ The file contains raw context and candidate text; keep it private and
 outside the checkout. Explicit opt-in is required. Preparation writes
 UTF-8 JSON only to a new file; stdout stays empty. It requests owner-only
 permissions on POSIX, but does not restrict Windows ACLs, so use a private
-local directory. A failed write after creation can leave an incomplete file. To keep the workflow
-offline, use the fictional completed application response above. If you
-separately choose to send these arguments using an authorized MCP client,
-that call sends the text to its configured provider. Keep the unmodified
-observation and pass the completed application response to
-`choice_capture`. The supplied arguments and saved response are not
-independent proof of a matching provider call.
+local directory. A failed write after creation can leave an incomplete
+file. To stay offline, use the fictional completed application response
+above. Sending these arguments using a separately authorized MCP client
+would send the text to its configured provider.
+
+At capture, `--prepared-request` compares the original arguments file
+with the request that the current observation would produce. A change
+to the context, candidate text or ID-to-text assignment refuses capture
+before creating the archive. JSON whitespace and object member order may
+differ. Keep the original arguments instead of regenerating them from
+a potentially edited observation.
+
+The check does not detect changes to acoustic scores, which are not
+part of the request. It cannot tell whether the supplied response came
+from those arguments or whether anything was sent. Save the original
+observation and pair it with the response from the same call. Omit
+`--prepared-request` if your caller did not save arguments. The original
+capture behavior and existing replay files remain unchanged.
 
 ## What your caller must save
 

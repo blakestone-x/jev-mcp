@@ -174,3 +174,61 @@ def test_output_line_inclusive_limit(tmp_path: Path) -> None:
     response["error"] = "x" * (2 + 16_384 - size)
     result, absent = _capture(tmp_path, _json(OBSERVATION), _json(response), output=tmp_path / "not-there.jsonl")
     assert result.returncode == 2 and b"replay row exceeds" in result.stderr and not absent.exists()
+
+
+def test_prepared_request_matches_semantically_and_keeps_old_archive_bytes(tmp_path: Path) -> None:
+    fixture = ROOT / "examples" / "choice-capture"
+    obs = fixture / "observation.json"
+    response = fixture / "application-response.json"
+    request, legacy, gated = (tmp_path / name for name in ("request.json", "legacy.jsonl", "gated.jsonl"))
+    prepared = _invoke("choice_prepare", "--observation", obs, "--output", request, "--allow-raw-text")
+    assert (prepared.returncode, prepared.stdout, prepared.stderr) == (0, b"", b"")
+    original_request = json.loads(request.read_bytes())
+    request.write_text(json.dumps(original_request, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+    args = ("--utterance-id", "cue-01", "--observation", obs, "--choice-response", response, "--allow-raw-text")
+    before = _invoke("choice_capture", *args, "--output", legacy)
+    after = _invoke("choice_capture", *args, "--output", gated, "--prepared-request", request)
+    assert (before.returncode, before.stdout, before.stderr) == (after.returncode, after.stdout, after.stderr) == (
+        0, b"", b"",
+    )
+    assert gated.read_bytes() == legacy.read_bytes()
+
+
+@pytest.mark.parametrize("change", ["context", "text", "rank_assignment", "scores", "duplicate", "mcp_wrapper"])
+def test_prepared_request_gate_catches_supported_drift_without_claiming_provenance(
+    tmp_path: Path, change: str,
+) -> None:
+    fixture = ROOT / "examples" / "choice-capture"
+    obs, request = tmp_path / "SECRET_observation.json", tmp_path / "SECRET_request.json"
+    legacy, gated = tmp_path / "legacy.jsonl", tmp_path / "gated.jsonl"
+    obs.write_bytes((fixture / "observation.json").read_bytes())
+    prepared = _invoke("choice_prepare", "--observation", obs, "--output", request, "--allow-raw-text")
+    assert prepared.returncode == 0
+    data = json.loads(obs.read_bytes())
+    if change == "context":
+        data["context"] = "SECRET fictional drift"
+    elif change == "text":
+        data["candidates"][0]["text"] = "SECRET fictional candidate"
+    elif change == "rank_assignment":
+        first, second = data["candidates"]
+        first["text"], second["text"] = second["text"], first["text"]
+    elif change == "scores":
+        data["candidates"][1]["acoustic_score"] = 6200
+    elif change == "duplicate":
+        request.write_bytes(request.read_bytes().replace(b'"questions":', b'"questions":"SECRET", "questions":'))
+    elif change == "mcp_wrapper":
+        request.write_bytes(_json({"arguments": json.loads(request.read_bytes()), "name": "jev_ask"}))
+    obs.write_bytes(_json(data))
+    args = ("--utterance-id", "cue-01", "--observation", obs,
+            "--choice-response", fixture / "application-response.json", "--allow-raw-text")
+    # The old route stays open for clients without an original request artifact.
+    unchecked = _invoke("choice_capture", *args, "--output", legacy)
+    assert (unchecked.returncode, unchecked.stdout, unchecked.stderr) == (0, b"", b"")
+    checked = _invoke("choice_capture", *args, "--output", gated, "--prepared-request", request)
+    if change == "scores":
+        # Scores never leave the observation, so these arguments still match.
+        assert (checked.returncode, checked.stdout, checked.stderr) == (0, b"", b"")
+        assert gated.read_bytes() == legacy.read_bytes()
+    else:
+        assert checked.returncode == 2 and not checked.stdout and not gated.exists()
+        assert b"prepared request" in checked.stderr and b"SECRET" not in checked.stderr
