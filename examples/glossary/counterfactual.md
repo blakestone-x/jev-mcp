@@ -111,12 +111,15 @@ private when warranted.
 
 ## Audit watched phrases on actual Choice overrides
 
-Add `--watch-overrides examples/glossary/choice-watched.json` to the
-`choice_compare` command above. Read the resulting
-`jev-choice-override-watch/v1` JSON directly (not in the viewer).
-The report includes the unchanged comparison plus a phrase audit of
-rank 1 versus Choice's selected candidate **only where Choice overrode
-rank 1**. Agreement and abstention are outside these denominators.
+In the [offline viewer](counterfactual.html), choose **Load fictional
+override audit**. To review your own counts-only report, add
+`--watch-overrides examples/glossary/choice-watched.json` to the
+`choice_compare` command above and open its `jev-choice-override-watch/v1`
+JSON with **Open local report**. It shows the unchanged comparison plus a
+phrase audit of rank 1 versus Choice's selected candidate **only where
+Choice overrode rank 1**. Agreement and abstention are outside these
+denominators. Start with spurious additions and lost reference matches,
+or switch **Show overrides** to **All audited overrides**.
 
 With the fictional fixture, Choice adds two reference-present matches
 across **2 present cells** and adds one spurious match on **case-04**

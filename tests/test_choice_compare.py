@@ -208,6 +208,9 @@ def test_public_watch_audits_only_overrides_and_keeps_the_regular_report() -> No
     assert result.returncode == 0 and not result.stderr
     data = json.loads(result.stdout)
     assert data["schema"] == "jev-choice-override-watch/v1"
+    html = (base / "counterfactual.html").read_text(encoding="utf-8")
+    embedded = html.split('<script id="override-sample" type="application/json">\n', 1)[1].split("</script>", 1)[0]
+    assert json.loads(embedded) == data
     assert data["comparison"] == json.loads(run("nemo", cast(Files, files)).stdout)
     assert data["watched_phrases_sha256"] == hashlib.sha256(watch.read_bytes()).hexdigest()
     assert data["overrides_audited"] == 3 and data["watched_phrase_count"] == 3

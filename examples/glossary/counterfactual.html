@@ -43,9 +43,10 @@ footer{padding:1rem 0 1.55rem;color:var(--muted);font-size:.86rem}
 <main class="stack">
 <section class="panel" aria-labelledby="load-title">
 <h2 id="load-title">Open an evidence report</h2>
-<p id="file-hint" class="caption">Choose counts-only JSON from <code>jev_mcp.glossary_compare</code>, <code>jev_mcp.choice_compare</code>, or <code>jev_mcp.choice_fallback</code>. Glossary comparisons with <code>--watched-phrases</code> are supported too. Do not open raw inputs or a single-glossary report. Up to 128 KiB.</p>
+<p id="file-hint" class="caption">Choose counts-only JSON from <code>jev_mcp.glossary_compare</code>, <code>jev_mcp.choice_compare</code>, or <code>jev_mcp.choice_fallback</code>. Watched-phrase and watched-override audits are supported too. Do not open raw inputs or a single-glossary report. Up to 128 KiB.</p>
 <div class="controls"><label class="picker"><input type="file" id="report-file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label>
-<button type="button" id="demo">Load fictional example</button><button type="button" id="choice-demo">Load fictional Choice example</button><button type="button" id="fallback-demo">Load fictional fallback example</button><button type="button" id="watch-demo">Load fictional phrase audit</button><button type="button" id="clear-report" disabled>Clear report</button></div>
+<button type="button" id="demo">Load fictional example</button><button type="button" id="choice-demo">Load fictional Choice example</button><button type="button" id="fallback-demo">Load fictional fallback example</button><button type="button" id="watch-demo">Load fictional phrase audit</button>
+<button type="button" id="override-demo">Load fictional override audit</button><button type="button" id="clear-report" disabled>Clear report</button></div>
 <p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
 </section>
 <div id="report" class="stack" hidden>
@@ -80,6 +81,16 @@ This is exact phrase presence, not word error rate, meaning, or a new replay.</p
 <p class="caption">The viewer cannot authenticate the report or verify the source files. Imported case IDs appear on screen. Use deidentified IDs before sharing and keep private reports local.</p></details></section>
 </div>
 <div id="choice-mode" class="stack" hidden>
+<section id="override-mode" class="panel" aria-labelledby="override-title" hidden>
+<div class="hgroup"><div><h2 id="override-title" tabindex="-1">What changed when Choice overrode rank 1?</h2>
+<p id="override-coverage" class="caption"></p></div><span class="pill">Watched override audit</span></div>
+<dl id="override-metrics" class="cards"></dl>
+<p class="caption">Each case and watched phrase is one cell. Rank-1 agreements and abstentions are excluded.
+These are changes in exact phrase presence, not word error rate or severity.</p>
+<div class="filters"><label for="override-filter">Show overrides</label><select id="override-filter">
+<option value="harmful">Spurious additions or lost reference matches</option><option value="all">All audited overrides</option></select></div>
+<p id="override-status" class="caption" role="status"></p><ul id="override-rows" class="rows"></ul>
+</section>
 <section class="panel" aria-labelledby="choice-summary-title">
 <div class="hgroup"><div><h2 id="choice-summary-title" tabindex="-1">Start with the cases</h2><p id="choice-coverage" class="caption"></p></div><span class="pill" id="choice-report-kind"></span></div>
 <p id="choice-worst-caption" class="caption"></p><ul id="choice-worst" class="rows"></ul>
@@ -124,6 +135,9 @@ This is exact phrase presence, not word error rate, meaning, or a new replay.</p
 </script>
 <script id="watch-sample" type="application/json">
 {"schema":"jev-glossary-watch/v1","comparison":{"schema":"jev-glossary-compare/v1","source":{"adapter":"nemo","export_sha256":"6bf63d110702e33a903f11d47fb4e3e429bf8015c3f0f80c7becf840b11cb5ee"},"references_sha256":"711c2e327dd62e34772b24cba5e0491d60032ce300f8935338588e7af8eacbd6","utterances":8,"glossaries":{"phrase_count":2,"matched_sha256":"d090c74204295686d4ada53b6e4702f03d51165a7c049f0138f6ab28e33a9ebe","mismatched_sha256":"f26d46ac1f695ec03e2d826e9d42a881541889cad5da1632f601c5dc5651c847"},"acoustic_top1":{"edits":5,"reference_words":24,"wer":0.20833333333333334},"closed_set_oracle":{"edits":1,"reference_words":24,"wer":0.041666666666666664},"matched":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"promotions":{"total":3,"improved":1,"worsened":1,"tied":1}},"mismatched":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"promotions":{"total":5,"improved":2,"worsened":2,"tied":1}},"between_arms":{"matched_fewer":2,"mismatched_fewer":3,"tied":3},"outcomes":[{"utterance_id":"case-01","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"matched":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0,"effect":"improved"},"mismatched":{"selected_rank":3,"reason":"promoted_single_phrase","glossary_edits":2,"effect":"worsened"}},{"utterance_id":"case-02","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"matched":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":3,"effect":"worsened"},"mismatched":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0,"effect":"kept"}},{"utterance_id":"case-03","reference_words":3,"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"matched":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":1,"effect":"kept"},"mismatched":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0,"effect":"improved"}},{"utterance_id":"case-04","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"matched":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0,"effect":"kept"},"mismatched":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0,"effect":"kept"}},{"utterance_id":"case-05","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":1,"matched":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":1,"effect":"tied"},"mismatched":{"selected_rank":3,"reason":"promoted_single_phrase","glossary_edits":1,"effect":"tied"}},{"utterance_id":"case-06","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"matched":{"selected_rank":1,"reason":"rank1_has_phrase","glossary_edits":0,"effect":"kept"},"mismatched":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":3,"effect":"worsened"}},{"utterance_id":"case-07","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"matched":{"selected_rank":1,"reason":"multiple_matching_alternates","glossary_edits":1,"effect":"kept"},"mismatched":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":1,"effect":"kept"}},{"utterance_id":"case-08","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"matched":{"selected_rank":1,"reason":"multiple_phrases_in_alternate","glossary_edits":1,"effect":"kept"},"mismatched":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0,"effect":"improved"}}]},"watched_phrases_sha256":"b328690bc7b25c63998828ca8590ee46e8aba8efa34144d41624d2661057d3fc","watched_phrase_count":4,"totals":{"reference_present_cells":5,"reference_absent_cells":27,"arms":{"acoustic_top1":{"reference_matches":1,"spurious_matches":0},"matched":{"reference_matches":2,"spurious_matches":2},"mismatched":{"reference_matches":2,"spurious_matches":3}}},"outcomes":[{"utterance_id":"case-01","reference_present_cells":1,"reference_absent_cells":3,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":1,"spurious_matches":0},"mismatched":{"reference_matches":0,"spurious_matches":1}}},{"utterance_id":"case-02","reference_present_cells":0,"reference_absent_cells":4,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":0,"spurious_matches":1},"mismatched":{"reference_matches":0,"spurious_matches":0}}},{"utterance_id":"case-03","reference_present_cells":1,"reference_absent_cells":3,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":0,"spurious_matches":0},"mismatched":{"reference_matches":1,"spurious_matches":0}}},{"utterance_id":"case-04","reference_present_cells":0,"reference_absent_cells":4,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":0,"spurious_matches":0},"mismatched":{"reference_matches":0,"spurious_matches":0}}},{"utterance_id":"case-05","reference_present_cells":0,"reference_absent_cells":4,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":0,"spurious_matches":1},"mismatched":{"reference_matches":0,"spurious_matches":1}}},{"utterance_id":"case-06","reference_present_cells":1,"reference_absent_cells":3,"arms":{"acoustic_top1":{"reference_matches":1,"spurious_matches":0},"matched":{"reference_matches":1,"spurious_matches":0},"mismatched":{"reference_matches":0,"spurious_matches":1}}},{"utterance_id":"case-07","reference_present_cells":1,"reference_absent_cells":3,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":0,"spurious_matches":0},"mismatched":{"reference_matches":0,"spurious_matches":0}}},{"utterance_id":"case-08","reference_present_cells":1,"reference_absent_cells":3,"arms":{"acoustic_top1":{"reference_matches":0,"spurious_matches":0},"matched":{"reference_matches":0,"spurious_matches":0},"mismatched":{"reference_matches":1,"spurious_matches":0}}}]}
+</script>
+<script id="override-sample" type="application/json">
+{"schema":"jev-choice-override-watch/v1","comparison":{"schema":"jev-choice-compare/v1","source":{"adapter":"nemo","export_sha256":"6bf63d110702e33a903f11d47fb4e3e429bf8015c3f0f80c7becf840b11cb5ee"},"references_sha256":"711c2e327dd62e34772b24cba5e0491d60032ce300f8935338588e7af8eacbd6","glossary_sha256":"d090c74204295686d4ada53b6e4702f03d51165a7c049f0138f6ab28e33a9ebe","choice_replay_sha256":"3010d69e852f99b99b7b43a42ce1c08ea8cf58bde8f6e1173f1a66f94e804cfc","utterances":8,"acoustic_top1":{"edits":5,"reference_words":24,"wer":0.20833333333333334},"closed_set_oracle":{"edits":1,"reference_words":24,"wer":0.041666666666666664},"glossary":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"promotions":{"total":3,"improved":1,"worsened":1,"tied":1}},"choice":{"selected_utterances":4,"abstained_utterances":4,"selected_only":{"edits":1,"reference_words":12,"wer":0.08333333333333333},"acoustic_on_selected":{"edits":2,"reference_words":12,"wer":0.16666666666666666},"glossary_on_selected":{"edits":4,"reference_words":12,"wer":0.3333333333333333},"reason_counts":{"acoustic_guard":1,"context_abstains":1,"context_agrees":1,"context_override":3,"context_weak":1,"invalid_choice":1}},"paired_on_selected":{"choice_fewer":2,"glossary_fewer":1,"tied":1},"outcomes":[{"utterance_id":"case-01","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-02","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":3},"choice":{"selected_rank":1,"reason":"context_agrees","choice_edits":0}},{"utterance_id":"case-03","reference_words":3,"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":1},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-04","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":1}},{"utterance_id":"case-05","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":1,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_abstains","choice_edits":null}},{"utterance_id":"case-06","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"rank1_has_phrase","glossary_edits":0},"choice":{"selected_rank":null,"reason":"acoustic_guard","choice_edits":null}},{"utterance_id":"case-07","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_matching_alternates","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_weak","choice_edits":null}},{"utterance_id":"case-08","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_phrases_in_alternate","glossary_edits":1},"choice":{"selected_rank":null,"reason":"invalid_choice","choice_edits":null}}]},"watched_phrases_sha256":"d03ab1518f0adab881229f235ed6080dd50ca40b08aba958c092029549c0a00d","watched_phrase_count":3,"overrides_audited":3,"totals":{"reference_present_cells":2,"reference_absent_cells":7,"reference_matches_removed":0,"reference_matches_added":2,"spurious_matches_added":1,"spurious_matches_removed":0},"outcomes":[{"utterance_id":"case-01","reference_present_cells":1,"reference_absent_cells":2,"reference_matches_removed":0,"reference_matches_added":1,"spurious_matches_added":0,"spurious_matches_removed":0},{"utterance_id":"case-03","reference_present_cells":1,"reference_absent_cells":2,"reference_matches_removed":0,"reference_matches_added":1,"spurious_matches_added":0,"spurious_matches_removed":0},{"utterance_id":"case-04","reference_present_cells":0,"reference_absent_cells":3,"reference_matches_removed":0,"reference_matches_added":0,"spurious_matches_added":1,"spurious_matches_removed":0}]}
 </script>
 <script>
 "use strict";
@@ -602,9 +616,96 @@ function showWatch(report,kind,focus) {
   if (focus) $("watch-title").focus();
 }
 
+const overrideSchema = "jev-choice-override-watch/v1";
+const overrideFields = ["reference_present_cells","reference_absent_cells","reference_matches_removed",
+  "reference_matches_added","spurious_matches_added","spurious_matches_removed"];
+const overrideMetrics = [
+  ["spurious_matches_added","Spurious additions","reference_absent_cells"],
+  ["reference_matches_removed","Lost reference matches","reference_present_cells"],
+  ["reference_matches_added","Recovered reference matches","reference_present_cells"],
+  ["spurious_matches_removed","Removed spurious matches","reference_absent_cells"]
+];
+let activeOverride = null;
+
+function parseOverrideReport(r,text) {
+  if (!exact(r,["schema","comparison","watched_phrases_sha256","watched_phrase_count","overrides_audited","totals","outcomes"]) ||
+      r.comparison?.schema !== choiceSchema || !hash(r.watched_phrases_sha256) ||
+      !count(r.watched_phrase_count,1,64) || !exact(r.totals,overrideFields)) {
+    throw Error("The watched override audit envelope is invalid.");
+  }
+  const comparison = parseChoiceReport(r.comparison,text);
+  const remaining = new Map(comparison.outcomes.filter(row => row.choice.reason === "context_override")
+    .map(row => [row.utterance_id,row]));
+  if (!Array.isArray(r.outcomes) || r.overrides_audited !== remaining.size || r.outcomes.length !== remaining.size) {
+    throw Error("The audit must cover exactly the cases where Choice overrode rank 1.");
+  }
+  const totals = Object.fromEntries(overrideFields.map(key => [key,0]));
+  for (const row of r.outcomes) {
+    if (!exact(row,["utterance_id",...overrideFields]) || !remaining.has(row.utterance_id)) {
+      throw Error("The audit has an unknown, non-override, or duplicate case.");
+    }
+    const original = remaining.get(row.utterance_id);
+    remaining.delete(row.utterance_id);
+    const size = r.watched_phrase_count, pos = row.reference_present_cells, neg = row.reference_absent_cells;
+    const [lost,gained,added,removed] = overrideFields.slice(2).map(key => row[key]);
+    if (!count(pos,0,size) || !count(neg,0,size) || pos + neg !== size ||
+        !count(lost,0,pos) || !count(gained,0,pos) || lost + gained > pos ||
+        !count(added,0,neg) || !count(removed,0,neg) || added + removed > neg ||
+        (original.acoustic_top1_edits === 0 && (gained || removed)) ||
+        (original.choice.choice_edits === 0 && (lost || added))) {
+      throw Error("An override's phrase changes contradict its denominators or recorded edits.");
+    }
+    for (const key of overrideFields) totals[key] += row[key];
+  }
+  if (overrideFields.some(key => r.totals[key] !== totals[key])) {
+    throw Error("The watched override totals do not match the audited cases.");
+  }
+  return r;
+}
+
+function overrideRows() {
+  const {outcomes} = activeOverride;
+  const harmful = row => row.spurious_matches_added > 0 || row.reference_matches_removed > 0;
+  const rows = outcomes.filter(row => $("override-filter").value === "all" || harmful(row));
+  $("override-status").textContent = !outcomes.length ? "No Choice override occurred. There are no phrase cells to audit." :
+    !rows.length ? "No audited override added a spurious phrase or lost a reference match." :
+    "Showing " + rows.length + " of " + units(outcomes.length,"audited override") + ".";
+  $("override-rows").replaceChildren(...rows.map(row => {
+    const item = el("li"), detail = el("details"), name = el("summary",row.utterance_id);
+    if (harmful(row)) name.append(el("span","Spurious addition or lost match","tag hurt"));
+    const values = el("dl",undefined,"row-values");
+    values.append(...overrideMetrics.map(([key,label]) => term(label,row[key])));
+    detail.append(name,values,el("p",units(row.reference_present_cells,"present cell") + " · " +
+      units(row.reference_absent_cells,"absent cell"),"caption"));
+    item.append(detail);
+    return item;
+  }));
+}
+
+function showOverride(report,kind,focus) {
+  activeOverride = report;
+  showChoice(report.comparison,kind,false);
+  $("override-coverage").textContent = units(report.overrides_audited,"audited override") + " out of " +
+    units(report.comparison.utterances,"recorded case") + " · " + units(report.watched_phrase_count,"watched phrase") +
+    " · " + units(report.totals.reference_present_cells,"present cell") + " · " +
+    units(report.totals.reference_absent_cells,"absent cell");
+  $("override-metrics").replaceChildren(...overrideMetrics.map(([key,label,base]) =>
+    term(label,report.totals[base] ? report.totals[key] + " / " + report.totals[base] +
+      (base === "reference_present_cells" ? " present cells" : " absent cells") : "No cells to count","metric")));
+  $("override-filter").value = "harmful";
+  $("override-filter").disabled = !report.overrides_audited;
+  overrideRows();
+  const digest = term("Watched phrase list");
+  digest.lastChild.append(el("code",report.watched_phrases_sha256));
+  $("choice-provenance").append(digest);
+  $("override-mode").hidden = false;
+  if (focus) $("override-title").focus();
+}
+
 function parseAnyReport(text) {
   let r;
   try { r = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  if (r?.schema === overrideSchema) return parseOverrideReport(r,text);
   if (r?.schema === watchSchema) return parseWatchReport(r,text);
   if (r?.schema === fallbackSchema) return parseFallbackReport(r,text);
   if (r?.schema === choiceSchema) return parseChoiceReport(r,text);
@@ -693,17 +794,22 @@ function showChoice(report,kind,focus) {
   if (focus) $("choice-summary-title").focus();
 }
 function showTyped(report,kind,focus) {
+  activeOverride = null;
+  $("override-mode").hidden = true;
   $("watch-mode").hidden = true;
   watchById = null;
   $("fallback-mode").hidden = true;
   fallbackById = null;
-  if (report.schema === fallbackSchema) showFallback(report,kind,focus);
+  if (report.schema === overrideSchema) showOverride(report,kind,focus);
+  else if (report.schema === fallbackSchema) showFallback(report,kind,focus);
   else if (isChoice(report)) showChoice(report,kind,focus);
   else if (report.schema === watchSchema) showWatch(report,kind,focus);
   else { mode(false); show(report,kind,focus); }
 }
 
 function clear() {
+  activeOverride = null;
+  $("override-mode").hidden = true;
   watchById = null;
   $("watch-mode").hidden = true;
   active = null;
@@ -714,7 +820,8 @@ function clear() {
   for (const id of ["report-kind","denominator","worst-caption","worst","metrics","between","vocabulary-count","provenance","filter-status","rows",
     "choice-report-kind","choice-coverage","choice-worst-caption","choice-worst","choice-selected-metrics",
     "choice-full-metrics","choice-paired","choice-provenance","choice-filter-status","choice-rows",
-    "fallback-coverage","fallback-metrics","fallback-paired","watch-coverage","watch-metrics","watch-tie-caption","watch-ties"]) $(id).replaceChildren();
+    "fallback-coverage","fallback-metrics","fallback-paired","watch-coverage","watch-metrics","watch-tie-caption","watch-ties",
+    "override-coverage","override-metrics","override-status","override-rows"]) $(id).replaceChildren();
 }
 function fail(error) {
   clear();
@@ -731,6 +838,8 @@ function example(focus,id = "sample") {
 }
 $("demo").addEventListener("click",() => example(true));
 $("choice-demo").addEventListener("click",() => example(true,"choice-sample"));
+$("override-demo").addEventListener("click",() => example(true,"override-sample"));
+$("override-filter").addEventListener("change",() => { if (activeOverride) overrideRows(); });
 $("watch-demo").addEventListener("click",() => example(true,"watch-sample"));
 $("fallback-demo").addEventListener("click",() => example(true,"fallback-sample"));
 $("choice-filter").addEventListener("change",() => { if (active && isChoice(active)) choiceRows(); });
