@@ -321,6 +321,28 @@ The synthetic numbers do not show real decoder performance. The command
 only uses local Python: exit **0** emits a complete report; **2** emits no
 report. It does not load any audio, run a provider, or drop an utterance.
 
+### Reproduce the fictional single-decoder rerun
+
+Open the [paired evidence viewer](examples/paired/evidence.html) and choose
+**Try fictional rerun**. Moonshine's first-pick total stays at **2 edits
+/ 6 words**, but **bell-01** goes from **0 to 1** first-pick edits and
+**wind-03** goes from **1 to 0**. Open those rows to see the changes.
+**wind-03** also goes from **2 to 3 saved candidates**. The best-list
+results are not a same-depth comparison.
+
+To generate the same reports from the source checkout, use two new output
+filenames. Both commands keep the same NeMo export and reference bytes:
+
+```sh
+python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl --output paired-earlier.json
+python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine-rerun.jsonl --references examples/paired/references.jsonl --output paired-current.json
+```
+
+Choose **Open local report** for `paired-current.json`, then **Open earlier
+report** for `paired-earlier.json`. The original **Load fictional example**
+button still opens just the earlier report. The examples use fictional
+saved candidates, not actual decoder executions or measured accuracy.
+
 ## Verify paired WAV input bytes locally
 
 Matching IDs and references in the [paired decoder comparison](#compare-nemo-and-moonshine-on-one-exact-cohort)

@@ -60,6 +60,29 @@ def test_viewer_fictional_report_matches_the_paired_cli() -> None:
     assert json.loads(embedded) == json.loads(result.stdout)
 
 
+def test_viewer_fictional_rerun_matches_real_cli_and_preserves_the_comparison() -> None:
+    html = (FIXTURES / "evidence.html").read_text(encoding="utf-8")
+    rendered = html.split('<script id="sample-rerun" type="application/json">\n', 1)[1].split("</script>", 1)[0]
+    original = run()
+    rerun = run(moonshine=FIXTURES / "moonshine-rerun.jsonl")
+    assert original.returncode == rerun.returncode == 0
+    assert rendered == rerun.stdout
+    first, second = json.loads(original.stdout), json.loads(rerun.stdout)
+    assert first["references_sha256"] == second["references_sha256"] == hashlib.sha256(REFS.read_bytes()).hexdigest()
+    assert first["source"]["nemo"] == second["source"]["nemo"]
+    assert first["source"]["moonshine"]["export_sha256"] != second["source"]["moonshine"]["export_sha256"]
+    for report in (first, second):
+        assert report["moonshine"]["acoustic_top1"] == {"edits": 2, "reference_words": 6, "wer": 1 / 3}
+
+    def row_values(report: decoder_compare.Comparison) -> list[tuple[str, int, int]]:
+        return [(row["utterance_id"], row["moonshine"]["acoustic_top1_edits"], row["moonshine"]["candidate_count"])
+                for row in report["outcomes"]]
+
+    assert row_values(first) == [("bell-01", 0, 2), ("box-02", 1, 2), ("wind-03", 1, 2)]
+    assert row_values(second) == [("bell-01", 1, 2), ("box-02", 1, 2), ("wind-03", 0, 3)]
+    assert [row["nemo"] for row in first["outcomes"]] == [row["nemo"] for row in second["outcomes"]]
+
+
 def test_row_permutations_change_only_source_hashes(tmp_path: Path) -> None:
     paths = [tmp_path / f"{index}.jsonl" for index in range(3)]
     for path, original in zip(paths, (NEMO, MOONSHINE, REFS), strict=True):

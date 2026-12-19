@@ -50,7 +50,8 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 <main class="stack">
 <section class="panel" aria-labelledby="load-title">
 <div class="loader"><div><h2 id="load-title">Open a paired report</h2><p id="file-hint" class="caption">Choose the counts-only JSON produced by <code>jev_mcp.decoder_compare</code>, not beam or reference files. Limit: 128 KiB.</p></div></div>
-<div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button><button type="button" id="clear-report" disabled>Clear report</button></div>
+<div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button>
+<button type="button" id="demo-rerun">Try fictional rerun</button><button type="button" id="clear-report" disabled>Clear report</button></div>
 <p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
 <section class="receipt" aria-labelledby="receipt-title">
 <div class="receipt-head"><h3 id="receipt-title">Check a binding receipt</h3><span class="pill">Optional</span></div>
@@ -85,7 +86,7 @@ full-cohort totals above. Candidate counts may differ; utterance coverage cannot
 <p id="filter-status" class="caption" role="status"></p><ul id="rows" class="rows"></ul>
 </section>
 <section class="panel" aria-labelledby="rerun-title">
-<h2 id="rerun-title">Review a single-decoder rerun</h2>
+<h2 id="rerun-title" tabindex="-1">Review a single-decoder rerun</h2>
 <p id="rerun-hint" class="caption">To compare this report with an earlier one, keep the same reference bytes and one decoder's saved export fixed. The other export must differ.</p>
 <div class="controls"><label class="picker"><input id="previous-file" type="file" accept=".json,application/json" aria-describedby="rerun-hint">Open earlier report</label><button type="button" id="clear-previous" disabled>Clear earlier report</button></div>
 <p id="rerun-notice" class="notice" role="alert"></p><p id="rerun-status" class="caption" role="status"></p>
@@ -104,6 +105,103 @@ full-cohort totals above. Candidate counts may differ; utterance coverage cannot
 </div>
 <script id="sample" type="application/json">
 {"schema":"jev-decoder-compare/v1","source":{"nemo":{"reader_contract":"nemo-v2.7.3-write_transcription","beams_sha256":"67bdda840f660d39e1dab7bc771d7f39652d1de71d605ffed2a70984646fb912"},"moonshine":{"declared_transformers_version":"4.57.6","declared_model_id":"moonshine-ai/moonshine-base","declared_length_penalty":1.0,"export_sha256":"c5827c6d58210ea8cecc5114126b5c48ace28cc570c0e6b28322ebc602c6b491"}},"references_sha256":"b634731f786a6e3e10cd310530d722af2436ed85b1b30a8c201ceaac358313a7","utterances":3,"nemo":{"acoustic_top1":{"edits":2,"reference_words":6,"wer":0.3333333333333333},"closed_set_oracle":{"edits":0,"reference_words":6,"wer":0.0}},"moonshine":{"acoustic_top1":{"edits":2,"reference_words":6,"wer":0.3333333333333333},"closed_set_oracle":{"edits":1,"reference_words":6,"wer":0.16666666666666666}},"top1_pairs":{"nemo_fewer":1,"moonshine_fewer":1,"tied":1},"oracle_pairs":{"nemo_fewer":1,"moonshine_fewer":0,"tied":2},"outcomes":[{"utterance_id":"bell-01","reference_words":2,"nemo":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0},"moonshine":{"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0}},{"utterance_id":"box-02","reference_words":3,"nemo":{"candidate_count":1,"acoustic_top1_edits":0,"closed_set_oracle_edits":0},"moonshine":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":1}},{"utterance_id":"wind-03","reference_words":1,"nemo":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0},"moonshine":{"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0}}]}
+</script>
+<script id="sample-rerun" type="application/json">
+{
+  "schema": "jev-decoder-compare/v1",
+  "source": {
+    "nemo": {
+      "reader_contract": "nemo-v2.7.3-write_transcription",
+      "beams_sha256": "67bdda840f660d39e1dab7bc771d7f39652d1de71d605ffed2a70984646fb912"
+    },
+    "moonshine": {
+      "declared_transformers_version": "4.57.6",
+      "declared_model_id": "moonshine-ai/moonshine-base",
+      "declared_length_penalty": 1.0,
+      "export_sha256": "01f67c46c094f348296e4561ed8ddd53695d673e11a6879acf6cd2875b7a0b76"
+    }
+  },
+  "references_sha256": "b634731f786a6e3e10cd310530d722af2436ed85b1b30a8c201ceaac358313a7",
+  "utterances": 3,
+  "nemo": {
+    "acoustic_top1": {
+      "edits": 2,
+      "reference_words": 6,
+      "wer": 0.3333333333333333
+    },
+    "closed_set_oracle": {
+      "edits": 0,
+      "reference_words": 6,
+      "wer": 0.0
+    }
+  },
+  "moonshine": {
+    "acoustic_top1": {
+      "edits": 2,
+      "reference_words": 6,
+      "wer": 0.3333333333333333
+    },
+    "closed_set_oracle": {
+      "edits": 1,
+      "reference_words": 6,
+      "wer": 0.16666666666666666
+    }
+  },
+  "top1_pairs": {
+    "nemo_fewer": 1,
+    "moonshine_fewer": 1,
+    "tied": 1
+  },
+  "oracle_pairs": {
+    "nemo_fewer": 1,
+    "moonshine_fewer": 0,
+    "tied": 2
+  },
+  "outcomes": [
+    {
+      "utterance_id": "bell-01",
+      "reference_words": 2,
+      "nemo": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 1,
+        "closed_set_oracle_edits": 0
+      },
+      "moonshine": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 1,
+        "closed_set_oracle_edits": 0
+      }
+    },
+    {
+      "utterance_id": "box-02",
+      "reference_words": 3,
+      "nemo": {
+        "candidate_count": 1,
+        "acoustic_top1_edits": 0,
+        "closed_set_oracle_edits": 0
+      },
+      "moonshine": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 1,
+        "closed_set_oracle_edits": 1
+      }
+    },
+    {
+      "utterance_id": "wind-03",
+      "reference_words": 1,
+      "nemo": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 1,
+        "closed_set_oracle_edits": 0
+      },
+      "moonshine": {
+        "candidate_count": 3,
+        "acoustic_top1_edits": 0,
+        "closed_set_oracle_edits": 0
+      }
+    }
+  ]
+}
 </script>
 <script>
 "use strict";
@@ -449,12 +547,23 @@ function fail(error) {
   clearReport(); $("file-status").textContent = "";
   $("notice").textContent = error.message + " Choose a paired report or load the fictional example.";
 }
-function demo(focus) {
+function demo(focus, rerun = false) {
   revision++; $("report-file").value = ""; $("file-status").textContent = "";
-  try { show(parseReport($("sample").textContent),"Fictional example",focus); }
-  catch (error) { fail(error); }
+  try {
+    const earlier = parseReport($("sample").textContent);
+    if (!rerun) {
+      show(earlier,"Fictional example",focus);
+      return;
+    }
+    const current = parseReport($("sample-rerun").textContent);
+    show(current,"Fictional rerun",false);
+    showRerun(earlier,current);
+    $("clear-previous").disabled = false;
+    $("rerun-title").focus();
+  } catch (error) { fail(error); }
 }
 $("demo").addEventListener("click",() => demo(true));
+$("demo-rerun").addEventListener("click",() => demo(true,true));
 $("clear-report").addEventListener("click",() => {
   revision++;
   $("report-file").value = "";
