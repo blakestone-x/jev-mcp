@@ -21,7 +21,7 @@ from .glossary_eval import (
     score_policy,
 )
 from .glossary_eval import Reason as GlossaryReason
-from .nbest import ABSTAIN, QUESTION_ID, Decision, Observation, Reason
+from .nbest import Decision, Observation, Reason
 from .nbest_eval import Wer, distance, wer, words
 
 SCHEMA = "jev-choice-compare/v1"
@@ -109,10 +109,6 @@ def _live_order(observation: object, saved: list[str] | None) -> Observation:
     return parsed
 
 
-def _unit(value: object) -> bool:
-    return type(value) in (int, float) and 0 <= cast(int | float, value) <= 1
-
-
 def _decision(observation: Observation, response: object) -> Decision:
     envelope = _mapping(response)
     ok = envelope.get("ok")
@@ -120,21 +116,9 @@ def _decision(observation: Observation, response: object) -> Decision:
         raise ValueError("recorded Choice needs a Boolean ok field")
     if ok is False and "answers" in envelope:
         raise ValueError("recorded failed Choice cannot also carry answers")
-    decision = observation.decide(envelope)
-    if ok is True:
-        if decision["reason"] == "invalid_choice":
-            raise ValueError("recorded successful Choice is inconsistent with this observation")
-        if decision["reason"] == "context_abstains":
-            # The adapter permits a minimal abstain answer. If the capture
-            # includes probabilities or confidence, still reject invalid data.
-            answer = _mapping(_mapping(envelope["answers"])[QUESTION_ID])
-            if "confidence" in answer and not _unit(answer["confidence"]):
-                raise ValueError("recorded abstention contains invalid confidence")
-            if "probabilities" in answer:
-                support = _mapping(answer["probabilities"])
-                allowed = {ABSTAIN, *(row.id for row in observation.candidates)}
-                if not support.keys() <= allowed or not all(_unit(value) for value in support.values()):
-                    raise ValueError("recorded abstention contains invalid or foreign probabilities")
+    decision = observation.decide(envelope, reject_invalid_abstention=True)
+    if ok is True and decision["reason"] == "invalid_choice":
+        raise ValueError("recorded successful Choice is inconsistent with this observation")
     return decision
 
 

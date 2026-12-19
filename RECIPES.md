@@ -69,6 +69,13 @@ receipt; exact acoustic ties use lexical ID order. These are uncalibrated
 demo thresholds. The wrapper is not a security boundary for untrusted
 speech, and the examples do not measure accuracy or latency.
 
+An explicit `abstain` choice can omit confidence and probabilities.
+If present, those values must be in 0–1 and any probability keys must be
+offered choices. A supplied partial map need not sum to one to abstain.
+Invalid attached evidence produces `invalid_choice` rather than
+`context_abstains`; neither recommends a candidate. Strict capture and
+archived comparison reject that malformed successful envelope.
+
 N-best contextual reranking is established work
 ([IJCAI 2024](https://www.ijcai.org/proceedings/2024/716)); using Jev for an
 acoustic N-best list has also been proposed

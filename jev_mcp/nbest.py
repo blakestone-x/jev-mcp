@@ -29,6 +29,10 @@ Reason = Literal[
 ]
 
 
+class InvalidAbstention(ValueError):
+    """An explicit abstain label carried invalid optional evidence."""
+
+
 @dataclass(frozen=True)
 class Candidate:
     id: str
@@ -110,8 +114,8 @@ class Observation:
             },
         }
 
-    def decide(self, response: object) -> Decision:
-        """Consume only the Choice envelope and return a transcript-free receipt."""
+    def decide(self, response: object, *, reject_invalid_abstention: bool = False) -> Decision:
+        """Return a transcript-free receipt; strict archive callers may reject invalid abstention evidence."""
         acoustic = {row.id: row.acoustic_score for row in self.candidates}
         top = min(acoustic, key=lambda key: (-acoustic[key], key))
         result: Decision = {
@@ -134,6 +138,7 @@ class Observation:
             if not isinstance(choice, str) or choice not in {*acoustic, ABSTAIN}:
                 return result
             if choice == ABSTAIN:
+                _validate_abstention(answer, {*acoustic, ABSTAIN})
                 result.update(reason="context_abstains", context_choice_id=ABSTAIN)
                 return result
             probabilities = exact_object(answer.get("probabilities"), {*acoustic, ABSTAIN}, "choice probabilities")
@@ -141,6 +146,10 @@ class Observation:
             confidence = _probability(answer.get("confidence"))
             if abs(sum(support.values(), Decimal(0)) - 1) > NORMALIZATION_TOLERANCE:
                 return result
+        except InvalidAbstention:
+            if reject_invalid_abstention:
+                raise
+            return result
         except ValueError:
             return result
         gap = acoustic[top] - acoustic[choice]
@@ -167,6 +176,24 @@ def _probability(value: object) -> Decimal:
             or not math.isfinite(value)):
         raise ValueError("invalid contextual support")
     return Decimal(str(value))
+
+
+def _unit(value: object) -> bool:
+    return type(value) in (int, float) and 0 <= cast(int | float, value) <= 1
+
+
+def _validate_abstention(answer: dict[str, object], allowed: set[str]) -> None:
+    # The explicit label is enough to defer. If optional evidence is present,
+    # it must still be well-formed; the partial map need not sum to one.
+    if "confidence" in answer and not _unit(answer["confidence"]):
+        raise InvalidAbstention("recorded abstention contains invalid confidence")
+    if "probabilities" in answer:
+        try:
+            support = _mapping(answer["probabilities"])
+        except ValueError as exc:
+            raise InvalidAbstention("recorded abstention contains invalid or foreign probabilities") from exc
+        if not support.keys() <= allowed or not all(_unit(value) for value in support.values()):
+            raise InvalidAbstention("recorded abstention contains invalid or foreign probabilities")
 
 
 def main() -> int:

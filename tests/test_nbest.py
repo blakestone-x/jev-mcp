@@ -151,3 +151,58 @@ with TypeSafeClient(api_key='mock-only', retry=RetryPolicy(max_retries=0), timeo
                 assert observation.decide(call.structured_content)["selected_id"] == "h2"
 
     asyncio.run(asyncio.wait_for(exercise(), timeout=15))
+
+
+@pytest.mark.parametrize(("details", "invalid"), [
+    ({}, False),
+    ({"confidence": 0, "probabilities": {}}, False),
+    ({"probabilities": {"h2": 0.2, "abstain": 0.5}}, False),
+    ({"confidence": True}, True),
+    ({"confidence": None}, True),
+    ({"probabilities": []}, True),
+    ({"probabilities": {"PRIVATE_KEY": 0}}, True),
+    ({"probabilities": {"h1": -0.01}}, True),
+    ({"probabilities": {"abstain": 1.01}}, True),
+    ({"probabilities": {"h2": False}}, True),
+])
+def test_explicit_abstention_evidence_agrees_between_replay_and_capture(
+    tmp_path: Path, details: dict[str, object], invalid: bool,
+) -> None:
+    data = fixture("unclear")
+    data["choice_response"] = {"ok": True, "answers": {"context_fit": {
+        "type": "choice", "choice": "abstain", **details,
+    }}}
+    replay = tmp_path / "replay.json"
+    replay.write_text(json.dumps(data), encoding="ascii")
+
+    def run(module: str, *args: str | Path) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run([sys.executable, "-B", "-S", "-m", f"jev_mcp.{module}", *args],
+                              cwd=ROOT, capture_output=True, timeout=10)
+
+    result = run("nbest", replay)
+    assert result.returncode == 1 and not result.stderr
+    reason = "invalid_choice" if invalid else "context_abstains"
+    receipt = json.loads(result.stdout)
+    assert (receipt["decision"], receipt["selected_id"], receipt["reason"]) == ("abstained", None, reason)
+    assert receipt["context_choice_id"] == (None if invalid else "abstain")
+    assert receipt["acoustic_gap"] is None
+
+    evaluation = tmp_path / "corpus.json"
+    evaluation.write_text(json.dumps({"schema": "jev-nbest-eval/v1", "cases": [
+        {**data, "id": "case-01", "reference": "Point to Ursa Major."},
+    ]}), encoding="ascii")
+    counted = run("nbest_eval", evaluation)
+    assert counted.returncode == 0 and not counted.stderr
+    assert json.loads(counted.stdout)["reason_counts"] == {reason: 1}
+
+    observation, response, archive = (tmp_path / name for name in ("observation.json", "response.json", "replay.jsonl"))
+    observation.write_text(json.dumps(data["observation"]), encoding="ascii")
+    response.write_text(json.dumps(data["choice_response"]), encoding="ascii")
+    capture = run("choice_capture", "--utterance-id", "case-01", "--observation", observation,
+                  "--choice-response", response, "--output", archive, "--allow-raw-text")
+    assert not capture.stdout
+    if invalid:
+        assert capture.returncode == 2 and b"recorded abstention" in capture.stderr
+        assert b"PRIVATE_KEY" not in result.stdout + counted.stdout + capture.stderr and not archive.exists()
+    else:
+        assert capture.returncode == 0 and not capture.stderr and archive.is_file()
