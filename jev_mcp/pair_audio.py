@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import BinaryIO, Literal, NoReturn, TypedDict
+from typing import BinaryIO, Literal, NoReturn, TypedDict, cast
 
 from . import moonshine_beams, nemo_beams
 from ._nbest_io import exact_object, reject_duplicate_fields
@@ -304,8 +304,14 @@ def _receipt_hash(value: object) -> bool:
     return isinstance(value, str) and HEX_DIGEST.fullmatch(value) is not None
 
 
-def check_input_receipt(path: Path, *, reference_digest: str, cases: int, words: int) -> None:
-    """Check reference readback and structural plausibility, without re-verifying WAVs."""
+class AudioAnchor(TypedDict):
+    cohort_sha256: str
+    verified_cases: int
+    verified_bytes_per_arm: int
+
+
+def check_input_receipt(path: Path, *, reference_digest: str, cases: int, words: int) -> AudioAnchor:
+    """Check references and return the qualifying, still unverified audio claims."""
     try:
         with open_arm(path.parent) as arm, open_regular(arm, path.name, minimum=1,
                                                       limit=MAX_INPUT_RECEIPT_BYTES) as (stream, size):
@@ -338,6 +344,8 @@ def check_input_receipt(path: Path, *, reference_digest: str, cases: int, words:
         raise ValueError("preflight: reference bytes changed")
     if declared_cases != cases or declared_words != words:
         raise ValueError("preflight: reference cohort count or word denominator differs")
+    return {"cohort_sha256": cast(str, audio["cohort_sha256"]), "verified_cases": declared_cases,
+            "verified_bytes_per_arm": declared_bytes}
 
 
 def _same_ids(ids: set[str], expected: dict[str, str]) -> None:

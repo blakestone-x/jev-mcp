@@ -383,11 +383,37 @@ match the reference IDs exactly. Reorder or edit the reference file and the
 gate refuses to score until you rerun preflight. A successful gated run emits
 the same comparison report as a normal run with those inputs.
 
-The scorer checks the receipt's shape and feasible audio counts, but does not
-open WAVs or check the reported audio hashes. The gate cannot establish who
+With `--preflight` alone, the scorer checks the receipt's shape and feasible
+audio counts, but does not open WAVs or check the reported audio hashes.
+The gate cannot establish who
 created the receipt, whether any decoder consumed those WAVs, or which model
 ran. Use an original local receipt you trust, not a report from an unknown
 source.
+
+### Recheck the frozen WAV cohort before scoring
+
+When both original WAV directories are available, add both directory flags
+to the scoring command along with the original preflight receipt:
+
+```sh
+python -S -m jev_mcp.decoder_compare --nemo pair-inputs-demo/nemo-beams.jsonl --moonshine pair-inputs-demo/moonshine-beams.jsonl --references pair-inputs-demo/references.jsonl --preflight pair-preflight.json --nemo-dir pair-inputs-demo/nemo --moonshine-dir pair-inputs-demo/moonshine
+```
+
+This uses the same audio and export checks as the binding command below,
+including NeMo per-row WAV declarations when present. It refuses to score
+if the read-back WAV cohort, case count, or byte count differs from the
+original receipt, or if either bound export differs from the bytes used
+for scoring. Changing only manifest layout or row order is fine if the
+verified WAV cohort is identical. Keep the original receipt; generating a
+fresh one after replacing inputs would not check the original cohort.
+
+It returns the ordinary comparison JSON for **Open local report**; nothing
+is written by the command itself. The report contains no extra receipt
+fields. Keep the original preflight and use the separate binding command
+if you also want a binding receipt for the viewer. This is not an atomic
+filesystem snapshot, does not authenticate any artifact, and does not
+prove that a decoder consumed the verified WAVs. Use trusted, stable local
+directories.
 
 ### Bind exact beam exports to that WAV cohort
 

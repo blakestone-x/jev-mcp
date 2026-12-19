@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 from typing import cast
 
 import pytest
+
+from jev_mcp import decoder_compare
+from jev_mcp.pair_audio import BoundReceipt
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -113,3 +117,64 @@ def test_shape_valid_audio_metadata_is_not_reverified(inputs: Path) -> None:
     cast(dict[str, object], obj["audio"])["cohort_sha256"] = "a" * 64
     path.write_text(json.dumps(obj), encoding="ascii")
     assert _compare(inputs, "--preflight", path).stdout == _compare(inputs).stdout
+
+
+def _full(d: Path) -> subprocess.CompletedProcess[bytes]:
+    return _compare(d, "--preflight", d / "SECRET-receipt.json", "--nemo-dir", d / "nemo",
+                    "--moonshine-dir", d / "moonshine")
+
+
+def test_optional_rebind_preserves_report_bytes_and_allows_manifest_reformat(inputs: Path) -> None:
+    legacy = _compare(inputs)
+    result = _full(inputs)
+    assert legacy.returncode == 0 and (result.returncode, result.stdout, result.stderr) == (0, legacy.stdout, b"")
+    manifest = inputs / "nemo/audio.jsonl"
+    manifest.write_bytes(b"\n".join(reversed(manifest.read_bytes().splitlines())) + b"\n")
+    assert _full(inputs).stdout == result.stdout
+
+
+def test_matched_replacement_can_bind_and_score_but_not_pass_original_preflight(inputs: Path) -> None:
+    # Change one existing fictional PCM byte without adding media or a new fixture.
+    leaf = inputs / "nemo/example-01.wav"
+    original = leaf.read_bytes()
+    updated = original[:-1] + bytes([original[-1] ^ 1])
+    previous, replacement = sha256(original).hexdigest().encode(), sha256(updated).hexdigest().encode()
+    for arm in ("nemo", "moonshine"):
+        (inputs / arm / leaf.name).write_bytes(updated)
+        manifest = inputs / arm / "audio.jsonl"
+        manifest.write_bytes(manifest.read_bytes().replace(previous, replacement))
+    nemo = inputs / "nemo-beams.jsonl"
+    nemo.write_bytes(nemo.read_bytes().replace(previous, replacement))
+
+    bind = _module("pair_audio", "--nemo-dir", inputs / "nemo", "--moonshine-dir", inputs / "moonshine",
+                   "--nemo-export", nemo, "--moonshine-export", inputs / "moonshine-beams.jsonl")
+    ref_only = _compare(inputs, "--preflight", inputs / "SECRET-receipt.json")
+    assert bind.returncode == ref_only.returncode == 0 and bind.stdout and ref_only.stdout
+    result = _full(inputs)
+    assert result.returncode == 2 and not result.stdout
+    assert b"paired WAV cohort differs" in result.stderr and b"SECRET" not in result.stderr
+
+
+def test_rebind_requires_both_directories_and_original_receipt(inputs: Path) -> None:
+    partial = _compare(inputs, "--nemo-dir", inputs / "nemo")
+    no_receipt = _compare(inputs, "--nemo-dir", inputs / "nemo", "--moonshine-dir", inputs / "moonshine")
+    assert partial.returncode == no_receipt.returncode == 2 and not partial.stdout and not no_receipt.stdout
+    assert b"supply both" in partial.stderr and b"requires the original" in no_receipt.stderr
+
+
+def test_changed_export_snapshot_stops_before_scoring(inputs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_bind = decoder_compare.bind
+
+    def later_read(nemo_dir: Path, moonshine_dir: Path, nemo_path: Path, moonshine_path: Path) -> BoundReceipt:
+        nemo_path.write_bytes(nemo_path.read_bytes().removesuffix(b"\n"))
+        return real_bind(nemo_dir, moonshine_dir, nemo_path, moonshine_path)
+
+    def no_scoring(*_args: object) -> None:
+        pytest.fail("must reject differing snapshot before scoring")
+
+    monkeypatch.setattr(decoder_compare, "bind", later_read)
+    monkeypatch.setattr(decoder_compare, "score", no_scoring)
+    with pytest.raises(ValueError, match="raw export bytes changed"):
+        decoder_compare.compare(inputs / "nemo-beams.jsonl", inputs / "moonshine-beams.jsonl",
+                                inputs / "references.jsonl", preflight_path=inputs / "SECRET-receipt.json",
+                                audio_dirs=(inputs / "nemo", inputs / "moonshine"))

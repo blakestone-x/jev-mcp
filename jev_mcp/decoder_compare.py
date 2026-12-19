@@ -11,7 +11,7 @@ from typing import TypedDict
 from . import moonshine_beams, nemo_beams
 from ._rank_baseline import RankOutcome, parse_references, read_jsonl, score
 from .nbest_eval import Wer
-from .pair_audio import check_input_receipt
+from .pair_audio import AudioAnchor, bind, check_input_receipt
 
 SCHEMA = "jev-decoder-compare/v1"
 
@@ -80,9 +80,28 @@ def _tally(counts: PairCounts, nemo: int, moonshine: int) -> None:
         counts["tied"] += 1
 
 
+def _verify_bound_snapshots(
+    anchor: AudioAnchor, nemo_dir: Path, moonshine_dir: Path,
+    nemo_path: Path, moonshine_path: Path, nemo_sha256: str, moonshine_sha256: str,
+) -> None:
+    try:
+        receipt = bind(nemo_dir, moonshine_dir, nemo_path, moonshine_path)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise _input_error("Paired binding", exc) from exc
+    if any(receipt["audio"][field] != anchor[field]
+           for field in ("cohort_sha256", "verified_cases", "verified_bytes_per_arm")):
+        raise ValueError("paired WAV cohort differs from the preflight receipt")
+    if (receipt["exports"]["nemo"]["sha256"] != nemo_sha256
+            or receipt["exports"]["moonshine"]["sha256"] != moonshine_sha256):
+        raise ValueError("raw export bytes changed between scoring snapshot and binding")
+
+
 def compare(
     nemo_path: Path, moonshine_path: Path, references_path: Path, *, preflight_path: Path | None = None,
+    audio_dirs: tuple[Path, Path] | None = None,
 ) -> Comparison:
+    if audio_dirs is not None and preflight_path is None:
+        raise ValueError("paired WAV verification requires the original --preflight receipt")
     try:
         rows, nemo_digest = read_jsonl(nemo_path)
         nemo = {row["utterance_id"]: [beam["text"] for beam in row["beams"]]
@@ -103,8 +122,11 @@ def compare(
         raise _input_error("References", exc) from exc
 
     if preflight_path is not None:
-        check_input_receipt(preflight_path, reference_digest=ref_digest,
-                            cases=len(refs), words=sum(map(len, refs.values())))
+        anchor = check_input_receipt(preflight_path, reference_digest=ref_digest,
+                                     cases=len(refs), words=sum(map(len, refs.values())))
+        if audio_dirs is not None:
+            _verify_bound_snapshots(anchor, *audio_dirs, nemo_path, moonshine_path,
+                                    nemo_digest, moon_source["export_sha256"])
 
     expected = refs.keys()
     discrepancies: list[str] = []
@@ -149,9 +171,14 @@ def main() -> int:
     parser.add_argument("--moonshine", required=True, type=Path, help="raw stored Moonshine export JSONL")
     parser.add_argument("--references", required=True, type=Path, help="one shared, reviewed reference JSONL")
     parser.add_argument("--preflight", type=Path, help="optional jev-pair-inputs/v1 reference readback receipt")
+    parser.add_argument("--nemo-dir", type=Path, help="reverify preflight WAVs and bind the exact exports (both dirs)")
+    parser.add_argument("--moonshine-dir", type=Path, help="the other preflight arm directory")
     args = parser.parse_args()
     try:
-        report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight)
+        if (args.nemo_dir is None) != (args.moonshine_dir is None):
+            raise ValueError("supply both --nemo-dir and --moonshine-dir, or neither")
+        dirs = None if args.nemo_dir is None else (args.nemo_dir, args.moonshine_dir)
+        report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight, audio_dirs=dirs)
     except ValueError as exc:
         print(f"jev-decoder-compare: {exc}", file=sys.stderr)
         return 2
