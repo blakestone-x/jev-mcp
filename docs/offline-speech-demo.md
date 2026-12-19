@@ -12,11 +12,11 @@ to see how equal totals can hide different regressions.
 
 Use a local checkout of the current default branch and run from its root.
 The README's pinned `v0.2.1` server install is not needed and does not include these demos.
-The commands use Python 3.10+ (`python` or `python3`). Use unused output
-filenames: shell redirection replaces files. Use a shell that writes UTF-8
-for the redirections below (for example, PowerShell 7+, not Windows
-PowerShell 5). If you're reading on GitHub, open the linked HTML file,
-choose **Download raw file**, then open the saved file in your browser.
+The commands use Python 3.10+ (`python` or `python3`). In sections 1–2,
+use unused output filenames and a shell that redirects in UTF-8 (for
+example, PowerShell 7+, not Windows PowerShell 5). Section 3 saves UTF-8
+directly, independent of shell redirection. If you're reading on GitHub,
+open the linked HTML file, choose **Download raw file**, then open the saved file in your browser.
 
 ## 1. Replay a close call, then make the guard stop it
 
@@ -81,11 +81,11 @@ decoder. The paired rows show what that tie hides: each decoder made fewer
 first-pick edits on one case, and they tied on the third. Try the filters
 and open a row to see each list's saved candidate count and edit counts.
 
-To replay the embedded demo from the command line, use an unused output
-filename:
+To replay the embedded demo from the command line, use `--output` with a
+new filename. It writes UTF-8 JSON and won't replace an existing file:
 
 ```sh
-python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl > paired-baseline.json
+python -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl --output paired-baseline.json
 ```
 
 Choose that counts-only JSON with **Open local report**. Beam exports and

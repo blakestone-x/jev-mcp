@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import cast
 
+from ._local_output import write_new_private
 from ._nbest_io import exact_object
 from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS
 from .choice_capture import (
@@ -14,7 +15,6 @@ from .choice_capture import (
     check_capture_line,
     parse_document,
     require_raw_approval,
-    write_new_private,
 )
 from .pair_audio import Arm, open_arm, open_regular
 

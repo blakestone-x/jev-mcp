@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from . import moonshine_beams, nemo_beams
+from ._local_output import write_new_private
 from ._rank_baseline import RankOutcome, parse_references, read_jsonl, score
 from .nbest_eval import Wer
 from .pair_audio import AudioAnchor, bind, check_input_receipt
@@ -197,6 +198,7 @@ def main() -> int:
     parser.add_argument("--moonshine-dir", type=Path, help="the other preflight arm directory")
     parser.add_argument("--expected-saved-candidates", type=_saved_depth,
                         help="require this many saved candidates in every case in both arms (1–32)")
+    parser.add_argument("--output", type=Path, help="save UTF-8 JSON to a new local file instead of stdout")
     args = parser.parse_args()
     try:
         if (args.nemo_dir is None) != (args.moonshine_dir is None):
@@ -204,10 +206,14 @@ def main() -> int:
         dirs = None if args.nemo_dir is None else (args.nemo_dir, args.moonshine_dir)
         report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight,
                          audio_dirs=dirs, expected_saved_candidates=args.expected_saved_candidates)
+        encoded = json.dumps(report, indent=2, allow_nan=False)
+        if args.output is not None:
+            write_new_private(args.output, (encoded + "\n").encode("utf-8"))
     except ValueError as exc:
         print(f"jev-decoder-compare: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(report, indent=2, allow_nan=False))
+    if args.output is None:
+        print(encoded)
     return 0
 
 

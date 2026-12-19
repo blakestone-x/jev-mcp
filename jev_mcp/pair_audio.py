@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import BinaryIO, Literal, NoReturn, TypedDict, cast
 
 from . import moonshine_beams, nemo_beams
+from ._local_output import write_new_private
 from ._nbest_io import exact_object, reject_duplicate_fields
 from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, parse_jsonl, parse_references, utterance_id
 
@@ -417,6 +418,7 @@ def main() -> int:
     parser.add_argument("--moonshine-export", type=Path, help="optional raw Moonshine export JSONL to bind")
     parser.add_argument("--references", type=Path,
                         help="preflight a separately reviewed reference JSONL before decoding")
+    parser.add_argument("--output", type=Path, help="save UTF-8 JSON to a new local file instead of stdout")
     args = parser.parse_args()
     try:
         receipt: Receipt | BoundReceipt | InputReceipt
@@ -430,10 +432,14 @@ def main() -> int:
             raise ValueError("supply both --nemo-export and --moonshine-export, or neither")
         else:
             receipt = bind(args.nemo_dir, args.moonshine_dir, args.nemo_export, args.moonshine_export)
+        encoded = json.dumps(receipt, indent=2)
+        if args.output is not None:
+            write_new_private(args.output, (encoded + "\n").encode("utf-8"))
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"jev-pair-audio: {_detail(exc)}", file=sys.stderr)
         return 2
-    print(json.dumps(receipt, indent=2))
+    if args.output is None:
+        print(encoded)
     return 0
 
 
