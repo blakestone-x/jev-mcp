@@ -8,7 +8,7 @@ import os
 import re
 import stat
 import sys
-from collections.abc import Generator
+from collections.abc import Generator, Set
 from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
@@ -17,7 +17,7 @@ from typing import BinaryIO, Literal, NoReturn, TypedDict
 
 from . import moonshine_beams, nemo_beams
 from ._nbest_io import exact_object, reject_duplicate_fields
-from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, parse_jsonl, utterance_id
+from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, parse_jsonl, parse_references, utterance_id
 
 SCHEMA = "jev-pair-audio/v1"
 BIND_SCHEMA = "jev-pair-audio-bind/v1"
@@ -52,6 +52,13 @@ class MoonshineExport(TypedDict):
 class Exports(TypedDict):
     nemo: NemoExport
     moonshine: MoonshineExport
+
+
+class InputReceipt(TypedDict):
+    schema: Literal["jev-pair-inputs/v1"]
+    audio: Receipt
+    references_sha256: str
+    reference_words: int
 
 
 class BoundReceipt(TypedDict):
@@ -209,7 +216,9 @@ def _detail(error: Exception) -> str:
     return str(error) if type(error) is ValueError else "unreadable or missing local input"
 
 
-def _verify_audio(nemo_dir: Path, moonshine_dir: Path) -> tuple[Receipt, dict[str, str]]:
+def _verify_audio(
+    nemo_dir: Path, moonshine_dir: Path, *, reference_ids: Set[str] | None = None,
+) -> tuple[Receipt, dict[str, str]]:
     with open_arm(nemo_dir) as nemo, open_arm(moonshine_dir) as moon:
         if os.path.samestat(nemo.identity, moon.identity):
             raise ValueError("choose two distinct arm directories")
@@ -229,6 +238,11 @@ def _verify_audio(nemo_dir: Path, moonshine_dir: Path) -> tuple[Receipt, dict[st
         mismatch = sum(left[key] != right[key] for key in left)
         if mismatch:
             raise ValueError(f"declared WAV digests differ for {mismatch} case(s)")
+
+        if reference_ids is not None:
+            missing, extra = left.keys() - reference_ids, reference_ids - left.keys()
+            if missing or extra:
+                raise ValueError(f"reference IDs differ from audio: {len(missing)} missing, {len(extra)} extra")
 
         total = 0
         cohort = sha256((SCHEMA + "\n").encode("ascii"))
@@ -262,14 +276,26 @@ def verify(nemo_dir: Path, moonshine_dir: Path) -> Receipt:
     return _verify_audio(nemo_dir, moonshine_dir)[0]
 
 
-def _export_rows(path: Path) -> tuple[list[tuple[int, dict[str, object]]], str]:
-    # An explicit CLI filename is the only export path consulted. Parse and
+def _input_rows(path: Path, label: str) -> tuple[list[tuple[int, dict[str, object]]], str]:
+    # An explicit CLI filename is the only path consulted. Parse and
     # hash its one snapshot rather than reopening the file for a receipt.
     with open_arm(path.parent) as arm, open_regular(arm, path.name, minimum=1, limit=MAX_BYTES) as (stream, size):
         raw = stream.read(size + 1)
         if len(raw) != size:
-            raise ValueError("export changed while it was read")
+            raise ValueError(f"{label} changed while it was read")
     return parse_jsonl(raw)
+
+
+def preflight(nemo_dir: Path, moonshine_dir: Path, references: Path) -> InputReceipt:
+    """Verify one separately reviewed reference snapshot before producing any exports."""
+    try:
+        rows, digest = _input_rows(references, "reference input")
+        reviewed = parse_references(rows)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(f"References: {_detail(exc)}") from exc
+    audio, _ = _verify_audio(nemo_dir, moonshine_dir, reference_ids=reviewed.keys())
+    return {"schema": "jev-pair-inputs/v1", "audio": audio, "references_sha256": digest,
+            "reference_words": sum(map(len, reviewed.values()))}
 
 
 def _same_ids(ids: set[str], expected: dict[str, str]) -> None:
@@ -297,14 +323,14 @@ def _nemo_declarations(
 def bind(nemo_dir: Path, moonshine_dir: Path, nemo_export: Path, moonshine_export: Path) -> BoundReceipt:
     audio, expected = _verify_audio(nemo_dir, moonshine_dir)
     try:
-        records, nemo_digest = _export_rows(nemo_export)
+        records, nemo_digest = _input_rows(nemo_export, "export")
         nemo = nemo_beams.parse_manifest(records)
         _same_ids({row["utterance_id"] for row in nemo}, expected)
         declarations = _nemo_declarations(records, expected)
     except (OSError, RuntimeError, ValueError) as exc:
         raise ValueError(f"NeMo export: {_detail(exc)}") from exc
     try:
-        source, moonshine = moonshine_beams.parse_export(*_export_rows(moonshine_export))
+        source, moonshine = moonshine_beams.parse_export(*_input_rows(moonshine_export, "export"))
         moonshine_beams.require_complete_beams(moonshine)
         _same_ids({row["utterance_id"] for row in moonshine}, expected)
     except (OSError, RuntimeError, ValueError) as exc:
@@ -339,10 +365,16 @@ def main() -> int:
     parser.add_argument("--moonshine-dir", type=Path, required=True, help="separate directory with the paired inputs")
     parser.add_argument("--nemo-export", type=Path, help="optional raw NeMo beam JSONL to bind; supply both exports")
     parser.add_argument("--moonshine-export", type=Path, help="optional raw Moonshine export JSONL to bind")
+    parser.add_argument("--references", type=Path,
+                        help="preflight a separately reviewed reference JSONL before decoding")
     args = parser.parse_args()
     try:
-        receipt: Receipt | BoundReceipt
-        if args.nemo_export is None and args.moonshine_export is None:
+        receipt: Receipt | BoundReceipt | InputReceipt
+        if args.references is not None:
+            if args.nemo_export is not None or args.moonshine_export is not None:
+                raise ValueError("use --references for preflight without export paths")
+            receipt = preflight(args.nemo_dir, args.moonshine_dir, args.references)
+        elif args.nemo_export is None and args.moonshine_export is None:
             receipt = verify(args.nemo_dir, args.moonshine_dir)
         elif args.nemo_export is None or args.moonshine_export is None:
             raise ValueError("supply both --nemo-export and --moonshine-export, or neither")
