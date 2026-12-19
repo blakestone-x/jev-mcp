@@ -119,3 +119,27 @@ def test_embedded_choice_fallback_example_matches_documented_cli() -> None:
     assert comparison["choice"]["abstained_utterances"] == 5
     assert actual["fallbacks"]["first_pick"]["wer"] == {"edits": 4, "reference_words": 24, "wer": 4 / 24}
     assert actual["fallbacks"]["glossary"]["wer"] == {"edits": 7, "reference_words": 24, "wer": 7 / 24}
+
+
+def test_embedded_watch_audit_matches_actual_cli_and_original_comparison() -> None:
+    root = Path(__file__).resolve().parents[1]
+    demo = root / "examples" / "glossary"
+    rendered = (demo / "counterfactual.html").read_text(encoding="utf-8")
+    sample = re.findall(r'<script id="watch-sample" type="application/json">(.*?)</script>', rendered, re.S)
+    prior = re.findall(r'<script id="sample" type="application/json">(.*?)</script>', rendered, re.S)
+    assert len(sample) == len(prior) == 1
+    result = subprocess.run(
+        [
+            sys.executable, "-S", "-m", "jev_mcp.glossary_compare",
+            "--nemo", str(demo / "counterfactual-nemo.jsonl"),
+            "--references", str(demo / "counterfactual-references.jsonl"),
+            "--matched-glossary", str(demo / "counterfactual-matched.json"),
+            "--mismatched-glossary", str(demo / "counterfactual-mismatched.json"),
+            "--watched-phrases", str(demo / "counterfactual-watched.json"),
+        ],
+        cwd=root, capture_output=True, check=True, timeout=15,
+    )
+    assert not result.stderr
+    actual = json.loads(result.stdout)
+    assert json.loads(sample[0]) == actual
+    assert actual["comparison"] == json.loads(prior[0])

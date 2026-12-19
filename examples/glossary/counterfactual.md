@@ -89,8 +89,9 @@ selected-only Choice reports still open in the same viewer.
 ## Check what an equal edit count can hide
 
 Add `--watched-phrases examples/glossary/counterfactual-watched.json` to the
-`glossary_compare` command above. The new JSON report is for terminal/JSON
-inspection, not the viewer. A separately supplied `jev-exact-glossary/v1`
+`glossary_compare` command above, then choose **Open local report** in the
+same viewer. Or choose **Load fictional phrase audit** to see the built-in
+report without running Python. A separately supplied `jev-exact-glossary/v1`
 watchlist evaluates the same case × phrase cells for all three arms without
 changing their ranks or WER. Each normalized phrase counts at most once per
 case; `reference_matches` counts phrases also in the reference, while
