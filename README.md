@@ -169,16 +169,20 @@ at that position. Structured criteria can reorder object keys without changing t
 ## Profiles and recipes
 
 By default, `jev_classify` adds an `other` fallback and tells the model when to use it. Set `add_other: false`
-to use only your labels. If you supply your own `other` label, its description defines what it means.
+to use only your labels. If Jev selects the server-added fallback, the tool returns
+`ok: true` with `band: "review"` and `band_reason: "automatic_other"`, regardless of
+confidence or ensemble agreement. No submitted category was chosen. This is a completed
+service result, not an error or a claim about correctness. If you supply your own exact
+`other` label, its description defines what it means and the normal band rules apply.
 A custom `question` replaces the default instructions in both ensemble passes.
 With `ensemble: true`, at least two labels must remain after adding the fallback so their order can change.
 One ordinary label plus the automatic `other` works. A lone `other` or a single label with `add_other: false`
-returns 400 before either evaluation. Single-pass classification is unchanged.
+returns 400 before either evaluation. Single-pass classification does not have this two-label minimum.
 
 For ensembles, `confidence` and `probabilities` describe the first pass. The reordered pass returns
 `alternate_choice` and `alternate_confidence`. Route on `band`: disagreement always means `review`.
-When both passes choose the same label, both must reach 0.90 for `act` or 0.50 for `verify`;
-otherwise the band is `review`. For example, 0.95 and 0.40 yield `review` in either order.
+When both passes choose the same label other than the automatic fallback, both must reach
+0.90 for `act` or 0.50 for `verify`; otherwise the band is `review`. For example, 0.95 and 0.40 yield `review` in either order.
 
 On success, `jev_ask` returns only the answers you requested, in question order. Extra provider answers are ignored. A missing answer or mismatched answer type returns a 502 error instead of a partial result.
 

@@ -13,6 +13,8 @@ from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.types import CallToolResult, TextContent
 
+from jev_mcp.questions import CLASSIFY_OTHER_DESCRIPTION
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # Keep the concrete ClientSession in these tests. Its context-manager return
 # annotation varies with the SDK and the configured Python type target.
@@ -335,5 +337,81 @@ finally:
                 assert answers["confidence"] == 0.98
                 assert answers["band"] == "review"
                 assert _as_object(envelope["usage"])["input_tokens"] == 3
+
+    asyncio.run(check())
+
+
+def test_automatic_classification_fallback_requires_review_over_stdio() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        launch = """
+import json
+import socket
+import sys
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+def no_network(event, args):
+    # asyncio uses a self-pipe; Windows can implement it over loopback.
+    if event == "socket.__new__" and sys.platform != "win32" and args[1] != socket.AF_UNIX:
+        raise AssertionError("only the local asyncio socketpair is permitted")
+    if event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
+        raise AssertionError("DNS not permitted")
+    if event in ("socket.connect", "socket.sendto"):
+        address = args[1]
+        if not isinstance(address, tuple) or address[0] not in ("127.0.0.1", "::1"):
+            raise AssertionError("external network not permitted")
+sys.addaudithook(no_network)
+
+def transport(request):
+    body = json.loads(request.content)
+    label = {"ordinary": "repair", "case-sensitive": "Other", "space-sensitive": " other "}.get(body["state"], "other")
+    return httpx2.Response(200, json={
+        "model": "synthetic", "usage": {"input_tokens": 1, "output_tokens": 0},
+        "answers": {"choice": {"type": "choice", "choice": label, "confidence": 0.98,
+                               "probabilities": {label: 0.98}}}
+    })
+sdk = TypeSafeClient(api_key="synthetic-local-key", retry=RetryPolicy(max_retries=0),
+                     transport=httpx2.MockTransport(transport))
+server.get_client = lambda: JevClient(client=sdk)
+try:
+    main()
+finally:
+    sdk.close()
+"""
+        parameters = StdioServerParameters(command=sys.executable, args=["-c", launch],
+                                           cwd=str(REPO_ROOT), env=environment)
+        async with stdio_client(parameters) as (read_stream, write_stream):
+            session = ClientSession(read_stream, write_stream)
+            async with session:
+                await session.initialize()
+                for ensemble in (False, True):
+                    for state, labels, label, band in (
+                        ("no submitted label fits", {"repair": "repairs"}, "other", "review"),
+                        ("caller-owned", {"repair": "repairs", "other": CLASSIFY_OTHER_DESCRIPTION}, "other", "act"),
+                        ("case-sensitive", {"repair": "repairs", "Other": "approved queue"}, "Other", "act"),
+                        ("space-sensitive", {"repair": "repairs", " other ": "approved queue"}, " other ", "act"),
+                        ("ordinary", {"repair": "repairs"}, "repair", "act"),
+                    ):
+                        response = await session.call_tool("jev_classify", {
+                            "state": state, "labels": labels, "ensemble": ensemble,
+                        })
+                        assert response.is_error is False
+                        envelope = _as_object(json.loads(_text_result(response)))
+                        assert envelope["ok"] is True
+                        assert response.structured_content == envelope
+                        answer = _as_object(envelope["answers"])
+                        assert (answer["choice"], answer["band"], answer["confidence"]) == (label, band, 0.98)
+                        assert answer["probabilities"] == {label: 0.98}
+                        if band == "review":
+                            assert answer["band_reason"] == "automatic_other"
+                        else:
+                            assert "band_reason" not in answer
+                        if ensemble:
+                            assert answer["agreement"] is True and answer["alternate_choice"] == label
 
     asyncio.run(check())

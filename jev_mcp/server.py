@@ -789,7 +789,8 @@ def jev_classify(
 
     Order-ensemble requires at least two labels, counting an added other fallback.
     Confidence is distribution concentration, not correctness. Ensemble disagreement always triggers
-    review. On agreement, the lower of confidence and alternate_confidence determines the band.
+    review. An automatic other fallback also triggers review, with band_reason automatic_other.
+    Otherwise, on agreement the lower of confidence and alternate_confidence determines the band.
     The default est_cost_usd uses the published early-access input price and may change.
     """
 
@@ -806,7 +807,8 @@ def jev_classify(
         )
         criteria = _label_criteria(request.labels)
         default_instructions = questions.CLASSIFY_DEFAULT_INSTRUCTIONS
-        if request.add_other and "other" not in request.labels:
+        automatic_other = request.add_other and "other" not in request.labels
+        if automatic_other:
             criteria["other"] = questions.CLASSIFY_OTHER_DESCRIPTION
             default_instructions = questions.CLASSIFY_WITH_OTHER_INSTRUCTIONS
         instructions = request.question or default_instructions
@@ -826,11 +828,18 @@ def jev_classify(
         _validate_choice_answer(choice, allowed_choices)
         return choice
 
+    def classify_payload(choice: ChoiceAnswerData, band: str) -> JSONObject:
+        if automatic_other and choice.choice == "other":
+            fallback = _choice_payload(choice, band="review")
+            fallback["band_reason"] = "automatic_other"
+            return fallback
+        return _choice_payload(choice, band=band)
+
     if not request.ensemble:
 
         def build_payload(data: SystemOneData) -> JSONValue:
             choice = validated_choice(data)
-            return _choice_payload(choice, band=_classify_band(choice.confidence))
+            return classify_payload(choice, _classify_band(choice.confidence))
 
         return _run_evaluation(
             state=request.state,
@@ -858,7 +867,7 @@ def jev_classify(
         alternate = validated_choice(second_data)
         agreement = primary.choice == alternate.choice
         band = _classify_band(min(primary.confidence, alternate.confidence)) if agreement else "review"
-        payload = _choice_payload(primary, band=band)
+        payload = classify_payload(primary, band)
         payload["alternate_confidence"] = alternate.confidence
         payload["agreement"] = agreement
         payload["alternate_choice"] = alternate.choice
