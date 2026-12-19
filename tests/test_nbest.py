@@ -142,10 +142,12 @@ with TypeSafeClient(api_key='mock-only', retry=RetryPolicy(max_retries=0), timeo
 """
     async def exercise() -> None:
         params = StdioServerParameters(command=sys.executable, args=["-c", script], cwd=str(ROOT))
-        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-            await session.initialize()
-            call = await session.call_tool("jev_ask", dict(observation.choice_request()))
-            assert not call.is_error
-            assert observation.decide(call.structured_content)["selected_id"] == "h2"
+        async with stdio_client(params) as (read, write):
+            session = ClientSession(read, write)
+            async with session:
+                await session.initialize()
+                call = await session.call_tool("jev_ask", dict(observation.choice_request()))
+                assert not call.is_error
+                assert observation.decide(call.structured_content)["selected_id"] == "h2"
 
     asyncio.run(asyncio.wait_for(exercise(), timeout=15))

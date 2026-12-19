@@ -14,6 +14,8 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.types import CallToolResult, TextContent
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# Keep the concrete ClientSession in these tests. Its context-manager return
+# annotation varies with the SDK and the configured Python type target.
 PUBLIC_TOOLS = {"jev_ask", "jev_classify", "jev_score", "jev_check", "jev_match", "jev_screen", "jev_health"}
 
 
@@ -126,7 +128,8 @@ async def _assert_invalid_inputs_are_safe() -> None:
     ]
 
     async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
-        async with ClientSession(read_stream, write_stream) as session:
+        session = ClientSession(read_stream, write_stream)
+        async with session:
             await session.initialize()
             for name, arguments, forbidden_values in cases:
                 result = await session.call_tool(name, arguments)
@@ -149,7 +152,8 @@ async def _assert_missing_key_and_tool_list() -> None:
     environment.pop("TYPESAFE_API_KEY", None)
 
     async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
-        async with ClientSession(read_stream, write_stream) as session:
+        session = ClientSession(read_stream, write_stream)
+        async with session:
             await session.initialize()
             listed = await session.list_tools()
             assert {tool.name for tool in listed.tools} == PUBLIC_TOOLS
@@ -193,7 +197,8 @@ async def _assert_ask_schema_publishes_question_union() -> None:
     environment.pop("TYPESAFE_API_KEY", None)
 
     async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
-        async with ClientSession(read_stream, write_stream) as session:
+        session = ClientSession(read_stream, write_stream)
+        async with session:
             await session.initialize()
             listed = await session.list_tools()
             ask_tool = next(tool for tool in listed.tools if tool.name == "jev_ask")
@@ -229,7 +234,8 @@ def test_match_window_preflight_through_stdio() -> None:
         candidates = {str(i): "small" for i in range(20)}
         candidates["last"] = "SYNTHETIC" * 400
         async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream) as session:
+            session = ClientSession(read_stream, write_stream)
+            async with session:
                 await session.initialize()
                 result = await session.call_tool(
                     "jev_match", {"query": "query", "candidates": candidates, "window": 20}
@@ -251,7 +257,8 @@ def test_zero_match_deadline_reports_preflight_over_stdio() -> None:
         environment.pop("TYPESAFE_API_KEY", None)
         environment["JEV_MCP_MATCH_DEADLINE_S"] = "0"
         async with stdio_client(_server_parameters(environment)) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream) as session:
+            session = ClientSession(read_stream, write_stream)
+            async with session:
                 await session.initialize()
                 result = await session.call_tool("jev_match", {"query": "query", "candidates": {"one": "item"}})
                 assert result.is_error is False
@@ -310,7 +317,8 @@ finally:
         parameters = StdioServerParameters(command=sys.executable, args=["-c", launch],
                                            cwd=str(REPO_ROOT), env=environment)
         async with stdio_client(parameters) as (read_stream, write_stream):
-            async with ClientSession(read_stream, write_stream) as session:
+            session = ClientSession(read_stream, write_stream)
+            async with session:
                 await session.initialize()
                 result = await session.call_tool("jev_match", {
                     "query": "the final candidate", "window": 20,
