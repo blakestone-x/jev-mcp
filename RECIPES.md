@@ -14,8 +14,10 @@ a transcript, revise the decoder's candidates, or authorize a downstream action.
 Open [the standalone receipt inspector](examples/nbest/inspector.html) from
 a local checkout or download that HTML file and open it in a browser.
 Choose any of its three synthetic examples, or paste/open a local JSON
-receipt exported by the CLI. The inspector does not authenticate receipts
-or repeat the decision; nothing is uploaded or saved by the page.
+receipt exported by the CLI. The inspector rejects contradictory receipt
+fields (for example, a selected candidate with an acoustic-guard reason).
+It does not authenticate the receipt, check scores against source data, or
+repeat the decision. Nothing is uploaded or saved by the page.
 
 From a source checkout, the fictional CLI replays need only Python 3.10+:
 no installed SDK, key, audio, or network. They use recorded synthetic

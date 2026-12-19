@@ -58,7 +58,7 @@ dl{margin:.85rem 0 .5rem;display:grid;grid-template-columns:repeat(2,minmax(0,1f
 <div class="field"><dt>Acoustic first pick</dt><dd id="acoustic_top_id" dir="auto"></dd></div>
 <div class="field"><dt>Context choice</dt><dd id="context_choice_id" dir="auto"></dd></div>
 <div class="field"><dt>Recorded acoustic gap</dt><dd id="acoustic_gap"></dd></div></dl>
-<p class="caption">Values come from the receipt. The inspector does not rerun or verify the decision.</p>
+<p class="caption">The inspector checks that recorded fields agree. It does not rerun or authenticate the decision.</p>
 </div>
 <p id="announcement" class="sr-only" role="status"></p>
 </section>
@@ -114,6 +114,31 @@ function parse(text) {
     if (seen.has(name)) throw Error("Receipt contains a duplicate field.");
     seen.add(name);
   }
+  // Check relationships recorded in v1, without rescoring support or applying thresholds.
+  const {reason,selected_id:selected,acoustic_top_id:top,context_choice_id:context,acoustic_gap:gap} = data;
+  const hasContext = id(context), hasGap = gap !== null;
+  let consistent;
+  switch (reason) {
+    case "context_agrees":
+      consistent = selected === top && context === top && gap === 0;
+      break;
+    case "context_override":
+      consistent = id(selected) && selected === context && context !== top && hasGap;
+      break;
+    case "context_abstains":
+      consistent = selected === null && context === "abstain" && gap === null;
+      break;
+    case "acoustic_guard":
+      consistent = selected === null && hasContext && context !== top && hasGap && gap > 0;
+      break;
+    case "context_weak":
+      consistent = selected === null && hasContext && hasGap && (context !== top || gap === 0);
+      break;
+    case "invalid_choice":
+      consistent = selected === null && context === null && gap === null;
+      break;
+  }
+  if (!consistent) throw Error("Receipt reason disagrees with the recorded decision, IDs, or gap.");
   return data;
 }
 function reset() {
