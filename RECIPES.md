@@ -282,6 +282,19 @@ contains one candidate and the other contains two. These filters narrow
 the cases on screen; the paired totals always use the full shared cohort.
 No case was excluded from either decoder's report.
 
+When you rerun only one decoder or change its export settings, save
+a fresh comparison against the **same reference file** and the **same
+other decoder export**. Open the new comparison with **Open local
+report**, then use **Open earlier report** under **Review a single-decoder
+rerun**. The viewer refuses to compare different references, IDs, word
+counts, or reports where both export hashes changed. It also checks that
+the fixed arm's recorded counts and source fields agree. Review the
+changed rows even if first-pick totals tie, and check the saved-depth
+warning before comparing best-list results. Opening another current
+report clears the earlier one. This view compares two supplied reports;
+it does not rerun scoring, verify model or audio identity, or attribute
+a change to a decoder setting.
+
 The report gives both corpus WERs (total edits / total reference words),
 paired counts of which arm had fewer edits or tied, and per-case edit
 counts and saved candidate counts. The oracle uses each decoder's own

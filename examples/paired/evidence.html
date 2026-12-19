@@ -84,6 +84,18 @@ full-cohort totals above. Candidate counts may differ; utterance coverage cannot
 <option value="better">Better saved candidate available</option><option value="residual">Errors remain in best saved candidate</option></select></div>
 <p id="filter-status" class="caption" role="status"></p><ul id="rows" class="rows"></ul>
 </section>
+<section class="panel" aria-labelledby="rerun-title">
+<h2 id="rerun-title">Review a single-decoder rerun</h2>
+<p id="rerun-hint" class="caption">To compare this report with an earlier one, keep the same reference bytes and one decoder's saved export fixed. The other export must differ.</p>
+<div class="controls"><label class="picker"><input id="previous-file" type="file" accept=".json,application/json" aria-describedby="rerun-hint">Open earlier report</label><button type="button" id="clear-previous" disabled>Clear earlier report</button></div>
+<p id="rerun-notice" class="notice" role="alert"></p><p id="rerun-status" class="caption" role="status"></p>
+<div id="rerun-result" hidden>
+<table><caption id="rerun-caption"></caption><thead><tr><th scope="col">Recorded edits</th><th scope="col">Earlier</th><th scope="col">Current</th></tr></thead><tbody id="rerun-totals"></tbody></table>
+<p id="rerun-depth" class="caption"></p>
+<ul id="rerun-rows" class="rows"></ul>
+<p class="caption">This compares reported counts, not model accuracy or decoder settings. Matching hashes do not authenticate either report or prove which audio was used.</p>
+</div>
+</section>
 <section class="panel"><details><summary>Reported provenance</summary><dl class="prov" id="provenance"></dl>
 <p class="caption">These are source claims in the report, not verified identities or hashes. The file can contain identifying metadata even without transcripts.</p></details></section>
 </div>
@@ -119,6 +131,7 @@ const el = (name, value, cls) => {
   return item;
 };
 let revision = 0, active = null;
+let previousRevision = 0;
 let receiptRevision = 0, binding = null, receiptError = null, readingReceipt = false;
 const bindingSchema = "jev-pair-audio-bind/v1";
 class CheckUnavailable extends Error {}
@@ -334,7 +347,70 @@ function renderRows() {
     "No utterances match this filter. " + lens;
 }
 
+function resetPrevious() {
+  previousRevision++;
+  $("previous-file").value = "";
+  $("clear-previous").disabled = true;
+  $("rerun-result").hidden = true;
+  for (const id of ["rerun-notice","rerun-status","rerun-caption","rerun-totals","rerun-depth","rerun-rows"]) {
+    $(id).replaceChildren();
+  }
+}
+
+function showRerun(earlier, current) {
+  if (earlier.references_sha256 !== current.references_sha256) {
+    throw Error("Reports use different reference bytes.");
+  }
+  if (earlier.utterances !== current.utterances || current.outcomes.some((row,i) =>
+    row.utterance_id !== earlier.outcomes[i].utterance_id || row.reference_words !== earlier.outcomes[i].reference_words)) {
+    throw Error("Reports differ in utterance IDs or per-utterance reference word counts.");
+  }
+  const exportHash = (report, arm) => arm === "nemo" ? report.source.nemo.beams_sha256 : report.source.moonshine.export_sha256;
+  const differences = arms.filter(arm => exportHash(earlier,arm) !== exportHash(current,arm));
+  if (differences.length === 0) throw Error("Both recorded export hashes already match. No changed export to review.");
+  if (differences.length !== 1) throw Error("Both export hashes changed. This view requires one fixed decoder export.");
+  const [rerun] = differences, control = arms.find(arm => arm !== rerun);
+  const fields = ["candidate_count", ...editKeys];
+  if (current.outcomes.some((row,i) => fields.some(key => row[control][key] !== earlier.outcomes[i][control][key])) ||
+    Object.keys(current.source[control]).some(key => current.source[control][key] !== earlier.source[control][key])) {
+    throw Error("The fixed decoder has different recorded counts or source metadata.");
+  }
+  const words = current[rerun].acoustic_top1.reference_words;
+  $("rerun-caption").textContent = names[rerun] + " · " + units(words,"shared reference word");
+  $("rerun-totals").replaceChildren(...metricKeys.map((key,i) => {
+    const tr = el("tr"), title = el("th",i ? "Best in saved list" : "First pick");
+    title.scope = "row";
+    tr.append(title,el("td",earlier[rerun][key].edits),el("td",current[rerun][key].edits));
+    return tr;
+  }));
+  let depthChanges = 0;
+  const changedRows = [];
+  for (const [i,row] of current.outcomes.entries()) {
+    const before = earlier.outcomes[i][rerun], after = row[rerun];
+    const changes = fields.map(key => before[key] !== after[key]);
+    if (changes[0]) depthChanges++;
+    if (!changes.some(Boolean)) continue;
+    const li = el("li"), disclosure = el("details");
+    const label = el("summary",row.utterance_id + (changes[0] ? " · Saved depth changed" : " · Edit counts changed"));
+    const d = el("p",[
+      ["First-pick edits",editKeys[0]],["Best-list edits",editKeys[1]],["Saved candidates",fields[0]]
+    ].map(([key,field]) => key + ": " + before[field] + " → " + after[field]).join(" · "), "caption");
+    disclosure.append(label,d);
+    li.append(disclosure);
+    changedRows.push(li);
+  }
+  $("rerun-depth").textContent = depthChanges
+    ? "Saved depth changed on " + units(depthChanges,"utterance") + ". Best-list results are not a same-depth comparison."
+    : "Every utterance kept the same saved depth. That alone does not establish equal search effort.";
+  $("rerun-rows").replaceChildren(...changedRows);
+  $("rerun-status").textContent = names[control] + " is the fixed export. " +
+    (changedRows.length ? units(changedRows.length,"utterance") + " changed in the reported counts below."
+      : "The export bytes changed, but no per-utterance edit or depth counts changed.");
+  $("rerun-result").hidden = false;
+}
+
 function show(r, kind, focus) {
+  resetPrevious();
   active = r;
   $("notice").textContent = "";
   $("filter").value = "all";
@@ -362,6 +438,7 @@ function show(r, kind, focus) {
 }
 
 function clearReport() {
+  resetPrevious();
   active = null;
   $("report").hidden = true;
   $("clear-report").disabled = true;
@@ -416,6 +493,27 @@ $("receipt-file").addEventListener("change", async event => {
       readingReceipt = false;
       updateBinding();
     }
+  }
+});
+$("clear-previous").addEventListener("click",() => {
+  $("previous-file").focus();
+  resetPrevious();
+  $("rerun-status").textContent = "Earlier report cleared.";
+});
+$("previous-file").addEventListener("change",async event => {
+  const file = event.currentTarget.files[0], current = active;
+  if (!file || !current) return;
+  resetPrevious();
+  const request = previousRevision;
+  $("clear-previous").disabled = false;
+  $("rerun-status").textContent = "Opening earlier report.";
+  try {
+    const text = await localText(file,131072,"The report exceeds 128 KiB.");
+    if (request === previousRevision) showRerun(parseReport(text),current);
+  } catch (error) {
+    if (request !== previousRevision) return;
+    $("rerun-status").textContent = "";
+    $("rerun-notice").textContent = error.message;
   }
 });
 $("filter").addEventListener("change",() => { if (active) renderRows(); });
