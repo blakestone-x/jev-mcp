@@ -85,3 +85,25 @@ python -S -m jev_mcp.choice_fallback --nemo examples/glossary/counterfactual-nem
 
 Use **Open local report** to open the JSON. Prior glossary and
 selected-only Choice reports still open in the same viewer.
+
+## Check what an equal edit count can hide
+
+Add `--watched-phrases examples/glossary/counterfactual-watched.json` to the
+`glossary_compare` command above. The new JSON report is for terminal/JSON
+inspection, not the viewer. A separately supplied `jev-exact-glossary/v1`
+watchlist evaluates the same case × phrase cells for all three arms without
+changing their ranks or WER. Each normalized phrase counts at most once per
+case; `reference_matches` counts phrases also in the reference, while
+`spurious_matches` counts watched phrases absent from it. Denominators are
+case × phrase cells, not words or occurrences. A zero denominator is shown as
+zero cells, not converted to a rate.
+
+In **case-05**, the first pick and both glossary selections make one edit.
+The first pick adds no watched phrase; each glossary selection adds one
+absent from the reference. Across the fictional cohort, the first pick
+recovers 1 of 5 present cells and hits 0 of 27 absent cells; the matched
+glossary is 2 of 5 and 2 of 27, and the mismatched glossary is 2 of 5 and 3
+of 27. This is exact phrase presence under the existing normalization, not
+semantic accuracy, occurrence-level error, or evidence from a recognizer.
+The report does not include phrase text or transcripts; keep IDs and hashes
+private when warranted.

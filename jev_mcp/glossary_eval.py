@@ -122,7 +122,8 @@ def read_glossary(path: Path) -> tuple[Lexicon, str]:
     return lexicon, sha256(raw).hexdigest()
 
 
-def _matches(text: str, lexicon: Lexicon) -> set[Phrase]:
+def phrase_matches(text: str, lexicon: Lexicon) -> set[Phrase]:
+    """Find distinct exact normalized phrases, not occurrences or aligned edits."""
     normalized = _fold(text)
     spans = _token_spans(normalized)
     words = [word for word, _, _ in spans]
@@ -134,9 +135,9 @@ def _matches(text: str, lexicon: Lexicon) -> set[Phrase]:
 
 def choose(candidates: list[str], lexicon: Lexicon) -> tuple[int, Reason]:
     """Return original 1-based rank; consult no reference or score."""
-    if _matches(candidates[0], lexicon):
+    if phrase_matches(candidates[0], lexicon):
         return 1, "rank1_has_phrase"
-    matching = [(rank, hits) for rank, text in enumerate(candidates[1:], 2) if (hits := _matches(text, lexicon))]
+    matching = [(rank, hits) for rank, text in enumerate(candidates[1:], 2) if (hits := phrase_matches(text, lexicon))]
     if not matching:
         return 1, "no_glossary_match"
     if len(matching) != 1:
