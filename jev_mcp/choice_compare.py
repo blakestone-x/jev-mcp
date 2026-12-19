@@ -93,7 +93,8 @@ def _mapping(value: object) -> dict[str, object]:
     return cast(dict[str, object], value)
 
 
-def _live_order(observation: object, saved: list[str] | None) -> Observation:
+def parse_replay_observation(observation: object, saved: list[str] | None = None) -> Observation:
+    """Validate the decoder ordering required by preparation, capture and cohort replay."""
     parsed = Observation.parse(observation)
     # Observation.parse sorts candidate IDs; independently validate the literal
     # saved rank order so that an out-of-order replay cannot pass by sorting.
@@ -124,7 +125,7 @@ def _decision(observation: Observation, response: object) -> Decision:
 
 def validate_replay(observation: object, response: object, saved: list[str] | None = None) -> Decision:
     """Apply archived replay checks, joining exact decoder text when a saved list is supplied."""
-    return _decision(_live_order(observation, saved), response)
+    return _decision(parse_replay_observation(observation, saved), response)
 
 
 def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:

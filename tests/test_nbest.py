@@ -14,7 +14,7 @@ import pytest
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from jev_mcp.nbest import Observation
+from jev_mcp.nbest import ChoiceRequest, Observation
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "examples" / "nbest"
@@ -117,8 +117,20 @@ def test_malformed_observations_are_invalid_and_not_echoed(tmp_path: Path) -> No
         Observation.parse({**data, "candidates": [original[0], original[0]]})
 
 
-def test_request_through_real_mcp_stdio_with_in_memory_provider() -> None:
-    observation = Observation.parse(fixture()["observation"])
+def test_prepared_request_through_real_mcp_stdio_and_offline_replay(tmp_path: Path) -> None:
+    fixtures = ROOT / "examples" / "choice-capture"
+    source = fixtures / "observation.json"
+    observation = Observation.parse(json.loads(source.read_bytes()))
+    output = tmp_path / "prepared.json"
+
+    def cli(module: str, *args: str | Path) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run([sys.executable, "-B", "-S", "-m", f"jev_mcp.{module}", *args],
+                              cwd=ROOT, capture_output=True, timeout=10)
+
+    prepared = cli("choice_prepare", "--observation", source, "--output", output, "--allow-raw-text")
+    assert (prepared.returncode, prepared.stdout, prepared.stderr) == (0, b"", b"")
+    request = cast(ChoiceRequest, json.loads(output.read_bytes()))
+    assert request == observation.choice_request()
     # This process runs the real server entry point. Only the SDK's HTTP
     # transport is replaced so no credentials, DNS, socket, or provider is used.
     script = """
@@ -140,17 +152,30 @@ with TypeSafeClient(api_key='mock-only', retry=RetryPolicy(max_retries=0), timeo
     server.get_client = lambda: client
     main()
 """
-    async def exercise() -> None:
+    async def exercise() -> dict[str, object]:
         params = StdioServerParameters(command=sys.executable, args=["-c", script], cwd=str(ROOT))
         async with stdio_client(params) as (read, write):
             session = ClientSession(read, write)
             async with session:
                 await session.initialize()
-                call = await session.call_tool("jev_ask", dict(observation.choice_request()))
-                assert not call.is_error
+                call = await session.call_tool("jev_ask", dict(request))
+                assert not call.is_error and call.structured_content is not None
                 assert observation.decide(call.structured_content)["selected_id"] == "h2"
+                return call.structured_content
 
-    asyncio.run(asyncio.wait_for(exercise(), timeout=15))
+    answer = asyncio.run(asyncio.wait_for(exercise(), timeout=15))
+    response, archive = tmp_path / "response.json", tmp_path / "replay.jsonl"
+    response.write_text(json.dumps(answer), encoding="utf-8")
+    captured = cli("choice_capture", "--utterance-id", "cue-01", "--observation", source,
+                   "--choice-response", response, "--output", archive, "--allow-raw-text")
+    assert (captured.returncode, captured.stdout, captured.stderr) == (0, b"", b"")
+    replay = cli("choice_compare", "--nemo", fixtures / "nemo.jsonl", "--references", fixtures / "references.jsonl",
+                 "--glossary", fixtures / "glossary.json", "--choice-replays", archive)
+    assert replay.returncode == 0 and not replay.stderr
+    case = json.loads(replay.stdout)["outcomes"][0]
+    assert case["reference_words"] == 4
+    assert case["choice"] == {"reason": "context_override", "selected_rank": 2, "choice_edits": 0}
+    assert b"Planetarium" not in replay.stdout and b"Ursula" not in replay.stdout
 
 
 @pytest.mark.parametrize(("details", "invalid"), [

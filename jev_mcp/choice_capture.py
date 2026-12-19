@@ -21,7 +21,7 @@ def require_raw_approval(allow_raw_text: bool) -> None:
         raise ValueError("explicit raw-text approval is required (--allow-raw-text)")
 
 
-def _read_input(path: Path, label: str) -> bytes:
+def read_capture_input(path: Path, label: str) -> bytes:
     try:
         if not path.is_file():
             raise ValueError
@@ -126,8 +126,9 @@ def main() -> int:
     args = parser.parse_args()
     try:
         require_raw_approval(args.allow_raw_text)
-        row = pack_replay(args.utterance_id, _read_input(args.observation, "observation"),
-                          _read_input(args.choice_response, "Choice response"), allow_raw_text=args.allow_raw_text)
+        row = pack_replay(args.utterance_id, read_capture_input(args.observation, "observation"),
+                          read_capture_input(args.choice_response, "Choice response"),
+                          allow_raw_text=args.allow_raw_text)
         write_new_private(args.output, row)
     except ValueError as exc:
         print(f"jev-choice-capture: {exc}", file=sys.stderr)

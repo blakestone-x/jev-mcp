@@ -28,6 +28,35 @@ rank 2 with **0 edits over 4 words**; rank 1 and the intentionally unrelated
 glossary each have **1 edit over 4 words**. The demo measures the replay
 mechanics, not model accuracy. Do not open the raw replay in the viewer.
 
+## Prepare matching tool arguments without using Python in the caller
+
+If your MCP caller accepts JSON arguments, generate them from the same
+local observation you will retain for capture, rather than copying
+candidate IDs or text by hand. Using the fresh private directory above:
+
+```sh
+python -S -m jev_mcp.choice_prepare --observation examples/choice-capture/observation.json --output "$out/jev-ask-arguments.json" --allow-raw-text
+```
+
+The file is the `state` and `questions` arguments for the existing
+`jev_ask` tool, not a tool envelope or a result. The command does not
+invoke the tool. It uses the same request builder as the Python adapter,
+requires ordered `h1` through `hK` with nonincreasing caller scores for
+later replay, and does not put acoustic scores into the request. It checks
+the observation, not that any future return will meet the replay policy.
+
+The file contains raw context and candidate text; keep it private and
+outside the checkout. Explicit opt-in is required. Preparation writes
+UTF-8 JSON only to a new file; stdout stays empty. It requests owner-only
+permissions on POSIX, but does not restrict Windows ACLs, so use a private
+local directory. A failed write after creation can leave an incomplete file. To keep the workflow
+offline, use the fictional completed application response above. If you
+separately choose to send these arguments using an authorized MCP client,
+that call sends the text to its configured provider. Keep the unmodified
+observation and pass the completed application response to
+`choice_capture`. The supplied arguments and saved response are not
+independent proof of a matching provider call.
+
 ## What your caller must save
 
 - Keep the exact `jev-nbest/v1` observation used to build the original
