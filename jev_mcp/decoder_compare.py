@@ -11,6 +11,7 @@ from typing import TypedDict
 from . import moonshine_beams, nemo_beams
 from ._rank_baseline import RankOutcome, parse_references, read_jsonl, score
 from .nbest_eval import Wer
+from .pair_audio import check_input_receipt
 
 SCHEMA = "jev-decoder-compare/v1"
 
@@ -79,7 +80,9 @@ def _tally(counts: PairCounts, nemo: int, moonshine: int) -> None:
         counts["tied"] += 1
 
 
-def compare(nemo_path: Path, moonshine_path: Path, references_path: Path) -> Comparison:
+def compare(
+    nemo_path: Path, moonshine_path: Path, references_path: Path, *, preflight_path: Path | None = None,
+) -> Comparison:
     try:
         rows, nemo_digest = read_jsonl(nemo_path)
         nemo = {row["utterance_id"]: [beam["text"] for beam in row["beams"]]
@@ -98,6 +101,10 @@ def compare(nemo_path: Path, moonshine_path: Path, references_path: Path) -> Com
         refs = parse_references(ref_rows)
     except (OSError, ValueError) as exc:
         raise _input_error("References", exc) from exc
+
+    if preflight_path is not None:
+        check_input_receipt(preflight_path, reference_digest=ref_digest,
+                            cases=len(refs), words=sum(map(len, refs.values())))
 
     expected = refs.keys()
     discrepancies: list[str] = []
@@ -141,9 +148,10 @@ def main() -> int:
     parser.add_argument("--nemo", required=True, type=Path, help="raw stored NeMo beam manifest JSONL")
     parser.add_argument("--moonshine", required=True, type=Path, help="raw stored Moonshine export JSONL")
     parser.add_argument("--references", required=True, type=Path, help="one shared, reviewed reference JSONL")
+    parser.add_argument("--preflight", type=Path, help="optional jev-pair-inputs/v1 reference readback receipt")
     args = parser.parse_args()
     try:
-        report = compare(args.nemo, args.moonshine, args.references)
+        report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight)
     except ValueError as exc:
         print(f"jev-decoder-compare: {exc}", file=sys.stderr)
         return 2

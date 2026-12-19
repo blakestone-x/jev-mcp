@@ -21,6 +21,8 @@ from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, parse_jsonl, pa
 
 SCHEMA = "jev-pair-audio/v1"
 BIND_SCHEMA = "jev-pair-audio-bind/v1"
+INPUT_SCHEMA = "jev-pair-inputs/v1"
+MAX_INPUT_RECEIPT_BYTES = 4_096
 MAX_WAV_BYTES = 16 * 1024 * 1024
 MAX_ARM_BYTES = 128 * 1024 * 1024
 BLOCK_BYTES = 65_536
@@ -294,8 +296,48 @@ def preflight(nemo_dir: Path, moonshine_dir: Path, references: Path) -> InputRec
     except (OSError, RuntimeError, ValueError) as exc:
         raise ValueError(f"References: {_detail(exc)}") from exc
     audio, _ = _verify_audio(nemo_dir, moonshine_dir, reference_ids=reviewed.keys())
-    return {"schema": "jev-pair-inputs/v1", "audio": audio, "references_sha256": digest,
+    return {"schema": INPUT_SCHEMA, "audio": audio, "references_sha256": digest,
             "reference_words": sum(map(len, reviewed.values()))}
+
+
+def _receipt_hash(value: object) -> bool:
+    return isinstance(value, str) and HEX_DIGEST.fullmatch(value) is not None
+
+
+def check_input_receipt(path: Path, *, reference_digest: str, cases: int, words: int) -> None:
+    """Check reference readback and structural plausibility, without re-verifying WAVs."""
+    try:
+        with open_arm(path.parent) as arm, open_regular(arm, path.name, minimum=1,
+                                                      limit=MAX_INPUT_RECEIPT_BYTES) as (stream, size):
+            raw = stream.read(size + 1)
+            if len(raw) != size:
+                raise ValueError
+        value: object = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_fields)
+        outer = exact_object(value, {"schema", "audio", "references_sha256", "reference_words"}, "receipt")
+        audio = exact_object(outer["audio"], {"schema", "verified_cases", "verified_bytes_per_arm",
+                                              "nemo_manifest_sha256", "moonshine_manifest_sha256", "cohort_sha256"},
+                             "audio receipt")
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("preflight: expected a bounded local jev-pair-inputs/v1 receipt with unique fields") from None
+    if outer["schema"] != INPUT_SCHEMA or audio["schema"] != SCHEMA:
+        raise ValueError("preflight: unsupported receipt schema")
+    if not all(_receipt_hash(item) for item in (
+        outer["references_sha256"], audio["nemo_manifest_sha256"], audio["moonshine_manifest_sha256"],
+        audio["cohort_sha256"],
+    )):
+        raise ValueError("preflight: invalid SHA-256 fields")
+    declared_cases = audio["verified_cases"]
+    declared_bytes = audio["verified_bytes_per_arm"]
+    declared_words = outer["reference_words"]
+    if (type(declared_cases) is not int or type(declared_bytes) is not int or type(declared_words) is not int
+            or not 1 <= declared_cases <= MAX_ROWS
+            or not 12 * declared_cases <= declared_bytes <= min(MAX_ARM_BYTES, MAX_WAV_BYTES * declared_cases)
+            or not declared_cases <= declared_words <= 250 * declared_cases):
+        raise ValueError("preflight: inconsistent case, WAV byte, or reference word counts")
+    if outer["references_sha256"] != reference_digest:
+        raise ValueError("preflight: reference bytes changed")
+    if declared_cases != cases or declared_words != words:
+        raise ValueError("preflight: reference cohort count or word denominator differs")
 
 
 def _same_ids(ids: set[str], expected: dict[str, str]) -> None:
