@@ -103,6 +103,28 @@ IDs and source hashes even without transcripts. Keep them local.
 | NeMo baseline report with `--references` (`jev-nemo-baseline/v1`) | Baseline evidence viewer. It has counts and IDs, not hypothesis or reference text. |
 | Paired report (`jev-decoder-compare/v1`) | Paired evidence viewer. It opens the command's report, not the two beam files or the reference file. |
 
+## Build a portable completed-Choice example
+
+From the source checkout, choose a new filename:
+
+```sh
+python -S -m examples.choice_capture_showcase --output jev-completed-showcase.html
+```
+
+Open the generated HTML in a browser, even away from the checkout and
+without network access. It opens the two fictional completed cases
+immediately: **cue-01** selects rank 2 with **0 edits over 4 words**;
+**cue-02** is a completed application failure and remains an abstention.
+Only the counts report is attached to the offline viewer. No API call
+or model run occurs; the inputs are handwritten. This example accepts
+no external inputs and does not overwrite an existing output.
+
+The runner uses the same preparation and comparison code as the
+[explicit completed-cases workflow](choice-capture-batch.md#review-completed-cases-without-writing-replay-archives).
+It briefly stages the checked-in fictional inputs and prepared arguments
+in a temporary directory, then removes that directory on normal exit.
+It never writes a raw replay archive or embeds one in the HTML.
+
 ## What to try next
 
 - [Capture one already-returned Choice locally](choice-capture.md), then

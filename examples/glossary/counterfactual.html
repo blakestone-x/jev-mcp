@@ -139,6 +139,7 @@ These are changes in exact phrase presence, not word error rate or severity.</p>
 <script id="override-sample" type="application/json">
 {"schema":"jev-choice-override-watch/v1","comparison":{"schema":"jev-choice-compare/v1","source":{"adapter":"nemo","export_sha256":"6bf63d110702e33a903f11d47fb4e3e429bf8015c3f0f80c7becf840b11cb5ee"},"references_sha256":"711c2e327dd62e34772b24cba5e0491d60032ce300f8935338588e7af8eacbd6","glossary_sha256":"d090c74204295686d4ada53b6e4702f03d51165a7c049f0138f6ab28e33a9ebe","choice_replay_sha256":"3010d69e852f99b99b7b43a42ce1c08ea8cf58bde8f6e1173f1a66f94e804cfc","utterances":8,"acoustic_top1":{"edits":5,"reference_words":24,"wer":0.20833333333333334},"closed_set_oracle":{"edits":1,"reference_words":24,"wer":0.041666666666666664},"glossary":{"wer":{"edits":7,"reference_words":24,"wer":0.2916666666666667},"promotions":{"total":3,"improved":1,"worsened":1,"tied":1}},"choice":{"selected_utterances":4,"abstained_utterances":4,"selected_only":{"edits":1,"reference_words":12,"wer":0.08333333333333333},"acoustic_on_selected":{"edits":2,"reference_words":12,"wer":0.16666666666666666},"glossary_on_selected":{"edits":4,"reference_words":12,"wer":0.3333333333333333},"reason_counts":{"acoustic_guard":1,"context_abstains":1,"context_agrees":1,"context_override":3,"context_weak":1,"invalid_choice":1}},"paired_on_selected":{"choice_fewer":2,"glossary_fewer":1,"tied":1},"outcomes":[{"utterance_id":"case-01","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-02","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":3},"choice":{"selected_rank":1,"reason":"context_agrees","choice_edits":0}},{"utterance_id":"case-03","reference_words":3,"candidate_count":2,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":1},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":0}},{"utterance_id":"case-04","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"no_glossary_match","glossary_edits":0},"choice":{"selected_rank":2,"reason":"context_override","choice_edits":1}},{"utterance_id":"case-05","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":1,"glossary":{"selected_rank":2,"reason":"promoted_single_phrase","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_abstains","choice_edits":null}},{"utterance_id":"case-06","reference_words":3,"candidate_count":2,"acoustic_top1_edits":0,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"rank1_has_phrase","glossary_edits":0},"choice":{"selected_rank":null,"reason":"acoustic_guard","choice_edits":null}},{"utterance_id":"case-07","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_matching_alternates","glossary_edits":1},"choice":{"selected_rank":null,"reason":"context_weak","choice_edits":null}},{"utterance_id":"case-08","reference_words":3,"candidate_count":3,"acoustic_top1_edits":1,"closed_set_oracle_edits":0,"glossary":{"selected_rank":1,"reason":"multiple_phrases_in_alternate","glossary_edits":1},"choice":{"selected_rank":null,"reason":"invalid_choice","choice_edits":null}}]},"watched_phrases_sha256":"d03ab1518f0adab881229f235ed6080dd50ca40b08aba958c092029549c0a00d","watched_phrase_count":3,"overrides_audited":3,"totals":{"reference_present_cells":2,"reference_absent_cells":7,"reference_matches_removed":0,"reference_matches_added":2,"spurious_matches_added":1,"spurious_matches_removed":0},"outcomes":[{"utterance_id":"case-01","reference_present_cells":1,"reference_absent_cells":2,"reference_matches_removed":0,"reference_matches_added":1,"spurious_matches_added":0,"spurious_matches_removed":0},{"utterance_id":"case-03","reference_present_cells":1,"reference_absent_cells":2,"reference_matches_removed":0,"reference_matches_added":1,"spurious_matches_added":0,"spurious_matches_removed":0},{"utterance_id":"case-04","reference_present_cells":0,"reference_absent_cells":3,"reference_matches_removed":0,"reference_matches_added":0,"spurious_matches_added":1,"spurious_matches_removed":0}]}
 </script>
+<!-- jev-completed-showcase -->
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -828,12 +829,12 @@ function fail(error) {
   $("file-status").textContent = "";
   $("notice").textContent = error.message + " Open a comparison report or load a fictional example.";
 }
-function example(focus,id = "sample") {
+function example(focus,id = "sample",kind = "Fictional example") {
   revision++;
   $("report-file").value = "";
   $("file-status").textContent = "";
   clear();
-  try { showTyped(parseAnyReport($(id).textContent),"Fictional example",focus); }
+  try { showTyped(parseAnyReport($(id).textContent),kind,focus); }
   catch (error) { fail(error); }
 }
 $("demo").addEventListener("click",() => example(true));
@@ -874,7 +875,8 @@ $("report-file").addEventListener("change", async event => {
     if (request === revision) fail(error);
   }
 });
-example(false);
+if ($("completed-showcase")) example(false,"completed-showcase","Fictional completed cases");
+else example(false);
 </script>
 </body>
 </html>
