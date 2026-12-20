@@ -214,7 +214,11 @@ any rows. The two invocations do not bind the exports to each other; use
 unchanged copies of all inputs for both. The opt-in output contains only stable case IDs and labels:
 `keep_acoustic` (selected the acoustic top pick), `override_acoustic`
 (selected a different saved pick), or `hold` (no selection, regardless
-of why). A hold is not a fallback: the separate aggregate simulation
+of why). An application failure must have a nonblank `error` and no
+`answers`. Direct replay still accepts the exact historical placeholder
+`{"ok":false}` as a hold with no usable reply, not a completed failure.
+New captures require a completed reply and do not accept this placeholder.
+A hold is not a fallback: the separate aggregate simulation
 uses acoustic top-1 for abstentions. IDs can be sensitive; keep
 nonfictional exports private. The default report still omits IDs.
 

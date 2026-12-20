@@ -401,3 +401,46 @@ def test_reply_ab_empty_intersection_is_not_zero_wer(tmp_path: Path) -> None:
     second.write_bytes(_dump(rows[:-1]))
     denied = run_ab("nemo", files, second)
     assert denied.returncode == 2 and not denied.stdout and "1 missing" in denied.stderr
+
+
+def test_incomplete_failure_cannot_enter_counts_or_delta_labels(tmp_path: Path) -> None:
+    base = ROOT / "examples" / "glossary"
+    original = base / "recorded-choice-replays.jsonl"
+    candidate = tmp_path / "PRIVATE-replay.jsonl"
+    export = base / "counterfactual-nemo.jsonl"
+    refs = base / "counterfactual-references.jsonl"
+    glossary = base / "counterfactual-matched.json"
+    rows = _read(original)
+    changed = next(row for row in rows if row["utterance_id"] == "case-04")
+    invalid_responses: list[dict[str, object]] = [
+        {"ok": False, "status": 504},
+        {"ok": False, "error": " \t"},
+        {"ok": False, "error": None},
+        {"ok": False, "error": {"not": "SECRET_NONSTRING"}},
+    ]
+    accepted_responses: list[dict[str, object]] = [
+        {"ok": False},
+        {"ok": False, "error": "SECRET_COMPLETED_APPLICATION_FAILURE"},
+    ]
+    for response, accepted in [(r, False) for r in invalid_responses] + [(r, True) for r in accepted_responses]:
+        changed["choice_response"] = response
+        candidate.write_bytes(_dump(rows))
+        single = run("nemo", (export, refs, glossary, candidate))
+        ab = run_ab("nemo", (export, refs, glossary, original), candidate)
+        labels = run_ab("nemo", (export, refs, glossary, original), candidate, "--decision-delta-arm", "b")
+        for result in (single, ab, labels):
+            assert "SECRET" not in result.stderr + result.stdout
+            assert "PRIVATE" not in result.stderr + result.stdout
+        if not accepted:
+            for result in (single, ab, labels):
+                assert result.returncode == 2 and not result.stdout
+                assert "completed failure needs a nonblank application error" in result.stderr
+        else:
+            assert (single.returncode, single.stderr) == (0, "")
+            report = json.loads(single.stdout)
+            assert report["choice"]["selected_utterances"] == 3
+            assert report["choice"]["selected_only"]["reference_words"] == 9
+            assert (ab.returncode, ab.stderr) == (0, "")
+            assert json.loads(ab.stdout)["coverage"]["a_only"] == 1
+            assert (labels.returncode, labels.stderr) == (0, "")
+            assert {"id": "case-04", "label": "hold"} in [json.loads(line) for line in labels.stdout.splitlines()]

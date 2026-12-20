@@ -92,14 +92,9 @@ def check_capture_line(line: bytes, seen: set[str]) -> None:
 def _encode_capture(
     ident: str, obs: object, response: dict[str, object], *, prepared_request: dict[str, object] | None = None,
 ) -> bytes:
-    if response.get("ok") is False:
-        # A completed application error is different from caller timeout/no reply.
-        error = response.get("error")
-        if not isinstance(error, str) or not error.strip():
-            raise ValueError("Choice response: completed failure needs a nonblank application error")
     try:
         # Capture has no external decoder export; compare joins that text later.
-        validate_replay(obs, response, prepared_request=prepared_request)
+        validate_replay(obs, response, prepared_request=prepared_request, require_completed_failure=True)
     except ValueError as exc:
         # The shared replay validator raises only fixed validation messages.
         raise ValueError(f"replay: {exc}") from None

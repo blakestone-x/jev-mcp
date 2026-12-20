@@ -112,13 +112,20 @@ def parse_replay_observation(observation: object, saved: list[str] | None = None
     return parsed
 
 
-def _decision(observation: Observation, response: object) -> Decision:
+def _decision(observation: Observation, response: object, *, require_completed_failure: bool) -> Decision:
     envelope = _mapping(response)
     ok = envelope.get("ok")
     if ok is not True and ok is not False:
         raise ValueError("recorded Choice needs a Boolean ok field")
-    if ok is False and "answers" in envelope:
-        raise ValueError("recorded failed Choice cannot also carry answers")
+    if ok is False:
+        if "answers" in envelope:
+            raise ValueError("recorded failed Choice cannot also carry answers")
+        # Old replay inputs use exactly {"ok": false} for no usable reply.
+        # New captures need a completed error, not the old placeholder.
+        if require_completed_failure or envelope.keys() != {"ok"}:
+            error = envelope.get("error")
+            if not isinstance(error, str) or not error.strip():
+                raise ValueError("completed failure needs a nonblank application error")
     decision = observation.decide(envelope, reject_invalid_abstention=True)
     if ok is True and decision["reason"] == "invalid_choice":
         raise ValueError("recorded successful Choice is inconsistent with this observation")
@@ -127,13 +134,13 @@ def _decision(observation: Observation, response: object) -> Decision:
 
 def validate_replay(
     observation: object, response: object, saved: list[str] | None = None,
-    *, prepared_request: dict[str, object] | None = None,
+    *, prepared_request: dict[str, object] | None = None, require_completed_failure: bool = False,
 ) -> Decision:
     """Validate a replay, optionally checking supplied source arguments or decoder text."""
     parsed = parse_replay_observation(observation, saved)
     if prepared_request is not None and prepared_request != parsed.choice_request():
         raise ValueError("prepared request arguments differ from this observation")
-    return _decision(parsed, response)
+    return _decision(parsed, response, require_completed_failure=require_completed_failure)
 
 
 class ReplayFingerprints(TypedDict):
