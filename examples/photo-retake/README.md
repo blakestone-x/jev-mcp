@@ -1,6 +1,6 @@
 # Fictional photo-retake evidence replay
 
-This example models a local evidence handoff, not image inspection. Every
+The base example models a local evidence handoff, not image inspection. Every
 input ID and verdict is fictional. There are no photos, uploads, models,
 provider calls, credentials, network requests, image-safety findings, or
 equipment-identity claims.
@@ -51,15 +51,30 @@ does not decide the current attempt; a later valid reply for the same
 current attempt can still resolve it. Replaying the saved local JSON
 reconstructs the same display state; no additional persistence is implied.
 
-## Future Choice boundary (not implemented here)
+## Exercise the image and Choice wire contract offline
 
-A future adapter could map validated Choice selections `usable`, `retake`,
-and `inaccessible_text` to the three recorded verdicts. It would have to
-bind the response to the same slot, attempt, rubric, and asset; only a reply
-for the current bound attempt can affect the slot. An abstention or a
-transport failure is not an authoritative verdict and leaves the current
-attempt pending. This fixture neither calls Choice nor describes visual or
-safety accuracy.
+With TypeSafe SDK **0.7.6** already installed, run:
+
+```sh
+python3 examples/photo-retake/mock_image_choice.py
+```
+
+This separate command feeds generated 280 × 280 PNG swatches and a typed
+closed Choice through the real SDK and an in-memory HTTP transport.
+It accepts no caller files, uses a synthetic key and a reserved fake host,
+and blocks socket operations. Following the [official image contract](https://docs.typesafe.ai/images),
+it sends the explicit `jev-1.16.0` model and opt-in header to the **mock**
+and checks what the SDK serialized, including the referenced image part.
+No images, keys, raw replies or HTTP details enter the output receipt.
+
+The responses are scripted independently of the pixels. Requests use the
+capture's own slot, attempt, rubric and asset, and the same reducer handles
+their recorded arrival order. The late usable response for label A stays
+stale; the typed abstention on label B is not a verdict, so B remains
+pending with the scripted timeout. The receipt is byte-identical to the
+base replay. This exercises serialization and handoff binding, not
+recognition, provider acceptance, model accuracy, or equipment safety.
+The preview opt-in is not enabled in the Jev MCP server.
 
 For a cold replay, invoke the script in a fresh Python process and compare its
 stdout with the golden result (a POSIX example):

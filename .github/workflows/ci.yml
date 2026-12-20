@@ -41,3 +41,6 @@ jobs:
 
       - name: Test offline photo-retake example
         run: python -S -m unittest discover -s examples/photo-retake
+
+      - name: Test offline SDK image fixture (when SDK 0.7.6 is installed)
+        run: python -m unittest discover -s examples/photo-retake -p test_mock_image_choice.py -v
