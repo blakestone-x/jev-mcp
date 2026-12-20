@@ -1,0 +1,10 @@
+{
+  "schema": "jev-fictional-header-decisions/v1",
+  "decisions": {
+    "Desk date": {"source_type": "date", "reviewed_targets": ["requested_on", "collected_on"],
+                  "proposed_target": "requested_on"},
+    "Paper date": {"source_type": "date", "reviewed_targets": ["requested_on", "collected_on"],
+                   "proposed_target": "collected_on"},
+    "Loan notes": {"source_type": "string", "reviewed_targets": ["return_notes"], "proposed_target": null}
+  }
+}

@@ -148,3 +148,72 @@ def test_embedded_browser_sample_is_the_actual_v2_cli_receipt() -> None:
             assert evidence == {"source_type": "string", "same_name_target_type": "number", "reviewed_targets": []}
         if after["source"] == "Desk date":
             assert evidence["reviewed_targets"] == ["requested_on", "collected_on"]
+
+
+def test_human_handoff_resolves_proposals_without_changing_advice(tmp_path: Path) -> None:
+    case, reply = HERE / "fictional.json", HERE / "scripted-choice.json"
+    reviewed = HERE / "human-review.json"
+    evidence = run(case, "--reply", reply, "--review-evidence")
+    result = run(case, "--reply", reply, "--human-review", reviewed)
+    assert (result.returncode, result.stderr) == (0, b"")
+    handoff = json.loads(result.stdout)
+    assert handoff["schema"] == "jev-fictional-header-handoff/v1"
+    assert handoff["advisory_review"] == json.loads(evidence.stdout)
+    assert [row["status"] for row in handoff["advisory_review"]["rows"]].count("suggestion_collision") == 2
+    assert handoff["human_proposals"] == [
+        {"source": "Desk date", "status": "proposed_for_handoff", "proposed_target": "requested_on"},
+        {"source": "Paper date", "status": "proposed_for_handoff", "proposed_target": "collected_on"},
+        {"source": "Loan notes", "status": "deferred", "proposed_target": None},
+    ]
+    partial = json.loads(reviewed.read_bytes())
+    del partial["decisions"]["Paper date"]
+    partial_file = tmp_path / "partial-review.json"
+    partial_file.write_text(json.dumps(partial), encoding="utf-8")
+    result = run(case, "--human-review", partial_file)
+    assert (result.returncode, result.stderr) == (0, b"")
+    handoff = json.loads(result.stdout)
+    assert handoff["advisory_review"]["advisory"] == "not_supplied"
+    assert handoff["human_proposals"][1] == {
+        "source": "Paper date", "status": "not_reviewed", "proposed_target": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "problem", ["duplicate", "unoffered", "locked", "unknown", "stale_options", "stale_type", "null"],
+)
+def test_human_handoff_refuses_conflicts_or_incompatible_evidence(tmp_path: Path, problem: str) -> None:
+    reviewed = json.loads((HERE / "human-review.json").read_bytes())
+    if problem == "duplicate":
+        reviewed["decisions"]["Desk date"]["proposed_target"] = "collected_on"
+    elif problem == "unoffered":
+        reviewed["decisions"]["Desk date"]["proposed_target"] = "PRIVATE_UNOFFERED"
+    elif problem == "locked":
+        reviewed["decisions"]["replacement_fee"] = reviewed["decisions"]["Desk date"]
+    elif problem == "unknown":
+        reviewed["decisions"]["PRIVATE_UNKNOWN"] = reviewed["decisions"]["Desk date"]
+    elif problem == "stale_options":
+        reviewed["decisions"]["Desk date"]["reviewed_targets"] = ["requested_on"]
+    elif problem == "stale_type":
+        reviewed["decisions"]["Desk date"]["source_type"] = "datetime"
+    else:
+        reviewed = None
+    file = tmp_path / "PRIVATE-review.json"
+    file.write_text(json.dumps(reviewed), encoding="utf-8")
+    result = run(HERE / "fictional.json", "--human-review", file)
+    assert (result.returncode, result.stdout) == (2, b"")
+    assert result.stderr.startswith(b"INVALID:") and b"PRIVATE" not in result.stderr
+
+
+
+def test_human_choices_follow_source_names_not_question_ordinals(tmp_path: Path) -> None:
+    case = json.loads((HERE / "fictional.json").read_bytes())
+    fields = case["source"]["fields"]
+    fields[1], fields[2] = fields[2], fields[1]
+    file = tmp_path / "reordered-schema.json"
+    file.write_text(json.dumps(case), encoding="utf-8")
+    result = run(file, "--human-review", HERE / "human-review.json")
+    assert (result.returncode, result.stderr) == (0, b"")
+    assert json.loads(result.stdout)["human_proposals"][:2] == [
+        {"source": "Paper date", "status": "proposed_for_handoff", "proposed_target": "collected_on"},
+        {"source": "Desk date", "status": "proposed_for_handoff", "proposed_target": "requested_on"},
+    ]

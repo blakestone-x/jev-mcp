@@ -136,6 +136,43 @@ def report(request, rows, reply, *, include_evidence=False):
             "advisory": "recorded" if reply else "not_supplied", "rows": rows}
 
 
+def human_handoff(advisory, document):
+    """Add explicitly supplied human proposals without modifying advisory evidence."""
+    check(isinstance(document, dict) and set(document) == {"schema", "decisions"}
+          and document["schema"] == "jev-fictional-header-decisions/v1", "expected fictional human decisions")
+    decisions = document["decisions"]
+    eligible = {row["source"]: row["evidence"]
+                for row in advisory["rows"] if row["evidence"]["reviewed_targets"]}
+    check(isinstance(decisions, dict) and decisions.keys() <= eligible.keys(),
+          "human decisions must name a source field with reviewed options")
+    proposals, used = [], set()
+    for name, evidence in eligible.items():
+        if name not in decisions:
+            status, target = "not_reviewed", None
+        else:
+            entry = decisions[name]
+            check(isinstance(entry, dict) and set(entry) == {"source_type", "reviewed_targets", "proposed_target"},
+                  "human decision must include its reviewed source type, target options and proposal")
+            check(entry["source_type"] == evidence["source_type"]
+                  and entry["reviewed_targets"] == evidence["reviewed_targets"],
+                  "human review refers to different field evidence")
+            target = entry["proposed_target"]
+            if target is None:
+                status = "deferred"
+            else:
+                check(isinstance(target, str) and target in evidence["reviewed_targets"],
+                      "human proposal must use an offered target or null")
+                check(target not in used, "human proposals name the same target more than once")
+                used.add(target)
+                status = "proposed_for_handoff"
+        proposals.append({"source": name, "status": status, "proposed_target": target})
+    return {
+        "schema": "jev-fictional-header-handoff/v1",
+        "advisory_review": advisory,
+        "human_proposals": proposals,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("case", type=Path)
@@ -143,11 +180,13 @@ def main():
     mode.add_argument("--request", action="store_true", help="print Jev Choice arguments without calling the SDK")
     mode.add_argument("--reply", type=Path, help="use a saved application reply without calling the SDK")
     parser.add_argument("--review-evidence", action="store_true", help="include field types and reviewed options in v2")
+    parser.add_argument("--human-review", type=Path, help="record manually proposed targets or deferrals in a handoff")
     args = parser.parse_args()
-    if args.request and args.review_evidence:
-        parser.error("--review-evidence applies only to review receipts")
+    if args.request and (args.review_evidence or args.human_review is not None):
+        parser.error("--review-evidence and --human-review apply only to review receipts")
+    include_evidence = args.review_evidence or args.human_review is not None
     try:
-        request, rows = plan(read(args.case), include_evidence=args.review_evidence)
+        request, rows = plan(read(args.case), include_evidence=include_evidence)
         if args.request:
             check(request["questions"], "no unresolved fields with candidates")
             result = request
@@ -156,7 +195,9 @@ def main():
             if args.reply is not None:
                 reply = read(args.reply)
                 check(isinstance(reply, dict), "expected a recorded application reply object")
-            result = report(request, rows, reply, include_evidence=args.review_evidence)
+            result = report(request, rows, reply, include_evidence=include_evidence)
+            if args.human_review is not None:
+                result = human_handoff(result, read(args.human_review))
     except (OSError, UnicodeError, RecursionError, json.JSONDecodeError):
         print("INVALID: could not read bounded fictional JSON", file=sys.stderr)
         return 2

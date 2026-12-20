@@ -61,3 +61,29 @@ which do not carry those extra details. It groups recorded collisions
 and checks report consistency without running the reducer, changing any
 mapping, identifying who made a reply, storing data or fetching anything.
 Treat a receipt's field names as local data.
+
+## Hand off tentative human choices
+
+After inspecting the competing suggestions, the fictional reviewer proposes
+`requested_on` for **Desk date**, keeps `collected_on` for **Paper date**,
+and explicitly defers **Loan notes**. Hand off those choices without changing
+the advisory report:
+
+```sh
+python -B -S examples/header-crosswalk/crosswalk.py examples/header-crosswalk/fictional.json --reply examples/header-crosswalk/scripted-choice.json --human-review examples/header-crosswalk/human-review.json
+```
+
+The `jev-fictional-header-handoff/v1` output nests the untouched v2 advisory
+report (including both original collisions) beside the manually supplied
+proposals. Key each entry by the exact source name, copy its
+`source_type` and `reviewed_targets` from v2 evidence, and supply
+`proposed_target`: a reviewed target or `null` to defer. Omit the entire
+entry to mark it `not_reviewed`. Only fields with reviewed options are
+accepted. The CLI rejects changed source types or option lists, unoffered
+targets, and duplicate proposed targets, with no partial handoff.
+
+Use the same local case and reply the reviewer inspected. These checks
+bind the proposal to names, types, and options only, not descriptions,
+the actual files the reviewer saw, or who entered the decision. It is not an approved or importable mapping and never edits schemas or
+reads rows. The browser viewer still opens v1/v2 advisory reports, not this
+handoff.
