@@ -15,9 +15,10 @@ viewers open locally. No API key, model, audio or provider calls are needed.
 [Compare two explicit fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention)
 for the same recorded abstentions.
 
-[Open the fictional photo-retake evidence replay](examples/photo-retake/README.md)
-to see why a late ‘usable’ reply for an old attempt cannot clear its replacement.
-It turns the reducer’s receipt into an offline HTML report; no images or live model are involved.
+[Inspect the fictional photo-retake comparison](examples/photo-retake/fictional-comparison.html):
+on GitHub, choose **Download raw file**, open the HTML locally, then choose **Inspect event 6**.
+See how a late ‘usable’ reply for an old attempt would clear its replacement in a slot-only baseline
+but does not in the gated replay. [Reproduce the report with Python](examples/photo-retake/README.md#compare-the-release-gate-with-a-slot-only-baseline).
 
 For an independent local check of prepared inputs, see
 [the optional paired WAV receipt](RECIPES.md#verify-paired-wav-input-bytes-locally).

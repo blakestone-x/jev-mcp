@@ -105,6 +105,13 @@ class DifferentialTest(unittest.TestCase):
         self.assertNotIn(b"<script", result.stdout)
         self.assertNotIn(b"asset-", result.stdout)
 
+    def test_checked_in_page_matches_actual_cli_bytes(self):
+        receipt = run(self.source)
+        self.assertEqual((receipt.returncode, receipt.stderr), (0, b""))
+        rendered = self.render(receipt.stdout)
+        self.assertEqual((rendered.returncode, rendered.stderr), (0, b""))
+        self.assertEqual(rendered.stdout, (HERE / "fictional-comparison.html").read_bytes())
+
     def test_renderer_reports_no_differences_without_a_broken_event_link(self):
         self.document["events"] = [e for e in self.document["events"] if e.get("reply") != "reply-late-label-a"]
         report = self.change()

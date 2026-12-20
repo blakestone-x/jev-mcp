@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+ content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Photo retake comparison · Fictional Jev example</title>
+<style>
+:root{color-scheme:light;--paper:#f6f3ed;--panel:#fffdf8;--ink:#192620;--muted:#4a5c50;
+--line:#cbd4ca;--forest:#1c3930;--accent:#e5bd80;--focus:#7b3f15}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);line-height:1.5;
+font:1rem/1.5 system-ui,sans-serif}main{width:min(100% - clamp(1.5rem,9vw,7rem),72rem);
+margin:0 auto;padding:clamp(1.25rem,5vw,4rem) 0 2.5rem}p,dl{margin:0}
+a{color:inherit;text-underline-offset:.22em}a:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+.skip{position:absolute;top:.5rem;left:.75rem;background:var(--panel);padding:.6rem;z-index:1;
+transform:translateY(-150%)}.skip:focus{transform:none}
+.hero{border-radius:24px;background:var(--forest);color:#fffdf8;
+padding:clamp(1rem,4.2vw,3rem);display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);
+gap:clamp(1rem,4vw,2.5rem);align-items:end}
+.eyebrow{color:var(--accent);font-weight:750;font-size:.76rem;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,6vw,4.25rem);line-height:1.03;letter-spacing:-.045em;margin:.5rem 0 .75rem}
+.intro{max-width:45ch;color:#ecf1ec}.reader-card{background:#f6e3c7;color:var(--ink);padding:1rem;border-radius:14px}
+.reader-card strong{font-size:1.25rem;line-height:1.25;display:block;margin:.2rem 0 .4rem}
+.reader-card .eyebrow{color:#573629}.reader-card code{overflow-wrap:anywhere}
+nav{display:flex;flex-wrap:wrap;gap:.5rem 1.3rem;margin-top:1rem}nav a{display:inline-block;min-height:2.75rem;
+line-height:2.75rem;color:#213c30;font-weight:650}
+section{margin-top:clamp(1.4rem,4vw,2.5rem)}h2{font-size:clamp(1.45rem,3.4vw,2.1rem);
+letter-spacing:-.025em;margin:0 0 .25rem;line-height:1.2}.sub{color:var(--muted);margin-bottom:.85rem}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.45rem;margin:.9rem 0}
+.totals div{border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem;background:var(--panel)}
+.totals dt{font-size:.82rem;color:var(--muted)}.totals dd{font-size:1.2rem;font-weight:760;margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem;padding:0;list-style:none}
+.card{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:1rem}
+.card h3{font-size:1.22rem;margin:.3rem 0;overflow-wrap:anywhere}.card p{margin:.6rem 0;min-height:3em}
+.pill{display:inline-block;font-size:.8rem;font-weight:720;padding:.23rem .52rem;border-radius:100px;
+color:#23372c;background:#e2e9e2;border:1px solid #b9cbbd}
+.pill.ready{color:#16452c;background:#d9eddc}.pill.pending{color:#603600;background:#f8e7c5}
+.pill.review,.pill.retake{color:#6a222c;background:#f4dee1}
+.identity dt{font-size:.78rem;color:var(--muted)}.identity dd{margin:0 0 .2rem;overflow-wrap:anywhere}
+code{font-family:ui-monospace,monospace;font-size:.87em}.events{padding:0;margin:1rem 0;list-style:none}
+.event{display:grid;grid-template-columns:3rem minmax(0,1fr) minmax(12rem,.85fr);gap:.65rem;
+align-items:start;padding:.78rem .9rem;border:1px solid var(--line);border-top:none;background:var(--panel)}
+.event:first-child{border-top:1px solid var(--line);border-radius:12px 12px 0 0}
+.event:last-child{border-radius:0 0 12px 12px}.sequence{font-weight:770;color:#315849;font-variant-numeric:tabular-nums}
+.event strong{display:block}.route,.effect{overflow-wrap:anywhere}.route{color:var(--muted)}
+.detail{color:var(--muted);font-size:.87rem;margin-top:.25rem}.effect.stale,.effect.duplicate{color:#603600}
+footer{color:var(--muted);border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;font-size:.88rem}
+@media(max-width:44rem){.hero{grid-template-columns:1fr}.event{grid-template-columns:2rem minmax(0,1fr)}
+.effect{grid-column:2}.hero{border-radius:16px}.card p{min-height:0}}
+
+.event h3{font-size:1rem;margin:0}.event .identity{margin:.45rem 0}.event:target{outline:3px solid var(--focus);
+outline-offset:-3px}.totals{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}</style>
+</head>
+<body>
+<a class="skip" href="#differences">Skip to differing events</a>
+<main>
+<header class="hero">
+  <div>
+    <p class="eyebrow">Jev examples / Fictional offline comparison</p>
+    <h1>Photo retake comparison</h1>
+    <p class="intro">Both paths saw the same ordered events. The slot-only baseline accepts replies
+      by slot; the gated replay checks which attempt the reply belongs to.</p>
+  </div>
+  <div class="reader-card"><p class="eyebrow">Review finding</p><strong>First unsupported readiness: event 6</strong><p><a href="#event-6">Inspect event 6</a></p></div>
+</header>
+<nav aria-label="Report sections"><a href="#overview">Comparison summary</a>
+  <a href="#differences">Differing events</a></nav>
+<section id="overview" tabindex="-1" aria-labelledby="overview-heading">
+  <h2 id="overview-heading">Comparison summary</h2>
+  <p class="sub">Unsupported means the slot-only baseline marked a slot ready but the gated replay did not.
+    Snapshots are counted after events, not in seconds.</p>
+  <dl class="totals">
+    <div><dt>Recorded events</dt><dd>10</dd></div>
+    <div><dt>Events starting unsupported readiness</dt><dd>1</dd></div>
+    <div><dt>Snapshots with unsupported readiness</dt><dd>5</dd></div>
+    <div><dt>Snapshots disagreeing on whole-run readiness</dt><dd>0</dd></div>
+  </dl>
+  <ul class="cards" role="list">
+    <li class="card"><h3>Slot-only baseline at end</h3><strong>Not all required slots ready</strong>
+      <dl class="identity"><dt>Ready slots</dt><dd><code>label</code>, <code>overview</code></dd></dl></li>
+    <li class="card"><h3>Attempt-gated replay at end</h3><strong>Not all required slots ready</strong>
+      <dl class="identity"><dt>Ready slots</dt><dd><code>overview</code></dd></dl></li>
+  </ul>
+</section>
+<section id="differences" tabindex="-1" aria-labelledby="differences-heading">
+  <h2 id="differences-heading">Differing events</h2>
+  <p class="sub">Only snapshots with a slot readiness difference are shown.
+    A difference can persist through later events that did not cause it.</p>
+  <ol class="events" role="list"><li class="event" id="event-6" tabindex="-1">
+      <span class="sequence" aria-hidden="true">#06</span>
+      <div><h3>Event 6 · Reply</h3>
+        <p class="detail">Affected slot: <code>label</code></p>
+        <dl class="identity">
+          <dt>Event attempt</dt><dd><code>label-a</code></dd>
+          <dt>Active attempt</dt><dd><code>label-b</code></dd>
+          <dt>Reply</dt><dd><code>reply-late-label-a</code></dd>
+        </dl>
+        <p><strong>Gated handling</strong>Stale — no change to current attempt</p>
+      </div>
+      <div class="effect"><dl class="identity">
+        <dt>New unsupported ready slots</dt><dd><code>label</code></dd>
+        <dt>All unsupported ready slots</dt><dd><code>label</code></dd>
+        <dt>Ready only in gated replay</dt><dd>None</dd>
+      </dl><p class="detail">
+        Slot-only: Not all required slots ready.<br>
+        Gated: Not all required slots ready.
+      </p></div>
+    </li>
+<li class="event" id="event-7" tabindex="-1">
+      <span class="sequence" aria-hidden="true">#07</span>
+      <div><h3>Event 7 · Reply</h3>
+        <p class="detail">Affected slot: <code>label</code></p>
+        <dl class="identity">
+          <dt>Event attempt</dt><dd><code>label-a</code></dd>
+          <dt>Active attempt</dt><dd><code>label-b</code></dd>
+          <dt>Reply</dt><dd><code>reply-late-label-a</code></dd>
+        </dl>
+        <p><strong>Gated handling</strong>Duplicate — no change to current attempt</p>
+      </div>
+      <div class="effect"><dl class="identity">
+        <dt>New unsupported ready slots</dt><dd>None</dd>
+        <dt>All unsupported ready slots</dt><dd><code>label</code></dd>
+        <dt>Ready only in gated replay</dt><dd>None</dd>
+      </dl><p class="detail">
+        Slot-only: Not all required slots ready.<br>
+        Gated: Not all required slots ready.
+      </p></div>
+    </li>
+<li class="event" id="event-8" tabindex="-1">
+      <span class="sequence" aria-hidden="true">#08</span>
+      <div><h3>Event 8 · Timeout</h3>
+        <p class="detail">Affected slot: <code>label</code></p>
+        <dl class="identity">
+          <dt>Event attempt</dt><dd><code>label-b</code></dd>
+          <dt>Active attempt</dt><dd><code>label-b</code></dd>
+        </dl>
+        <p><strong>Gated handling</strong>Timed out — still pending</p>
+      </div>
+      <div class="effect"><dl class="identity">
+        <dt>New unsupported ready slots</dt><dd>None</dd>
+        <dt>All unsupported ready slots</dt><dd><code>label</code></dd>
+        <dt>Ready only in gated replay</dt><dd>None</dd>
+      </dl><p class="detail">
+        Slot-only: Not all required slots ready.<br>
+        Gated: Not all required slots ready.
+      </p></div>
+    </li>
+<li class="event" id="event-9" tabindex="-1">
+      <span class="sequence" aria-hidden="true">#09</span>
+      <div><h3>Event 9 · Capture</h3>
+        <p class="detail">Affected slot: <code>serial</code></p>
+        <dl class="identity">
+          <dt>Event attempt</dt><dd><code>serial-a</code></dd>
+          <dt>Active attempt</dt><dd><code>serial-a</code></dd>
+        </dl>
+        <p><strong>Gated handling</strong>Queued locally</p>
+      </div>
+      <div class="effect"><dl class="identity">
+        <dt>New unsupported ready slots</dt><dd>None</dd>
+        <dt>All unsupported ready slots</dt><dd><code>label</code></dd>
+        <dt>Ready only in gated replay</dt><dd>None</dd>
+      </dl><p class="detail">
+        Slot-only: Not all required slots ready.<br>
+        Gated: Not all required slots ready.
+      </p></div>
+    </li>
+<li class="event" id="event-10" tabindex="-1">
+      <span class="sequence" aria-hidden="true">#10</span>
+      <div><h3>Event 10 · Reply</h3>
+        <p class="detail">Affected slot: <code>serial</code></p>
+        <dl class="identity">
+          <dt>Event attempt</dt><dd><code>serial-a</code></dd>
+          <dt>Active attempt</dt><dd><code>serial-a</code></dd>
+          <dt>Reply</dt><dd><code>reply-serial</code></dd>
+        </dl>
+        <p><strong>Gated handling</strong>Applied to the current attempt</p>
+      </div>
+      <div class="effect"><dl class="identity">
+        <dt>New unsupported ready slots</dt><dd>None</dd>
+        <dt>All unsupported ready slots</dt><dd><code>label</code></dd>
+        <dt>Ready only in gated replay</dt><dd>None</dd>
+      </dl><p class="detail">
+        Slot-only: Not all required slots ready.<br>
+        Gated: Not all required slots ready.
+      </p></div>
+    </li></ol>
+</section>
+<footer>Static display of a supplied fictional comparison. No photos, model calls, or real approval.
+  Receipt consistency is not proof of origin.</footer>
+</main>
+</body>
+</html>

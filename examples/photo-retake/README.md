@@ -5,6 +5,12 @@ input ID and verdict is fictional. There are no photos, uploads, models,
 provider calls, credentials, network requests, image-safety findings, or
 equipment-identity claims.
 
+**Review it without Python:** On GitHub, open the
+[checked-in comparison](fictional-comparison.html), choose **Download raw file**,
+then open the saved HTML locally. Choose **Inspect event 6** to see the old reply
+and active attempt side by side. From a local checkout, open the HTML file directly.
+This static example shows a difference in readiness, not image quality or approval.
+
 From the repository root, using Python 3.10+:
 
 ```sh
@@ -128,9 +134,10 @@ opposite divergence, where only the bound gate considers a slot ready.
 “Unsupported” means baseline-only readiness relative to the fixture gate,
 not a judgment about any photo, visual quality, or equipment safety.
 
-To read the same receipt in a browser, create a static local HTML file
-from the repository root (use a new filename; shell redirection can
-overwrite it):
+The checked-in `fictional-comparison.html` is generated directly from this
+fixture through the comparison CLI and the renderer. To reproduce it, run
+the following from the repository root (use a new filename; shell redirection
+can overwrite it):
 
 ```sh
 python3 -S examples/photo-retake/compare.py examples/photo-retake/fictional.json |
@@ -139,7 +146,9 @@ python3 -S examples/photo-retake/compare.py examples/photo-retake/fictional.json
 
 Use a shell that preserves UTF-8 bytes (for example, bash or Command
 Prompt with `python` in place of `python3`, with the pipe on one line).
-Open `retake-comparison.html` locally and follow **Inspect event 6**.
+Open `retake-comparison.html` locally and follow **Inspect event 6**. In Bash,
+`cmp retake-comparison.html examples/photo-retake/fictional-comparison.html`
+checks byte-for-byte parity with the checked-in page.
 The page separates the reply's original attempt from the active attempt,
 new discrepancies from persistent ones, and slot readiness from whole-run
 readiness. It validates and displays the comparison receipt; it does not

@@ -287,7 +287,8 @@ def difference_row(row):
     index = row["event_index"]
     event = EVENTS[row["event"]]
     disposition = DISPOSITIONS[row["gated_event_disposition"]]
-    reply = f"""<dt>Reply</dt><dd><code>{field(row["reply"])}</code></dd>""" if row["reply"] else ""
+    reply = (f"""          <dt>Reply</dt><dd><code>{field(row["reply"])}</code></dd>\n"""
+             if row["reply"] else "")
     return f"""<li class="event" id="event-{index}" tabindex="-1">
       <span class="sequence" aria-hidden="true">#{index:02d}</span>
       <div><h3>Event {index} · {event}</h3>
@@ -295,8 +296,7 @@ def difference_row(row):
         <dl class="identity">
           <dt>Event attempt</dt><dd><code>{field(row['event_attempt'])}</code></dd>
           <dt>Active attempt</dt><dd><code>{field(row['current_attempt'])}</code></dd>
-          {reply}
-        </dl>
+{reply}        </dl>
         <p><strong>Gated handling</strong>{disposition}</p>
       </div>
       <div class="effect"><dl class="identity">
