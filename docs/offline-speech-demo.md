@@ -11,7 +11,7 @@ Then [compare two vocabularies on the same saved candidates](../examples/glossar
 to see how equal totals can hide different regressions.
 
 Use a local checkout of the current default branch and run from its root.
-The README's pinned `v0.2.1` server install is not needed and does not include these demos.
+The README's server install is not needed; these demos run from the source checkout.
 The commands use Python 3.10+ (`python` or `python3`). In sections 1–2,
 use unused output filenames and a shell that redirects in UTF-8 (for
 example, PowerShell 7+, not Windows PowerShell 5). Section 3 saves UTF-8

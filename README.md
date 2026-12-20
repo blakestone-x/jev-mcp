@@ -22,16 +22,23 @@ file identity around reads but does not hold directory-relative handles.
 
 ## Install
 
+Use the pinned source revision below for the stdio server. The older
+`v0.2.1` tag allows TypeSafe SDK 0.7.x, but a typed Choice request failed
+before reaching the transport in a local test with SDK 0.7.6. The pinned
+revision returned the expected typed payload over stdio with the same SDK
+and an in-memory response. This checks the server path, not a fresh install
+or live provider access.
+
 Set `TYPESAFE_API_KEY` in the environment used by your MCP client, then run:
 
 ```powershell
-uvx --from git+https://github.com/blakestone-x/jev-mcp@v0.2.1 jev-mcp
+uvx --from git+https://github.com/blakestone-x/jev-mcp@153e359ca7602920d1f41cbf67e0ed5a03533191 jev-mcp
 ```
 
 Claude Code:
 
 ```text
-claude mcp add --scope user jev -e TYPESAFE_API_KEY=... -- uvx --from git+https://github.com/blakestone-x/jev-mcp@v0.2.1 jev-mcp
+claude mcp add --scope user jev -e TYPESAFE_API_KEY=... -- uvx --from git+https://github.com/blakestone-x/jev-mcp@153e359ca7602920d1f41cbf67e0ed5a03533191 jev-mcp
 ```
 
 Codex (`~/.codex/config.toml`):
@@ -39,7 +46,7 @@ Codex (`~/.codex/config.toml`):
 ```toml
 [mcp_servers.jev]
 command = "uvx"
-args = ["--from", "git+https://github.com/blakestone-x/jev-mcp@v0.2.1", "jev-mcp"]
+args = ["--from", "git+https://github.com/blakestone-x/jev-mcp@153e359ca7602920d1f41cbf67e0ed5a03533191", "jev-mcp"]
 env = { TYPESAFE_API_KEY = "..." }
 ```
 
@@ -50,7 +57,7 @@ Cursor or another MCP client:
   "mcpServers": {
     "jev": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/blakestone-x/jev-mcp@v0.2.1", "jev-mcp"],
+      "args": ["--from", "git+https://github.com/blakestone-x/jev-mcp@153e359ca7602920d1f41cbf67e0ed5a03533191", "jev-mcp"],
       "env": { "TYPESAFE_API_KEY": "..." }
     }
   }
@@ -59,16 +66,19 @@ Cursor or another MCP client:
 
 Replace `...` with the key value. Passing it through the client environment keeps it out of tool arguments and request state.
 
-The `scripts/register.sh` helper requires Bash 4+; do not run it with `sh`. Apply mode reads
+The optional registration scripts still pin `v0.2.1`. Use the manual
+client examples above for the reviewed source pin. The
+`scripts/register.sh` helper requires Bash 4+; do not run it with `sh`. Apply mode reads
 `TYPESAFE_API_KEY` from the environment and refuses to change client configuration when it is unset. `--apply` writes
 the plaintext key into `~/.codex/config.toml` and the Claude Code user config. The key is briefly visible in the process
 list while `claude mcp add` runs because that command receives it as an argument. On Windows, use
 `scripts/register.ps1`; it restricts the resulting configuration files to the current user and keeps a `.bak` copy
 before rewriting an existing Codex configuration.
 
-The install examples pin the public `v0.2.1` tag. Omitting the tag tracks the repository's default branch instead.
+The examples pin a source commit, not a new tagged release. Omitting the
+pin tracks the default branch instead.
 
-With no arguments the server waits silently for an MCP client on stdin. On the default branch, use
+With no arguments the server waits silently for an MCP client on stdin. At this source pin, use
 `jev-mcp --help` or `jev-mcp --version` to check an installation without starting the server.
 The same flags work with `python -m jev_mcp`. Neither check needs a key or calls the provider.
 
