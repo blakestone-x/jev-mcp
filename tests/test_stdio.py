@@ -214,6 +214,8 @@ async def _assert_ask_schema_publishes_question_union() -> None:
                 "AskNoulQuestion",
                 "AskScoreQuestion",
             }
+            noul = next(item for item in map(_as_object, variants) if item["title"] == "AskNoulQuestion")
+            assert "instructions or a described true/false outcome" in str(noul["description"])
 
 
 def test_invalid_tool_inputs_through_stdio_use_safe_envelopes() -> None:
@@ -590,5 +592,86 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                     assert answers["exists"] == (0.35 if size == 1 else 0.95)
                     assert answers["abstain_probability"] == abstain
                     assert answers["top3"] == top3
+
+    asyncio.run(check())
+
+
+def test_noul_requires_a_question_or_described_outcome_before_provider() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        # The offline transport must receive only the valid questions.
+        launch = """
+import json
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+def transport(request):
+    assert request.url.host == "jev-offline.invalid"
+    payload = json.loads(request.content)
+    requested = payload["questions"]
+    assert set(requested) == {"instructions", "criteria", "structured", "empty_structured"}
+    assert requested["instructions"]["instructions"] == "Is the exhibit label printed?"
+    assert requested["criteria"]["criteria"]["false"] == "The label is still a draft."
+    assert requested["structured"]["instructions"] == {"check": ["printed", "mounted"]}
+    assert requested["empty_structured"]["instructions"] == {}
+    return httpx2.Response(200, json={"model": "fictional",
+        "answers": {key: {"type": "noul", "noul": 0.75} for key in requested},
+        "usage": {"input_tokens": 3, "output_tokens": 0}})
+
+with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) as http, TypeSafeClient(
+        api_key="fictional-only", base_url="https://jev-offline.invalid",
+        retry=RetryPolicy(max_retries=0), http_client=http) as sdk:
+    gateway = JevClient(client=sdk)
+    server.get_client = lambda: gateway
+    main()
+"""
+        sdk_parameters = StdioServerParameters(command=sys.executable, args=["-c", launch],
+                                               cwd=str(REPO_ROOT), env=environment)
+        for parameters in (sdk_parameters, _server_parameters(environment)):
+            async with stdio_client(parameters) as (read_stream, write_stream):
+                session = ClientSession(read_stream, write_stream)
+                async with session:
+                    await session.initialize()
+                    incomplete: list[dict[str, object]] = [
+                        {"type": "noul"},
+                        {"type": "noul", "criteria": {}},
+                        {"type": "noul", "instructions": None, "criteria": {"true": None, "false": None}},
+                    ]
+                    for question in incomplete:
+                        result = await session.call_tool("jev_ask", {
+                            "state": {"label": "FICTIONAL_STATE_NOT_FOR_ERRORS"},
+                            "questions": {"label_status": question,
+                                          "has_label": {"type": "noul", "instructions": "Does the draft exist?"}},
+                        })
+                        assert result.is_error is False
+                        envelope = _as_object(result.structured_content)
+                        assert envelope == json.loads(_text_result(result))
+                        assert "FICTIONAL_STATE_NOT_FOR_ERRORS" not in _text_result(result)
+                        assert (envelope["ok"], envelope["status"], envelope["error"]) == (
+                            False, 400, "invalid tool input",
+                        )
+                        details = _as_object(_as_object_list(envelope["details"])[0])
+                        assert "label_status" in str(details["loc"])
+                        assert "instructions or a described true/false outcome" in str(details["msg"])
+                    valid = {
+                        "instructions": {"type": "noul", "instructions": "Is the exhibit label printed?"},
+                        "criteria": {"type": "noul", "criteria": {"false": "The label is still a draft."}},
+                        "structured": {"type": "noul", "instructions": {"check": ["printed", "mounted"]}},
+                        "empty_structured": {"type": "noul", "instructions": {}},
+                    }
+                    arguments = {"state": "Fictional exhibit label.", "questions": valid}
+                    result = await session.call_tool("jev_ask", arguments)
+                    envelope = _as_object(result.structured_content)
+                    if parameters is sdk_parameters:
+                        assert envelope["ok"] is True
+                        assert _as_object(envelope["answers"]) == {
+                            key: {"type": "noul", "noul": 0.75} for key in valid
+                        }
+                    else:
+                        assert (envelope["ok"], envelope["status"]) == (False, 401)
 
     asyncio.run(check())

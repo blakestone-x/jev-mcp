@@ -57,6 +57,8 @@ PropositionValue: TypeAlias = str | PropositionDescription
 
 
 class AskNoulQuestion(_StrictModel):
+    """A yes/no question with instructions or a described true/false outcome."""
+
     type: Literal["noul"]
     instructions: JSONContent | None = None
     criteria: dict[str, JSONContent | None] | None = None
@@ -69,6 +71,13 @@ class AskNoulQuestion(_StrictModel):
         if value is not None and not set(value).issubset({"true", "false"}):
             raise ValueError("noul criteria may contain only true and false")
         return value
+
+    @model_validator(mode="after")
+    def validate_question_content(self) -> AskNoulQuestion:
+        # Reject before building the client or asking its SDK to normalize the bundle.
+        if self.instructions is None and not any(value is not None for value in (self.criteria or {}).values()):
+            raise ValueError("noul requires instructions or a described true/false outcome")
+        return self
 
 
 class AskChoiceQuestion(_StrictModel):
