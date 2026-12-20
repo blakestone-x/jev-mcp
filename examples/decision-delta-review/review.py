@@ -88,13 +88,34 @@ def choice_arguments(report):
     }
 
 
+def release_review(decision, verification):
+    """Compose only the exact two fictional Test Receipt cases this tutorial supports."""
+    snapshot = stable(verification)
+    full = snapshot == stable(read(HERE / "test-full.json"))
+    if not full and snapshot != stable(read(HERE / "test-partial.json")):
+        raise ValueError
+    blockers = ["decision_delta"]
+    if not full:
+        blockers.append("test_receipt")
+    return {
+        "schema": "jev-fictional-release-review/v1",
+        "release_status": "blocked",
+        "blockers": blockers,
+        "decision_review": decision,
+        "test_verification": verification,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("report", type=Path, help="counts-only audit from the pinned fictional fixture")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--request", action="store_true", help="print SDK/MCP arguments; make no call")
     mode.add_argument("--reply", type=Path, help="local recorded application reply; omit for unavailable")
+    parser.add_argument("--test-verification", type=Path, help="counts-only verify stdout from the fictional test run")
     args = parser.parse_args()
+    if args.request and args.test_verification is not None:
+        parser.error("--request cannot consume test verification")
     try:
         report = read(args.report)
         if stable(report) != stable(read(HERE / "fictional-delta.json")):
@@ -114,9 +135,15 @@ def main():
                 "advisory_queue": selected,
                 "advisory_status": relation,
             }
+            if args.test_verification is not None:
+                payload = release_review(payload, read(args.test_verification))
         print(json.dumps(payload, indent=2))
     except (ValueError, OSError, RecursionError, OverflowError):
-        print("INVALID: expected the pinned fictional audit and an optional bounded Choice reply", file=sys.stderr)
+        if args.test_verification is not None:
+            message = "INVALID: expected pinned fictional decision and test evidence and an optional Choice reply"
+        else:
+            message = "INVALID: expected the pinned fictional audit and an optional bounded Choice reply"
+        print(message, file=sys.stderr)
         return 2
     return 1
 

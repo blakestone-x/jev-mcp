@@ -75,3 +75,73 @@ This Jev example accepts only the known fictional report content. It does
 not run Decision Delta, authenticate a supplied report or bind a given
 reply to an actual model run. There is no write, assignment, or release
 integration.
+
+## Check test completeness independently
+
+The same review can show [Test Receipt](https://github.com/blakestone-x/test-receipt/tree/bbe7b81e8474c84e4c3a690e0fe2be5f31f5daf8)
+evidence beside Decision Delta. With full tests, only Decision Delta
+blocks this example; with one missing test, both block. A recorded
+runner exit of zero does not make the partial XML complete. Neither an
+agreeing Jev reply nor a complete test run reopens the decision gate.
+
+From the Jev repository root:
+
+```sh
+cd examples/decision-delta-review
+python -S review.py fictional-delta.json --reply disagree.json --test-verification test-full.json
+python -S review.py fictional-delta.json --reply agree.json --test-verification test-partial.json
+```
+
+Both print a `jev-fictional-release-review/v1` result and exit **1**.
+The first lists `decision_delta` as the blocker; the second adds
+`test_receipt`. Without the optional flag, the existing review JSON and
+exit codes are unchanged. The test file must be one of the two pinned
+fictional verification results. Empty verification output, an omitted
+runner status, unsupported JSON, or edited evidence exits **2** with
+no handoff. This never reads raw XML or sends the test evidence to Jev.
+
+### Reproduce both results from the peer CLIs
+
+Use the pinned checkouts above. The example below takes their directories
+as absolute paths in the `DELTA` and `TEST_RECEIPT` environment variables.
+It uses a fresh temp directory; nothing is written to any checkout.
+The declared test revision and reported runner exit are fictional inputs.
+The tool does not attest that the files came from one build or run.
+
+```bash
+(
+  set -eu
+  demo="$PWD/examples/decision-delta-review"
+  temp=$(mktemp -d)
+  trap 'rm -r -- "$temp"' EXIT
+
+  check_output() {
+    local expected="$1" output="$2" status=0
+    shift 2
+    "$@" > "$output" 2> "$output.err" || status=$?
+    [ "$status" -eq "$expected" ] && [ -s "$output" ] && [ ! -s "$output.err" ]
+  }
+
+  cd "${DELTA:?absolute path to pinned Decision Delta checkout}"
+  check_output 1 "$temp/delta.json" python -S decision_delta.py \
+    examples/baseline.jsonl examples/candidate.jsonl --policy examples/policy.json \
+    --cases examples/cases.json --counts-only --audit --json --verify "$demo/fictional-delta.json"
+
+  cd "${TEST_RECEIPT:?absolute path to pinned Test Receipt checkout}"
+  revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  for scenario in full partial; do
+    expected=0
+    [ "$scenario" = full ] || expected=1
+    check_output "$expected" "$temp/create.txt" python -S test_receipt.py create "$temp/receipt.json" \
+      "examples/$scenario.xml" --expected examples/expected.json --revision "$revision" --runner-exit 0
+    check_output "$expected" "$temp/test-$scenario.json" python -S test_receipt.py verify "$temp/receipt.json" \
+      "examples/$scenario.xml" --expected examples/expected.json --revision "$revision" --runner-exit 0 --json
+    # Both peers use status 1 for a mismatch as well as a verified block.
+    # Only the verified block emits JSON without a diagnostic.
+    check_output 1 "$temp/review-$scenario.json" python -S "$demo/review.py" "$temp/delta.json" \
+      --reply "$demo/agree.json" --test-verification "$temp/test-$scenario.json"
+    cat "$temp/review-$scenario.json"
+    rm -- "$temp/receipt.json"
+  done
+)
+```
