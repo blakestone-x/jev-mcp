@@ -131,3 +131,29 @@ phrase is one cell, not a word, occurrence, or severity rating. Zero
 override cases produce zero denominators and no rows, not a perfect rate.
 There is no phrase text or transcript in the output; IDs and hashes
 may still need to stay private.
+
+## Check the replay basis before comparing experiments
+
+Add `--replay-basis` to the `choice_compare` command above (or to the
+[direct completed-cases command](../../docs/choice-capture-batch.md#review-completed-cases-without-writing-replay-archives)).
+Read the `jev-choice-replay-basis/v1` JSON directly, not in the viewer.
+It wraps the unchanged comparison and separately fingerprints the
+validated observations and full recorded responses. For example, an
+acoustic score change can turn a selection into an abstention even if the
+saved decoder export, references, glossary, and response are unchanged.
+The observation fingerprint changes in that case; the response one does not.
+
+Each SHA-256 starts with its domain identifier (`jev-choice-observations/v1`
+or `jev-choice-responses/v1`) and LF. It then hashes one compact ASCII JSON
+pair per case, `[utterance_id, value]` followed by LF, sorted by case ID.
+JSON object keys are sorted, while arrays preserve order. Input formatting
+and JSONL row order do not change these two fingerprints; the existing raw
+replay SHA still tracks exact bytes. The observation includes context and
+ordered candidate IDs, text and integer scores; the response includes all
+recorded fields, even metadata such as latency. Non-finite values are refused.
+
+Matching hashes do not establish source identity, privacy, or that a
+provider ran. To isolate policy effects, hold the scoring and guard
+implementation/version fixed separately and explicitly compare the same
+selection population or the same whole-cohort fallback policy. These
+digests can correlate related inputs; do not share them automatically.

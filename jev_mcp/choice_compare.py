@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal, TypedDict, cast
 
@@ -135,7 +136,33 @@ def validate_replay(
     return _decision(parsed, response)
 
 
-def read_replays(path: Path | bytes, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
+class ReplayFingerprints(TypedDict):
+    observation_cohort_sha256: str
+    choice_responses_sha256: str
+
+
+def _fingerprints(by_case: dict[str, tuple[int, dict[str, object]]]) -> ReplayFingerprints:
+    def fingerprint(field: str, domain: bytes) -> str:
+        digest = sha256(domain + b"\n")
+        for key in sorted(by_case):
+            # Each canonical value is framed as one ASCII JSON line with its case ID.
+            payload = json.dumps([key, by_case[key][1][field]], ensure_ascii=True, sort_keys=True,
+                                 separators=(",", ":"), allow_nan=False)
+            digest.update(payload.encode("ascii") + b"\n")
+        return digest.hexdigest()
+
+    try:
+        return {
+            "observation_cohort_sha256": fingerprint("observation", b"jev-choice-observations/v1"),
+            "choice_responses_sha256": fingerprint("choice_response", b"jev-choice-responses/v1"),
+        }
+    except (ValueError, RecursionError):
+        raise ValueError("Choice replay basis cannot fingerprint a non-finite or overnested value") from None
+
+
+def _read_replays(
+    path: Path | bytes, ranked: list[tuple[str, list[str]]], *, include_basis: bool = False,
+) -> tuple[dict[str, Decision], str, ReplayFingerprints | None]:
     saved = dict(ranked)
     if any(not 2 <= len(candidates) <= 8 for candidates in saved.values()):
         raise ValueError("Choice comparison requires 2 to 8 saved candidates in every case; no truncation")
@@ -163,12 +190,18 @@ def read_replays(path: Path | bytes, ranked: list[tuple[str, list[str]]]) -> tup
             decisions[key] = validate_replay(record["observation"], record["choice_response"], candidates)
         except ValueError as exc:
             raise ValueError(f"Choice replay line {number}: {exc}") from exc
+    return decisions, digest, _fingerprints(by_case) if include_basis else None
+
+
+def read_replays(path: Path | bytes, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
+    decisions, digest, _ = _read_replays(path, ranked)
     return decisions, digest
 
 
 def _compare(
     adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path | bytes,
-) -> tuple[Comparison, list[tuple[str, list[str]]], dict[str, tuple[str, ...]]]:
+    *, include_basis: bool = False,
+) -> tuple[Comparison, list[tuple[str, list[str]]], dict[str, tuple[str, ...]], ReplayFingerprints | None]:
     ranked, source = read_saved(adapter, export)
     refs, ref_digest = read_reviewed_references(references)
     try:
@@ -176,7 +209,7 @@ def _compare(
     except (OSError, ValueError) as exc:
         detail = str(exc) if type(exc) is ValueError else "unreadable input"
         raise ValueError(f"Glossary: {detail}") from exc
-    decisions, replay_digest = read_replays(replays, ranked)
+    decisions, replay_digest, basis = _read_replays(replays, ranked, include_basis=include_basis)
     top, oracle, baseline = score(ranked, refs)
     glossary_wer, promotions, glossary_rows = score_policy(ranked, refs, terms, baseline)
     selected = selected_words = choice_edits = acoustic_edits = glossary_edits = 0
@@ -224,11 +257,25 @@ def _compare(
         "paired_on_selected": pairs, "outcomes": rows,
     }
 
-    return comparison, ranked, refs
+    return comparison, ranked, refs, basis
 
 
 def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path | bytes) -> Comparison:
     return _compare(adapter, export, references, glossary, replays)[0]
+
+
+class ReplayBasis(TypedDict):
+    schema: Literal["jev-choice-replay-basis/v1"]
+    comparison: Comparison
+    fingerprints: ReplayFingerprints
+
+
+def compare_basis(
+    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path | bytes,
+) -> ReplayBasis:
+    comparison, _, _, basis = _compare(adapter, export, references, glossary, replays, include_basis=True)
+    assert basis is not None
+    return {"schema": "jev-choice-replay-basis/v1", "comparison": comparison, "fingerprints": basis}
 
 
 class WatchCounts(TypedDict):
@@ -264,7 +311,7 @@ def compare_watched(
         detail = str(exc) if type(exc) is ValueError else "unreadable input"
         raise ValueError(f"Watched phrases: {detail}") from exc
     phrase_count = sum(map(len, watch.values()))
-    comparison, ranked, refs = _compare(adapter, export, references, glossary, replays)
+    comparison, ranked, refs, _ = _compare(adapter, export, references, glossary, replays)
     outcomes: list[WatchedOverride] = []
     totals: WatchCounts = {"reference_present_cells": 0, "reference_absent_cells": 0,
                            "reference_matches_removed": 0, "reference_matches_added": 0,
@@ -303,7 +350,10 @@ def main() -> int:
     sources.add_argument("--choice-replays", type=Path, help="local observations and recorded Choice JSONL")
     sources.add_argument("--completed-cases", type=Path,
                          help="review a local completed-case manifest without writing replays")
-    parser.add_argument("--watch-overrides", type=Path, help="audit fixed watched phrases on actual Choice overrides")
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--watch-overrides", type=Path, help="audit fixed watched phrases on actual Choice overrides")
+    reports.add_argument("--replay-basis", action="store_true",
+                         help="attach separate observation and reply fingerprints")
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     export = args.nemo if args.nemo is not None else args.moonshine
@@ -316,8 +366,10 @@ def main() -> int:
             replays = read_completed_cases(args.completed_cases)
         else:
             replays = args.choice_replays
-        report: Comparison | OverrideWatch
-        if args.watch_overrides is None:
+        report: Comparison | OverrideWatch | ReplayBasis
+        if args.replay_basis:
+            report = compare_basis(adapter, export, args.references, args.glossary, replays)
+        elif args.watch_overrides is None:
             report = compare(adapter, export, args.references, args.glossary, replays)
         else:
             report = compare_watched(adapter, export, args.references, args.glossary, replays,

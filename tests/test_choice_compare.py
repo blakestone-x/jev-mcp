@@ -259,3 +259,59 @@ def test_no_actual_overrides_is_zero_cells_not_a_rate(tmp_path: Path) -> None:
     assert data["comparison"]["choice"]["abstained_utterances"] == len(CASES)
     assert data["overrides_audited"] == 0 and data["outcomes"] == []
     assert set(data["totals"].values()) == {0}
+
+
+@pytest.mark.parametrize("arm", ["nemo", "moonshine"])
+def test_replay_basis_separates_guard_inputs_and_recorded_replies(tmp_path: Path, arm: str) -> None:
+    files = make(tmp_path, arm)
+    archive = files[-1]
+    original = archive.read_bytes()
+    rows = _read(archive)
+
+    def basis() -> dict[str, object]:
+        result = run(arm, files, "--replay-basis")
+        assert result.returncode == 0 and not result.stderr and "SECRET_UNSHARED" not in result.stdout
+        return cast(dict[str, object], json.loads(result.stdout))
+
+    before = basis()
+    assert before["schema"] == "jev-choice-replay-basis/v1"
+    assert before["comparison"] == json.loads(run(arm, files).stdout)
+    baseline = cast(dict[str, str], before["fingerprints"])
+
+    archive.write_bytes(_dump(list(reversed(rows))))
+    permuted = basis()
+    assert permuted["fingerprints"] == baseline
+    assert permuted["comparison"] != before["comparison"]
+
+    row = next(r for r in rows if r["utterance_id"] == "help")
+    observation = cast(dict[str, object], row["observation"])
+    alternate = cast(list[dict[str, object]], observation["candidates"])[1]
+    alternate["acoustic_score"] = 8000
+    archive.write_bytes(_dump(rows))
+    changed = basis()
+    scores = cast(dict[str, str], changed["fingerprints"])
+    assert scores["observation_cohort_sha256"] != baseline["observation_cohort_sha256"]
+    assert scores["choice_responses_sha256"] == baseline["choice_responses_sha256"]
+    report = cast(dict[str, object], changed["comparison"])
+    changed_case = next(r for r in cast(list[dict[str, object]], report["outcomes"]) if r["utterance_id"] == "help")
+    assert changed_case["choice"] == {"selected_rank": None, "choice_edits": None, "reason": "acoustic_guard"}
+
+    alternate["acoustic_score"] = 8700
+    row["choice_response"] = _choice("abstain")
+    archive.write_bytes(_dump(rows))
+    replies = cast(dict[str, str], basis()["fingerprints"])
+    assert replies["observation_cohort_sha256"] == baseline["observation_cohort_sha256"]
+    assert replies["choice_responses_sha256"] != baseline["choice_responses_sha256"]
+
+    archive.write_bytes(original)
+    assert basis() == before
+
+
+def test_replay_basis_refuses_nonfinite_extras_without_exposing_text(tmp_path: Path) -> None:
+    files = make(tmp_path, "nemo")
+    archive = files[-1]
+    archive.write_bytes(archive.read_bytes().replace(b'"ok": true', b'"ok": true,"SECRET_VALUE": 1e999', 1))
+    assert run("nemo", files).returncode == 0  # Existing successful output stays compatible.
+    result = run("nemo", files, "--replay-basis")
+    assert result.returncode == 2 and not result.stdout
+    assert "non-finite" in result.stderr and "SECRET" not in result.stderr

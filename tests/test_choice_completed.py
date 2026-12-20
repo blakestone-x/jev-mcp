@@ -49,6 +49,11 @@ def test_actual_direct_review_matches_explicit_capture_assembly_and_comparison(i
     assert cli("choice_assemble", "--manifest", index_file, "--output", cohort, "--allow-raw-text").returncode == 0
     archived = cli("choice_compare", *COMPARE, "--choice-replays", cohort)
     assert (archived.returncode, archived.stdout, archived.stderr) == (direct.returncode, direct.stdout, direct.stderr)
+    direct_basis = cli("choice_compare", *COMPARE, "--completed-cases", inputs / "completed-manifest.json",
+                       "--replay-basis")
+    archived_basis = cli("choice_compare", *COMPARE, "--choice-replays", cohort, "--replay-basis")
+    assert direct_basis.returncode == archived_basis.returncode == 0
+    assert direct_basis.stdout == archived_basis.stdout and not (direct_basis.stderr or archived_basis.stderr)
     report = json.loads(direct.stdout)
     assert report["choice"]["selected_utterances"] == 1 and report["choice"]["abstained_utterances"] == 1
     assert report["choice"]["selected_only"]["reference_words"] == 4
