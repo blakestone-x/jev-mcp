@@ -85,5 +85,10 @@ targets, and duplicate proposed targets, with no partial handoff.
 Use the same local case and reply the reviewer inspected. These checks
 bind the proposal to names, types, and options only, not descriptions,
 the actual files the reviewer saw, or who entered the decision. It is not an approved or importable mapping and never edits schemas or
-reads rows. The browser viewer still opens v1/v2 advisory reports, not this
-handoff.
+reads rows. To inspect the handoff in the same offline viewer, save the command's UTF-8
+JSON output and select **Open a local crosswalk receipt**. Or choose **Try
+fictional handoff** to see the same CLI-generated example without Python.
+The original Jev collisions stay visible above **Human proposals**, where a
+tentative target, explicit deferral, and unreviewed field are distinct.
+The viewer still accepts v1/v2 advisory reports and hides the human section
+when no handoff is supplied.

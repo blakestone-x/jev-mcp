@@ -25,9 +25,9 @@ section{margin:1.2rem 0}.section-head{margin-bottom:.7rem}.section-head p{margin
 <div class="tools">
   <div><label for="receipt">Open a local crosswalk receipt</label>
     <input id="receipt" type="file" accept=".json,application/json" aria-describedby="file-help"></div>
-  <div class="controls"><button id="demo" type="button">Try fictional example</button><button id="clear" type="button">Clear</button></div>
+  <div class="controls"><button id="demo" type="button">Try fictional example</button><button id="handoff-demo" type="button">Try fictional handoff</button><button id="clear" type="button">Clear</button></div>
 </div>
-<p id="file-help" class="small">Choose JSON produced by the crosswalk CLI (up to 64 KiB). No upload or storage.</p>
+<p id="file-help" class="small">Choose a crosswalk review or handoff JSON file from the CLI (up to 64 KiB). No upload or storage.</p>
 <p id="message" class="message" role="status"></p>
 <p id="empty" class="empty">No receipt loaded. Open one or try the fictional example.</p>
 <div id="review" hidden>
@@ -39,6 +39,12 @@ section{margin:1.2rem 0}.section-head{margin-bottom:.7rem}.section-head p{margin
     <div class="section-head"><h2 id="collision-title">Competing suggestions</h2><p class="intro">Resolve these before any mapping. The receipt chose no winner.</p></div>
     <p id="no-collisions" hidden>No suggestion collisions were recorded.</p>
     <ul id="collisions" class="cards" role="list"></ul>
+  </section>
+  <section id="human" hidden aria-labelledby="human-title">
+    <div class="section-head"><h2 id="human-title">Human proposals</h2>
+      <p class="intro">Recorded separately from the original suggestions. A proposal is not approval.</p></div>
+    <p id="human-empty" hidden>No source fields had reviewed options.</p>
+    <ul id="human-rows" class="cards" role="list"></ul>
   </section>
   <section aria-labelledby="fields-title">
     <div class="section-head"><h2 id="fields-title">All source fields</h2><p class="intro">Expand a row for its recorded evidence. Rows are shown in source order.</p></div>
@@ -133,10 +139,36 @@ section{margin:1.2rem 0}.section-head{margin-bottom:.7rem}.section-head p{margin
   ]
 }
 </script>
+<script type="application/json" id="handoff-fixture">
+{
+  "schema": "jev-fictional-header-handoff/v1",
+  "human_proposals": [
+    {
+      "source": "Desk date",
+      "status": "proposed_for_handoff",
+      "proposed_target": "requested_on"
+    },
+    {
+      "source": "Paper date",
+      "status": "proposed_for_handoff",
+      "proposed_target": "collected_on"
+    },
+    {
+      "source": "Loan notes",
+      "status": "deferred",
+      "proposed_target": null
+    }
+  ]
+}
+</script>
 <script>
 "use strict";
 const by = id => document.getElementById(id);
 const schemas = ["jev-fictional-header-crosswalk-review/v1", "jev-fictional-header-crosswalk-review/v2"];
+const handoffSchema = "jev-fictional-header-handoff/v1";
+const humanLabels = Object.freeze({
+  proposed_for_handoff: "Proposed for handoff", deferred: "Explicitly deferred", not_reviewed: "Not reviewed"
+});
 const labels = Object.freeze({
   exact_metadata_match: "Exact metadata match", exact_name_type_mismatch: "Name matches; type differs",
   unmapped: "Unmapped", pending_review: "Pending advice", advisory_abstained: "Recorded abstention",
@@ -197,6 +229,27 @@ function validate(receipt) {
   return {receipt, groups, v2};
 }
 
+function validateReceipt(document) {
+  if (document?.schema !== handoffSchema) return validate(document);
+  need(keys(document, ["schema", "advisory_review", "human_proposals"]));
+  const advisory = validate(document.advisory_review);
+  need(advisory.v2);
+  const eligible = advisory.receipt.rows.filter(row => row.evidence.reviewed_targets.length);
+  const proposals = document.human_proposals;
+  need(Array.isArray(proposals) && proposals.length === eligible.length);
+  const used = new Set();
+  proposals.forEach((row, index) => {
+    const field = eligible[index];
+    need(keys(row, ["source", "status", "proposed_target"]) && row.source === field.source
+      && typeof row.status === "string" && Object.hasOwn(humanLabels, row.status));
+    if (row.status === "proposed_for_handoff") {
+      need(field.evidence.reviewed_targets.includes(row.proposed_target) && !used.has(row.proposed_target));
+      used.add(row.proposed_target);
+    } else need(row.proposed_target === null);
+  });
+  return {...advisory, proposals};
+}
+
 function node(tag, text, className) {
   const item = document.createElement(tag);
   if (text !== undefined) item.textContent = text;
@@ -208,7 +261,7 @@ function fact(targetNode, label, value) {
   pair.append(node("dt", label), node("dd", value));
   targetNode.append(pair);
 }
-function show({receipt, groups, v2}, demo) {
+function show({receipt, groups, v2, proposals}, demo) {
   const collisions = [...groups.entries()].filter(([, rows]) => rows.length > 1);
   const summary = by("summary"), rowsNode = by("rows"), collisionsNode = by("collisions");
   for (const el of [summary, rowsNode, collisionsNode]) el.replaceChildren();
@@ -217,7 +270,8 @@ function show({receipt, groups, v2}, demo) {
   fact(summary, "Exact matches", String(receipt.rows.filter(r => r.status === "exact_metadata_match").length));
   by("source").textContent = (demo ? "Fictional CLI sample. " : "Local receipt. ") +
     (receipt.advisory === "recorded" ? "Recorded advisory results. " : "No advisory reply supplied. ") +
-    (v2 ? "Includes reviewed options and field types." : "Older receipt: options and types were not recorded.");
+    (v2 ? "Includes reviewed options and field types." : "Older receipt: options and types were not recorded.") +
+    (proposals ? " Includes a separate human proposal handoff." : "");
   by("no-collisions").hidden = collisions.length !== 0;
   for (const [name, rows] of collisions) {
     const item = node("li", undefined, "card collision"), title = node("h3");
@@ -226,6 +280,22 @@ function show({receipt, groups, v2}, demo) {
     for (const row of rows) list.append(node("li", row.source));
     item.append(title, list);
     collisionsNode.append(item);
+  }
+  by("human").hidden = proposals === undefined;
+  by("human-empty").hidden = !proposals || proposals.length !== 0;
+  const human = by("human-rows");
+  human.replaceChildren();
+  for (const row of proposals ?? []) {
+    const card = node("li", undefined, "card");
+    const title = node("h3");
+    title.append(node("code", row.source));
+    card.append(title, node("p", humanLabels[row.status], "small"));
+    if (row.proposed_target !== null) {
+      const proposal = node("p", "Tentative target: ");
+      proposal.append(node("code", row.proposed_target));
+      card.append(proposal);
+    }
+    human.append(card);
   }
   for (const row of receipt.rows) {
     const item = node("li"), details = node("details"), title = node("summary"), facts = node("dl");
@@ -251,15 +321,16 @@ function show({receipt, groups, v2}, demo) {
 
 let generation = 0;
 function reset(message = "", error = false) {
-  for (const id of ["summary", "rows", "collisions"]) by(id).replaceChildren();
+  for (const id of ["summary", "rows", "collisions", "human-rows"]) by(id).replaceChildren();
   by("source").textContent = "";
+  by("human").hidden = true;
   by("review").hidden = true;
   by("empty").hidden = false;
   by("message").dataset.error = String(error);
   by("message").textContent = message;
 }
 function reject() {
-  reset("Could not open this receipt. Choose a valid UTF-8 crosswalk v1 or v2 JSON file up to 64 KiB.", true);
+  reset("Could not open this receipt. Choose a valid UTF-8 crosswalk review or handoff JSON file up to 64 KiB.", true);
 }
 by("clear").addEventListener("click", () => {
   generation++;
@@ -267,13 +338,19 @@ by("clear").addEventListener("click", () => {
   reset("Receipt cleared.");
   by("receipt").focus();
 });
-by("demo").addEventListener("click", () => {
+function openExample(id) {
   generation++;
   by("receipt").value = "";
   reset();
-  try { show(validate(JSON.parse(by("fixture").textContent)), true); }
-  catch { reject(); }
-});
+  try {
+    const receipt = JSON.parse(by(id).textContent);
+    // The fictional handoff and advisory-only examples share the same v2 evidence.
+    if (id === "handoff-fixture") receipt.advisory_review = JSON.parse(by("fixture").textContent);
+    show(validateReceipt(receipt), true);
+  } catch { reject(); }
+}
+by("demo").addEventListener("click", () => openExample("fixture"));
+by("handoff-demo").addEventListener("click", () => openExample("handoff-fixture"));
 by("receipt").addEventListener("change", async event => {
   const id = ++generation, file = event.currentTarget.files[0];
   event.currentTarget.value = "";
@@ -284,7 +361,7 @@ by("receipt").addEventListener("change", async event => {
     const raw = await file.arrayBuffer();
     if (id !== generation) return;
     need(raw.byteLength <= 65536);
-    show(validate(JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(raw))), false);
+    show(validateReceipt(JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(raw))), false);
   } catch {
     if (id === generation) reject();
   }

@@ -217,3 +217,16 @@ def test_human_choices_follow_source_names_not_question_ordinals(tmp_path: Path)
         {"source": "Paper date", "status": "proposed_for_handoff", "proposed_target": "collected_on"},
         {"source": "Desk date", "status": "proposed_for_handoff", "proposed_target": "requested_on"},
     ]
+
+
+def test_embedded_browser_handoff_is_actual_cli_output() -> None:
+    result = run(HERE / "fictional.json", "--reply", HERE / "scripted-choice.json",
+                 "--human-review", HERE / "human-review.json")
+    assert (result.returncode, result.stderr) == (0, b"")
+    page = (HERE / "evidence.html").read_text(encoding="utf-8")
+    marker = '<script type="application/json" id="handoff-fixture">'
+    embedded = json.loads(page.split(marker, 1)[1].split("</script>", 1)[0])
+    assert set(embedded) == {"schema", "human_proposals"}
+    advice_marker = '<script type="application/json" id="fixture">'
+    embedded["advisory_review"] = json.loads(page.split(advice_marker, 1)[1].split("</script>", 1)[0])
+    assert embedded == json.loads(result.stdout)
