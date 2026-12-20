@@ -101,3 +101,31 @@ rejects the empty input and writes no HTML. Alternatively pass
 dependencies. Its header, slot cards, counts, and ordered history present the
 reducer's exported fields. A receipt is not authenticated merely because it
 fits the display contract.
+
+## Compare the release gate with a slot-only baseline
+
+```sh
+python3 -S examples/photo-retake/compare.py examples/photo-retake/fictional.json
+```
+
+The diagnostic runs the **same bounded, ordered fictional events** through
+the existing gate and a deliberately permissive comparison: the latest
+unique completed reply changes readiness by slot, without checking which
+attempt is current. Both clear their slot on capture; duplicate replies
+and timeouts supply no new verdict. Invalid or conflicting evidence is
+rejected before any differential report is emitted. This is not an
+alternate release policy to use in production.
+
+In the checked-in example, **event 6** makes the slot-only baseline mark
+label ready using a reply for **label-a**, while the bound gate holds the
+current **label-b**. The duplicate and timeout do not create another
+unsupported ready event. The discrepancy persists for **5 event frames**,
+but both runs still finish unready overall. This is why a final ready
+flag alone misses an unsupported slot release. Event frames are snapshots
+after input events, not elapsed time. The withheld-ready list covers the
+opposite divergence, where only the bound gate considers a slot ready.
+
+“Unsupported” means baseline-only readiness relative to the fixture gate,
+not a judgment about any photo, visual quality, or equipment safety. This
+report is CLI-only; the existing viewer still renders the unchanged
+authoritative single-run receipt.

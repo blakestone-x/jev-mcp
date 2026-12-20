@@ -57,7 +57,15 @@ class Attempt:
     timed_out: bool = False
 
 
-def replay(document):
+def attempt_status(attempt):
+    if attempt is None:
+        return "missing", "no_capture"
+    if attempt.verdict is None:
+        return "pending", "timeout" if attempt.timed_out else "awaiting_reply"
+    return VERDICTS[attempt.verdict]
+
+
+def replay(document, *, observe=None):
     require(isinstance(document, dict) and set(document) ==
             {"schema", "source", "rubric", "slots", "events"}, "invalid fixture fields")
     require(document["schema"] == INPUT and document["source"] == "fictional",
@@ -81,16 +89,15 @@ def replay(document):
         trace.append({"index": index, "event": event["type"], "slot": event["slot"],
                       "attempt": event["attempt"], "disposition": disposition,
                       "recorded_verdict": event.get("verdict")})
+        if observe is not None:
+            ready_slots = frozenset(slot for slot, attempt_id in current.items()
+                                    if attempt_status(attempts.get(attempt_id))[0] == "ready")
+            observe(index, event, disposition, ready_slots)
 
     rows = []
     for slot, attempt_id in current.items():
         attempt = attempts.get(attempt_id)
-        if attempt is None:
-            status, reason = "missing", "no_capture"
-        elif attempt.verdict is None:
-            status, reason = "pending", "timeout" if attempt.timed_out else "awaiting_reply"
-        else:
-            status, reason = VERDICTS[attempt.verdict]
+        status, reason = attempt_status(attempt)
         rows.append({"slot": slot, "attempt": attempt_id,
                      "asset": attempt.asset if attempt else None,
                      "status": status, "reason": reason})
