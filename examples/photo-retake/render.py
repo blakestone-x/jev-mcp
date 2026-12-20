@@ -6,6 +6,10 @@ import sys
 from html import escape
 from pathlib import Path
 
+from replay import MAX_SLOTS, key
+
+MAX_DIFFERENTIAL_BYTES = 512 * 1024
+DIFFERENTIAL = "jev-photo-retake-differential/v1"
 MAX_BYTES = 192 * 1024
 SCHEMA = "jev-photo-retake-result/v1"
 STATES = {
@@ -206,22 +210,193 @@ def render(receipt):
 """
 
 
+def differential(receipt):
+    """Check receipt structure and summary arithmetic, not the underlying policy."""
+    require(isinstance(receipt, dict) and set(receipt) == {
+        "schema", "source", "baseline", "event_count", "unsupported_ready_events",
+        "unsupported_ready_frames", "differing_run_ready_frames", "final", "differences",
+    })
+    require(receipt["schema"] == DIFFERENTIAL and receipt["source"] == "fictional"
+            and receipt["baseline"] == "latest-unique-reply-by-slot")
+    total = receipt["event_count"]
+    keys = ("unsupported_ready_events", "unsupported_ready_frames", "differing_run_ready_frames")
+    require(count(total) and all(count(receipt[k]) and receipt[k] <= total for k in keys))
+    final, rows = receipt["final"], receipt["differences"]
+    require(isinstance(final, dict) and set(final) == {
+        "baseline_ready_slots", "gated_ready_slots", "baseline_run_ready", "gated_run_ready",
+    })
+    baseline = slot_list(final["baseline_ready_slots"])
+    gated = slot_list(final["gated_ready_slots"])
+    require(len(baseline | gated) <= MAX_SLOTS)
+    require(isinstance(rows, list) and len(rows) <= total)
+    index = starts = frames = whole = 0
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == {
+            "event_index", "event", "slot", "event_attempt", "current_attempt", "reply",
+            "gated_event_disposition", "new_unsupported_ready_slots", "unsupported_ready_slots",
+            "withheld_ready_slots", "baseline_run_ready", "gated_run_ready",
+        })
+        require(count(row["event_index"]) and index < row["event_index"] <= total)
+        index = row["event_index"]
+        label(row["event"], EVENTS)
+        label(row["gated_event_disposition"], DISPOSITIONS)
+        require(all(key(row[k]) for k in ("slot", "event_attempt", "current_attempt")))
+        require(key(row["reply"]) if row["event"] == "reply" else row["reply"] is None)
+        new = slot_list(row["new_unsupported_ready_slots"])
+        added = slot_list(row["unsupported_ready_slots"])
+        withheld = slot_list(row["withheld_ready_slots"])
+        require((added or withheld) and not added & withheld and new <= added
+                and len(added | withheld) <= MAX_SLOTS)
+        check_ready_pair(row, added, withheld)
+        starts += bool(new)
+        frames += bool(added)
+        whole += row["baseline_run_ready"] != row["gated_run_ready"]
+    require((starts, frames, whole) == tuple(receipt[k] for k in keys))
+    check_ready_pair(final, baseline - gated, gated - baseline)
+    ends_differently = baseline != gated
+    require(ends_differently == (bool(rows) and index == total))
+    if ends_differently:
+        require(set(rows[-1]["unsupported_ready_slots"]) == baseline - gated
+                and set(rows[-1]["withheld_ready_slots"]) == gated - baseline
+                and all(rows[-1][k] == final[k] for k in ("baseline_run_ready", "gated_run_ready")))
+    return comparison_html(receipt)
+
+
+def slot_list(value):
+    require(isinstance(value, list) and len(value) <= MAX_SLOTS
+            and all(key(s) for s in value) and value == sorted(set(value)))
+    return set(value)
+
+
+def check_ready_pair(row, added, withheld):
+    baseline, gated = row["baseline_run_ready"], row["gated_run_ready"]
+    require(type(baseline) is bool and type(gated) is bool)
+    require(not (baseline and withheld) and not (gated and added))
+    require(baseline == gated or (added if baseline else withheld))
+
+
+def slots_text(slots):
+    return ", ".join(f"<code>{escape(slot)}</code>" for slot in slots) or "None"
+
+
+def full_state(ready):
+    return "All required slots ready" if ready else "Not all required slots ready"
+
+
+def difference_row(row):
+    index = row["event_index"]
+    event = EVENTS[row["event"]]
+    disposition = DISPOSITIONS[row["gated_event_disposition"]]
+    reply = f"""<dt>Reply</dt><dd><code>{field(row["reply"])}</code></dd>""" if row["reply"] else ""
+    return f"""<li class="event" id="event-{index}" tabindex="-1">
+      <span class="sequence" aria-hidden="true">#{index:02d}</span>
+      <div><h3>Event {index} · {event}</h3>
+        <p class="detail">Affected slot: <code>{escape(row['slot'])}</code></p>
+        <dl class="identity">
+          <dt>Event attempt</dt><dd><code>{field(row['event_attempt'])}</code></dd>
+          <dt>Active attempt</dt><dd><code>{field(row['current_attempt'])}</code></dd>
+          {reply}
+        </dl>
+        <p><strong>Gated handling</strong>{disposition}</p>
+      </div>
+      <div class="effect"><dl class="identity">
+        <dt>New unsupported ready slots</dt><dd>{slots_text(row['new_unsupported_ready_slots'])}</dd>
+        <dt>All unsupported ready slots</dt><dd>{slots_text(row['unsupported_ready_slots'])}</dd>
+        <dt>Ready only in gated replay</dt><dd>{slots_text(row['withheld_ready_slots'])}</dd>
+      </dl><p class="detail">
+        Slot-only: {full_state(row['baseline_run_ready'])}.<br>
+        Gated: {full_state(row['gated_run_ready'])}.
+      </p></div>
+    </li>"""
+
+
+def comparison_html(report):
+    rows, final = report["differences"], report["final"]
+    first = next((row for row in rows if row["new_unsupported_ready_slots"]), None)
+    finding = "No unsupported ready slots began"
+    jump = ""
+    if first:
+        finding = f"First unsupported readiness: event {first['event_index']}"
+        jump = f"""<p><a href="#event-{first['event_index']}">Inspect event {first['event_index']}</a></p>"""
+    history = ('<ol class="events" role="list">' + "\n".join(map(difference_row, rows)) + "</ol>"
+               if rows else "<p>No slot readiness differences were recorded.</p>")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+ content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Photo retake comparison · Fictional Jev example</title>
+<style>{STYLE}
+.event h3{{font-size:1rem;margin:0}}.event .identity{{margin:.45rem 0}}.event:target{{outline:3px solid var(--focus);
+outline-offset:-3px}}.totals{{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}}</style>
+</head>
+<body>
+<a class="skip" href="#differences">Skip to differing events</a>
+<main>
+<header class="hero">
+  <div>
+    <p class="eyebrow">Jev examples / Fictional offline comparison</p>
+    <h1>Photo retake comparison</h1>
+    <p class="intro">Both paths saw the same ordered events. The slot-only baseline accepts replies
+      by slot; the gated replay checks which attempt the reply belongs to.</p>
+  </div>
+  <div class="reader-card"><p class="eyebrow">Review finding</p><strong>{finding}</strong>{jump}</div>
+</header>
+<nav aria-label="Report sections"><a href="#overview">Comparison summary</a>
+  <a href="#differences">Differing events</a></nav>
+<section id="overview" tabindex="-1" aria-labelledby="overview-heading">
+  <h2 id="overview-heading">Comparison summary</h2>
+  <p class="sub">Unsupported means the slot-only baseline marked a slot ready but the gated replay did not.
+    Snapshots are counted after events, not in seconds.</p>
+  <dl class="totals">
+    <div><dt>Recorded events</dt><dd>{report['event_count']}</dd></div>
+    <div><dt>Events starting unsupported readiness</dt><dd>{report['unsupported_ready_events']}</dd></div>
+    <div><dt>Snapshots with unsupported readiness</dt><dd>{report['unsupported_ready_frames']}</dd></div>
+    <div><dt>Snapshots disagreeing on whole-run readiness</dt><dd>{report['differing_run_ready_frames']}</dd></div>
+  </dl>
+  <ul class="cards" role="list">
+    <li class="card"><h3>Slot-only baseline at end</h3><strong>{full_state(final['baseline_run_ready'])}</strong>
+      <dl class="identity"><dt>Ready slots</dt><dd>{slots_text(final['baseline_ready_slots'])}</dd></dl></li>
+    <li class="card"><h3>Attempt-gated replay at end</h3><strong>{full_state(final['gated_run_ready'])}</strong>
+      <dl class="identity"><dt>Ready slots</dt><dd>{slots_text(final['gated_ready_slots'])}</dd></dl></li>
+  </ul>
+</section>
+<section id="differences" tabindex="-1" aria-labelledby="differences-heading">
+  <h2 id="differences-heading">Differing events</h2>
+  <p class="sub">Only snapshots with a slot readiness difference are shown.
+    A difference can persist through later events that did not cause it.</p>
+  {history}
+</section>
+<footer>Static display of a supplied fictional comparison. No photos, model calls, or real approval.
+  Receipt consistency is not proof of origin.</footer>
+</main>
+</body>
+</html>
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("result", type=Path, nargs="?", help="local reducer JSON; default reads stdin")
+    parser.add_argument("result", type=Path, nargs="?", help="local receipt JSON; default reads stdin")
+    parser.add_argument("--differential", action="store_true", help="render a fictional compare.py receipt")
     args = parser.parse_args()
+    limit = MAX_DIFFERENTIAL_BYTES if args.differential else MAX_BYTES
     try:
         if args.result is None:
-            data = sys.stdin.buffer.read(MAX_BYTES + 1)
+            data = sys.stdin.buffer.read(limit + 1)
         else:
             require(args.result.is_file())
             with args.result.open("rb") as stream:
-                data = stream.read(MAX_BYTES + 1)
-        require(len(data) <= MAX_BYTES)
-        html = render(json.loads(data.decode("utf-8"), object_pairs_hook=unique))
+                data = stream.read(limit + 1)
+        require(len(data) <= limit)
+        receipt = json.loads(data.decode("utf-8"), object_pairs_hook=unique)
+        html = differential(receipt) if args.differential else render(receipt)
         encoded = html.encode("utf-8")
     except (OSError, ValueError, RecursionError):
-        print("INVALID: expected a valid bounded fictional reducer result", file=sys.stderr)
+        kind = "comparison receipt" if args.differential else "reducer result"
+        print(f"INVALID: expected a valid bounded fictional {kind}", file=sys.stderr)
         return 2
     sys.stdout.buffer.write(encoded)
     return 0

@@ -94,3 +94,43 @@ class DifferentialTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (2, b""))
         self.assertIn(b"event 10: attempt binding mismatch", result.stderr)
         self.assertNotIn(b"SECRET", result.stderr)
+
+    def test_existing_differential_receipt_renders_without_replaying(self):
+        result = self.render(run(self.source).stdout)
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        for text in (b"Inspect event 6", b'href="#event-6"', b'id="event-6"',
+                     b"reply-late-label-a", b"label-a", b"label-b",
+                     b"Snapshots disagreeing on whole-run readiness</dt><dd>0", b"not proof of origin"):
+            self.assertIn(text, result.stdout)
+        self.assertNotIn(b"<script", result.stdout)
+        self.assertNotIn(b"asset-", result.stdout)
+
+    def test_renderer_reports_no_differences_without_a_broken_event_link(self):
+        self.document["events"] = [e for e in self.document["events"] if e.get("reply") != "reply-late-label-a"]
+        report = self.change()
+        self.assertEqual(report.returncode, 0)
+        result = self.render(report.stdout)
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertIn(b"No slot readiness differences were recorded.", result.stdout)
+        self.assertNotIn(b' href="#event-', result.stdout)
+
+    def test_renderer_rejects_wrong_or_contradictory_receipt_without_partial_html(self):
+        report = json.loads(run(self.source).stdout)
+        wrong = (HERE / "fictional-result.json").read_bytes()
+        duplicate = b'{"schema":0,' + json.dumps(report).encode()[1:]
+        malformed = [wrong, duplicate, b'\xff', b' ' * (512 * 1024 + 1)]
+        for field, value in (("unsupported_ready_events", 2), ("event_count", True),
+                             ("differing_run_ready_frames", 1), ("source", "not-fictional")):
+            malformed.append(json.dumps({**report, field: value}).encode())
+        report["differences"][-1]["event_index"] = 9
+        malformed.append(json.dumps(report).encode())
+        for packet in malformed:
+            with self.subTest(size=len(packet)):
+                result = self.render(packet)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+                self.assertIn(b"INVALID: expected a valid bounded fictional comparison receipt", result.stderr)
+
+    @staticmethod
+    def render(data):
+        return subprocess.run([sys.executable, "-B", "-S", HERE / "render.py", "--differential"],
+                              input=data, capture_output=True, timeout=10)

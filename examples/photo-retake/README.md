@@ -126,6 +126,23 @@ after input events, not elapsed time. The withheld-ready list covers the
 opposite divergence, where only the bound gate considers a slot ready.
 
 “Unsupported” means baseline-only readiness relative to the fixture gate,
-not a judgment about any photo, visual quality, or equipment safety. This
-report is CLI-only; the existing viewer still renders the unchanged
-authoritative single-run receipt.
+not a judgment about any photo, visual quality, or equipment safety.
+
+To read the same receipt in a browser, create a static local HTML file
+from the repository root (use a new filename; shell redirection can
+overwrite it):
+
+```sh
+python3 -S examples/photo-retake/compare.py examples/photo-retake/fictional.json |
+  python3 -S examples/photo-retake/render.py --differential > retake-comparison.html
+```
+
+Use a shell that preserves UTF-8 bytes (for example, bash or Command
+Prompt with `python` in place of `python3`, with the pipe on one line).
+Open `retake-comparison.html` locally and follow **Inspect event 6**.
+The page separates the reply's original attempt from the active attempt,
+new discrepancies from persistent ones, and slot readiness from whole-run
+readiness. It validates and displays the comparison receipt; it does not
+replay the events or certify the receipt's origin. It needs no browser
+scripts, network, or SDK. The original single-run renderer still works
+without `--differential`.
