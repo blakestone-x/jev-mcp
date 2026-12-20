@@ -419,6 +419,11 @@ def _validate_choice_answer(choice: ChoiceAnswerData, allowed: Collection[str]) 
     # A sparse distribution is valid, but every reported option must have been offered.
     if choice.choice not in allowed or any(key not in allowed for key in choice.probabilities):
         raise InvalidToolResponseError()
+    # The SDK labels the selected option as the highest-probability choice.
+    # If its probability was omitted, there is nothing to compare. Ties are valid.
+    selected = choice.probabilities.get(choice.choice)
+    if selected is not None and any(p > selected for p in choice.probabilities.values()):
+        raise InvalidProviderAnswerError()
 
 
 def _validate_score_answer(score: ScoreAnswerData, levels: Collection[object]) -> None:

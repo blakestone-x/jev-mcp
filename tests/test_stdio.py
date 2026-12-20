@@ -415,3 +415,93 @@ finally:
                             assert answer["agreement"] is True and answer["alternate_choice"] == label
 
     asyncio.run(check())
+
+
+def test_choice_receipt_rejects_a_reported_winner_below_an_alternative() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        launch = """
+import json
+import socket
+import sys
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+def no_network(event, args):
+    if event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
+        raise AssertionError("DNS not permitted")
+    if event in ("socket.connect", "socket.sendto"):
+        address = args[1]
+        if (sys.platform != "win32" or not isinstance(address, tuple)
+                or address[0] not in ("127.0.0.1", "::1")):
+            raise AssertionError("network not permitted")
+sys.addaudithook(no_network)
+
+def transport(request):
+    assert request.url.host == "jev-offline.invalid"
+    body = json.loads(request.content)
+    state = body["state"]
+    scenario = state if isinstance(state, str) else state["query"]
+    probabilities = {"hold": 0.9, "route": 0.1}
+    if scenario == "tied":
+        probabilities = {"hold": 0.5, "route": 0.5}
+    elif scenario == "sparse":
+        probabilities = {"hold": 0.3}
+    has_exists = "exists" in body["questions"]
+    selected = "route"
+    if scenario == "contradiction only at finalist":
+        ids = list(state["candidates"])
+        selected = ids[0]
+        # Window replies are internally sound; only the final comparison disagrees.
+        probabilities = {selected: 0.98} if has_exists else {selected: 0.1, ids[1]: 0.9}
+    answers = {"choice": {"type": "choice", "choice": selected,
+                          "confidence": 0.98, "probabilities": probabilities}}
+    if has_exists:
+        answers["exists"] = {"type": "noul", "noul": 0.95}
+    return httpx2.Response(200, json={"model": "fictional", "answers": answers,
+                                     "usage": {"input_tokens": 1, "output_tokens": 0}})
+
+with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) as http, TypeSafeClient(
+        api_key="fictional-only", base_url="https://jev-offline.invalid",
+        retry=RetryPolicy(max_retries=0), http_client=http) as sdk:
+    gateway = JevClient(client=sdk)
+    server.get_client = lambda: gateway
+    main()
+"""
+        parameters = StdioServerParameters(command=sys.executable, args=["-c", launch],
+                                           cwd=str(REPO_ROOT), env=environment)
+        labels = {"hold": "Send to review", "route": "Send to normal queue"}
+        async with stdio_client(parameters) as (read_stream, write_stream):
+            session = ClientSession(read_stream, write_stream)
+            async with session:
+                await session.initialize()
+                cases: list[tuple[str, dict[str, object]]] = [
+                    ("jev_classify", {"state": "contradiction", "labels": labels, "add_other": False}),
+                    ("jev_ask", {"state": "contradiction",
+                                 "questions": {"choice": {"type": "choice", "criteria": labels}}}),
+                    ("jev_match", {"query": "contradiction", "candidates": labels}),
+                    ("jev_match", {"query": "contradiction only at finalist", "window": 20,
+                                   "candidates": {f"item-{i}": f"Item {i}" for i in range(21)}}),
+                ]
+                for tool, args in cases:
+                    result = await session.call_tool(tool, args)
+                    assert result.is_error is False
+                    assert result.structured_content == json.loads(_text_result(result))
+                    assert result.structured_content == {
+                        "ok": False, "status": 502, "error": "TypeSafe API response invalid",
+                    }
+                for scenario, expected in (("tied", {"hold": 0.5, "route": 0.5}), ("sparse", {"hold": 0.3})):
+                    result = await session.call_tool(
+                        "jev_classify", {"state": scenario, "labels": labels, "add_other": False},
+                    )
+                    envelope = _as_object(result.structured_content)
+                    assert envelope["ok"] is True
+                    answer = _as_object(envelope["answers"])
+                    assert answer["choice"] == "route"
+                    assert answer["probabilities"] == expected
+
+    asyncio.run(check())
