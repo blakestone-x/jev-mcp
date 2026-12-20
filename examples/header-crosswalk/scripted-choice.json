@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "answers": {
+    "column_2": {"type": "choice", "choice": "collected_on", "confidence": 0.8,
+                 "probabilities": {"collected_on": 0.8, "requested_on": 0.1, "abstain": 0.1}},
+    "column_3": {"type": "choice", "choice": "collected_on", "confidence": 0.7,
+                 "probabilities": {"collected_on": 0.7, "requested_on": 0.2, "abstain": 0.1}},
+    "column_4": {"type": "choice", "choice": "return_notes", "confidence": 0.9,
+                 "probabilities": {"return_notes": 0.9, "abstain": 0.1}}
+  }
+}

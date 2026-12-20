@@ -1,0 +1,41 @@
+# Review a header crosswalk before importing a table
+
+A fictional tool library received a loan-desk export with two differently
+named date fields. A proposed crosswalk maps both to `collected_on`. That's
+not two approvals: a reviewer has to resolve the collision. A separate
+same-name fee field is text in one schema and numeric in the other; Jev
+does not get to reinterpret it.
+
+Using Python 3.10+ from the Jev repo root:
+
+```sh
+python -B -S examples/header-crosswalk/crosswalk.py examples/header-crosswalk/fictional.json --request
+python -B -S examples/header-crosswalk/crosswalk.py examples/header-crosswalk/fictional.json --reply examples/header-crosswalk/scripted-choice.json
+```
+
+The first command prints arguments for the existing `jev_ask` tool. It puts
+only unresolved fields with explicitly reviewed candidates into Choice
+questions. The second reads a scripted application reply. It reports:
+
+- `item_id`: an exact metadata match, left out of Jev.
+- `Desk date` and `Paper date`: both suggestions collide on `collected_on`.
+- `Loan notes`: one suggestion for a reviewer, not a confirmed mapping.
+- `Extra`: unmapped; no candidate was authorized.
+- `replacement_fee`: exact name but mismatched type, left out of Jev.
+
+Without `--reply`, suggestions remain pending. A recorded abstention is
+separate from a pending or collided suggestion. A reply inventing a target,
+answering for a locked field, or missing a requested answer exits **2** with
+no report. Exit **0** means a review report was produced, not approval.
+The existing `jev_ask` server validates the typed provider response; this
+illustration consumes only Choice type and selection, not confidence.
+It associates saved choices by question/option membership; it cannot tell
+which request or model originally produced a reply.
+
+This is a header-only example, not a full
+[Frictionless Table Schema v1 validator](https://specs.frictionlessdata.io/table-schema/).
+It reads just the bounded `fields` subsets in the fixture (`name`, explicit
+basic `type`, optional `title` and `description`). Neither command reads cell
+values, sends a request, applies casts or mappings, or modifies files.
+Tools such as [OpenRefine](https://openrefine.org/docs/manual/columnediting)
+already edit columns; this example prepares a local review without editing.

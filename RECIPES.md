@@ -682,3 +682,9 @@ The [fictional Decision Delta handoff](examples/decision-delta-review/README.md)
 shows how an existing deterministic gate can stay blocked when recorded Jev
 Choice advice agrees, disagrees, or is unavailable. The advisory suggests
 a human review queue; it does not release any work or dispatch a request.
+
+## Review ambiguous table headers without importing rows
+
+The [fictional header crosswalk](examples/header-crosswalk/README.md) prepares
+a Jev Choice from reviewed Table Schema metadata. See why two individually
+plausible suggestions still need review when they name the same target.

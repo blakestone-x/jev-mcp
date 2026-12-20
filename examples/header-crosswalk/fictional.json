@@ -1,0 +1,23 @@
+{
+  "schema": "jev-fictional-header-crosswalk/v1",
+  "source": {"fields": [
+    {"name": "item_id", "type": "string"},
+    {"name": "Desk date", "type": "date", "description": "The date copied from the loan desk slip."},
+    {"name": "Paper date", "type": "date", "description": "The date on the handoff slip."},
+    {"name": "Loan notes", "type": "string", "description": "Freeform notes about the returned tool."},
+    {"name": "Extra", "type": "string"},
+    {"name": "replacement_fee", "type": "string"}
+  ]},
+  "target": {"fields": [
+    {"name": "item_id", "type": "string"},
+    {"name": "requested_on", "type": "date", "description": "Date a member requested a tool."},
+    {"name": "collected_on", "type": "date", "description": "Date a member picked up a tool."},
+    {"name": "return_notes", "type": "string", "description": "Notes taken upon return."},
+    {"name": "replacement_fee", "type": "number"}
+  ]},
+  "reviewed_candidates": {
+    "Desk date": ["requested_on", "collected_on"],
+    "Paper date": ["requested_on", "collected_on"],
+    "Loan notes": ["return_notes"]
+  }
+}
