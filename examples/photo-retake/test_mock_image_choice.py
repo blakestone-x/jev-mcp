@@ -41,6 +41,56 @@ class MockImageChoiceTest(unittest.TestCase):
         self.assertEqual((unexpected.returncode, unexpected.stdout), (2, b""))
         self.assertNotIn(b"anything.png", unexpected.stderr)
 
+    def test_cli_with_no_os_uname_still_withholds_hostname_and_blocks_dns(self):
+        script = """
+import os
+import platform
+import runpy
+import socket
+import sys
+
+if hasattr(os, "uname"):
+    del os.uname
+platform._uname_cache = None
+sys.path.insert(0, sys.argv[1])
+blocked = []
+def track(event, _):
+    if event == "socket.gethostname":
+        blocked.append(event)
+sys.addaudithook(track)
+try:
+    sys.argv = [sys.argv[2]]
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except SystemExit as outcome:
+    if outcome.code != 0:
+        raise
+assert blocked, "platform fallback did not exercise hostname handling"
+try:
+    socket.gethostname()
+except OSError:
+    pass
+else:
+    raise AssertionError("hostname was disclosed")
+try:
+    socket.getaddrinfo("jev-offline.invalid", 443)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("DNS was not blocked")
+try:
+    socket.socket()
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("socket creation was not blocked")
+"""
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", script, HERE, HERE / "mock_image_choice.py"],
+            capture_output=True, timeout=10,
+        )
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertEqual(json.loads(result.stdout), json.loads((HERE / "fictional-result.json").read_bytes()))
+
     def test_out_of_enum_and_wrong_question_id_are_not_verdicts(self):
         import httpx2
 

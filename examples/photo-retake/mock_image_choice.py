@@ -134,17 +134,22 @@ def exercise():
     return replay({**source, "events": events})
 
 
+def deny_network(event, _):
+    if event == "socket.gethostname":
+        # Without os.uname (Windows), platform uses gethostname at SDK
+        # import and falls back on OSError. Do not disclose the hostname.
+        raise OSError("hostname withheld for the mock demo")
+    if event.startswith("socket."):
+        raise RuntimeError("network disabled for the mock demo")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     _, unknown = parser.parse_known_args()
     if unknown:
         parser.error("this fixture-only demo accepts no input files or options")
 
-    def no_network(event, _):
-        if event.startswith("socket."):
-            raise RuntimeError("network disabled for the mock demo")
-
-    sys.addaudithook(no_network)
+    sys.addaudithook(deny_network)
     try:
         require(version("typesafe-sdk") == "0.7.6", "demo requires the already-installed TypeSafe SDK 0.7.6")
         result = exercise()
