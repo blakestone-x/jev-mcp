@@ -978,7 +978,9 @@ def jev_match(
     original window score) >= 0.70 and final confidence >= 0.50.
     ``best_window_index`` (zero-based) and ``best_window_confidence`` trace
     the original choice before reranking. Both are null on abstention.
-    ``abstain_probability`` is null if the choice did not report a probability for "none". The
+    ``abstain_probability`` is null if the choice did not report a probability for "none".
+    When every window abstains in a multi-window call, no final Choice was made:
+    ``abstain_probability`` is null and ``top3`` is empty. The
     default est_cost_usd uses the published early-access input price and may change.
     """
 
@@ -1037,14 +1039,15 @@ def jev_match(
                 windows_total=len(windows),
             )
 
-        source_match = max(window_matches, key=lambda match: match.exists)
         finalist_candidates: dict[str, str] = {}
         for match in window_matches:
             selected = _selected_candidate(match.choice, match.candidates)
             if selected is not None:
                 finalist_candidates[selected] = match.candidates[selected]
 
-        if len(window_matches) > 1 and finalist_candidates:
+        if len(window_matches) == 1:
+            final_choice, final_candidates = window_matches[0].choice, window_matches[0].candidates
+        elif finalist_candidates:
             final_choice, final_candidates = _final_match_choice(
                 client,
                 request.query,
@@ -1055,19 +1058,16 @@ def jev_match(
                 windows_completed=len(window_matches),
                 windows_total=len(windows),
             )
-            if final_choice is None:
-                selected = None
-                confidence = None
-                top3 = []
-            else:
-                selected = _selected_candidate(final_choice, final_candidates)
-                confidence = final_choice.confidence if selected is not None else None
-                top3 = _top3(final_choice, final_candidates)
         else:
-            final_choice = source_match.choice
-            selected = _selected_candidate(final_choice, source_match.candidates)
+            # Every window abstained. None supplies a cross-window Choice.
+            final_choice, final_candidates = None, {}
+
+        if final_choice is None:
+            selected, confidence, top3 = None, None, []
+        else:
+            selected = _selected_candidate(final_choice, final_candidates)
             confidence = final_choice.confidence if selected is not None else None
-            top3 = _top3(final_choice, source_match.candidates)
+            top3 = _top3(final_choice, final_candidates)
 
         abstain_probability = final_choice.probabilities.get("none") if final_choice is not None else None
         exists = max(match.exists for match in window_matches)

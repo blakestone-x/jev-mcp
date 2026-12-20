@@ -505,3 +505,90 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                     assert answer["probabilities"] == expected
 
     asyncio.run(check())
+
+
+def test_match_distinguishes_window_abstention_from_actual_final_choice() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        launch = """
+import json
+import socket
+import sys
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+def no_network(event, args):
+    if event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
+        raise AssertionError("DNS not permitted")
+    if event in ("socket.connect", "socket.sendto"):
+        address = args[1]
+        if (sys.platform != "win32" or not isinstance(address, tuple)
+                or address[0] not in ("127.0.0.1", "::1")):
+            raise AssertionError("network not permitted")
+sys.addaudithook(no_network)
+
+def transport(request):
+    assert request.url.host == "jev-offline.invalid"
+    body = json.loads(request.content)
+    state = body["state"]
+    ids = list(state["candidates"])
+    first, second = ids[0], ids[-1]
+    initial = "exists" in body["questions"]
+    select_finalists = state["query"] == "final choice abstains"
+    selected = first if select_finalists and initial else "none"
+    confidence = 0.8 if selected != "none" else (0.7 if initial else 0.85)
+    probabilities = {selected: confidence}
+    if selected == "none":
+        probabilities[second] = round(1 - confidence, 2)
+    answers = {"choice": {"type": "choice", "choice": selected,
+                          "confidence": confidence, "probabilities": probabilities}}
+    if initial:
+        answers["exists"] = {"type": "noul", "noul": 0.35 if first == "item-0" else 0.95}
+    elif not select_finalists:
+        raise AssertionError("no final request without finalists")
+    return httpx2.Response(200, json={"model": "fictional", "answers": answers,
+                                     "usage": {"input_tokens": 1, "output_tokens": 0}})
+
+with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) as http, TypeSafeClient(
+        api_key="fictional-only", base_url="https://jev-offline.invalid",
+        retry=RetryPolicy(max_retries=0), http_client=http) as sdk:
+    gateway = JevClient(client=sdk)
+    server.get_client = lambda: gateway
+    main()
+"""
+        parameters = StdioServerParameters(command=sys.executable, args=["-c", launch],
+                                           cwd=str(REPO_ROOT), env=environment)
+        async with stdio_client(parameters) as (read_stream, write_stream):
+            session = ClientSession(read_stream, write_stream)
+            async with session:
+                await session.initialize()
+                for query, size, calls, abstain, top3 in (
+                    ("all windows abstain", 21, 2, None, []),
+                    ("one window abstains", 1, 1, 0.7, [{"id": "item-0", "probability": 0.3}]),
+                    ("final choice abstains", 21, 3, 0.85, [{"id": "item-20", "probability": 0.15}]),
+                ):
+                    result = await session.call_tool("jev_match", {
+                        "query": query,
+                        "window": 20,
+                        "candidates": {f"item-{i}": f"Fictional item {i}" for i in range(size)},
+                    })
+                    assert result.is_error is False
+                    envelope = _as_object(result.structured_content)
+                    assert envelope == json.loads(_text_result(result))
+                    assert envelope["ok"] is True
+                    assert _as_object(envelope["usage"])["input_tokens"] == calls
+                    answers = _as_object(envelope["answers"])
+                    assert answers["band"] == "review"
+                    assert answers["best_id"] is None
+                    assert answers["best_window_index"] is None
+                    assert answers["confidence"] is None
+                    assert answers["exists_by_window"] == ([0.35] if size == 1 else [0.35, 0.95])
+                    assert answers["exists"] == (0.35 if size == 1 else 0.95)
+                    assert answers["abstain_probability"] == abstain
+                    assert answers["top3"] == top3
+
+    asyncio.run(check())

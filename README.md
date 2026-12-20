@@ -254,6 +254,9 @@ only its initial request, and a call with no finalists may omit the extra reques
 per-window values, so more windows can inflate it; inspect `windows` and `exists_by_window` too.
 `abstain_probability` is the reported probability for `none` in the choice used for the result. It is `null`
 if that entry is missing or no final choice was made. A reported zero remains zero.
+When all windows abstain in a multi-window call, no final choice is made: `top3` is empty
+and `abstain_probability` is `null`. The per-window `exists_by_window` and overall review signal
+are still reported. Single-window and actual finalist choices can still report a probability for `none`.
 `best_window_index` points to the winner’s original window in `exists_by_window` (zero-based).
 `best_window_confidence` is the confidence of that window’s choice before reranking. Compare it with
 `confidence` to see how strongly the winner stood out locally versus among finalists. Routing uses the final
