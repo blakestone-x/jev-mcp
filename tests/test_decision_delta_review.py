@@ -136,3 +136,35 @@ def test_missing_or_changed_test_verification_cannot_produce_a_review(tmp_path: 
         result = invoke("fictional-delta.json", "--test-verification", str(result_path))
         assert (result.returncode, result.stdout) == (2, b"")
         assert b"INVALID:" in result.stderr and b"PRIVATE" not in result.stderr
+
+
+def test_release_replay_rejects_unavailable_checkout_without_output(tmp_path: Path) -> None:
+    absent = tmp_path / "PRIVATE missing checkout"
+    result = subprocess.run(
+        [sys.executable, "-B", "-S", DEMO / "replay_release.py",
+         "--decision-delta", absent, "--test-receipt", absent],
+        capture_output=True, timeout=10, check=False,
+    )
+    assert (result.returncode, result.stdout) == (2, b"")
+    assert b"Decision Delta checkout" in result.stderr
+    assert b"PRIVATE" not in result.stderr
+
+
+def test_release_replay_distinguishes_matching_block_from_empty_stdout() -> None:
+    result = subprocess.run(
+        [sys.executable, "-B", "-S", "-c", """
+import sys
+from pathlib import Path
+from replay_release import command, ReplayError
+script = (sys.executable, '-I', '-S', '-c')
+assert command('peer', (*script, 'print("{}"); raise SystemExit(1)'), Path.cwd(), 1).strip() == b'{}'
+try:
+    command('peer', (*script, 'raise SystemExit(1)'), Path.cwd(), 1)
+except ReplayError as exc:
+    assert 'empty output' in str(exc)
+else:
+    raise AssertionError('Accepted an empty verifier result')
+"""],
+        cwd=DEMO, capture_output=True, timeout=10, check=False,
+    )
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")

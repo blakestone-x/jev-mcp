@@ -102,46 +102,27 @@ no handoff. This never reads raw XML or sends the test evidence to Jev.
 
 ### Reproduce both results from the peer CLIs
 
-Use the pinned checkouts above. The example below takes their directories
-as absolute paths in the `DELTA` and `TEST_RECEIPT` environment variables.
-It uses a fresh temp directory; nothing is written to any checkout.
-The declared test revision and reported runner exit are fictional inputs.
-The tool does not attest that the files came from one build or run.
+With Git and Python 3.10+, run from the Jev repository root using the two
+trusted local checkouts linked above. Absolute or relative paths work,
+including paths with spaces (quote them):
 
-```bash
-(
-  set -eu
-  demo="$PWD/examples/decision-delta-review"
-  temp=$(mktemp -d)
-  trap 'rm -r -- "$temp"' EXIT
-
-  check_output() {
-    local expected="$1" output="$2" status=0
-    shift 2
-    "$@" > "$output" 2> "$output.err" || status=$?
-    [ "$status" -eq "$expected" ] && [ -s "$output" ] && [ ! -s "$output.err" ]
-  }
-
-  cd "${DELTA:?absolute path to pinned Decision Delta checkout}"
-  check_output 1 "$temp/delta.json" python -S decision_delta.py \
-    examples/baseline.jsonl examples/candidate.jsonl --policy examples/policy.json \
-    --cases examples/cases.json --counts-only --audit --json --verify "$demo/fictional-delta.json"
-
-  cd "${TEST_RECEIPT:?absolute path to pinned Test Receipt checkout}"
-  revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  for scenario in full partial; do
-    expected=0
-    [ "$scenario" = full ] || expected=1
-    check_output "$expected" "$temp/create.txt" python -S test_receipt.py create "$temp/receipt.json" \
-      "examples/$scenario.xml" --expected examples/expected.json --revision "$revision" --runner-exit 0
-    check_output "$expected" "$temp/test-$scenario.json" python -S test_receipt.py verify "$temp/receipt.json" \
-      "examples/$scenario.xml" --expected examples/expected.json --revision "$revision" --runner-exit 0 --json
-    # Both peers use status 1 for a mismatch as well as a verified block.
-    # Only the verified block emits JSON without a diagnostic.
-    check_output 1 "$temp/review-$scenario.json" python -S "$demo/review.py" "$temp/delta.json" \
-      --reply "$demo/agree.json" --test-verification "$temp/test-$scenario.json"
-    cat "$temp/review-$scenario.json"
-    rm -- "$temp/receipt.json"
-  done
-)
+```text
+python -B -S examples/decision-delta-review/replay_release.py --decision-delta "path/to/decision-delta" --test-receipt "path/to/test-receipt"
 ```
+
+The command checks each HEAD and its required files, then runs the exact
+pinned source and fixture bytes in a temporary directory. A checkout that
+only converted the required files to CRLF is fine. It doesn't fetch
+anything, change either checkout, or call a model.
+Use only trusted local checkouts; this is not a sandbox for untrusted code.
+
+On exit **0**, the stdout object contains the two original Jev reviews:
+`full` (Decision Delta only) and `partial` (Decision Delta plus Test
+Receipt). **Both are blocked**; this exit code means the tutorial replayed
+successfully, not that anything is ready for release. A wrong pin, edited
+input, verifier mismatch, or missing result gives exit **2** and no partial
+output. The runner checks both process status and stdout, since either
+verifier can use exit 1 for a match that blocks or a mismatch.
+
+This tutorial uses a fictional declared revision and runner exit. Replaying
+the saved bytes does not authenticate a common build, run, or model reply.
