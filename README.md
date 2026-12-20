@@ -269,7 +269,9 @@ abstains, `exists` of at least 0.30 still triggers `review` with no winner. The 
 45 seconds by default and can be changed with `JEV_MCP_MATCH_DEADLINE_S`.
 A local match deadline response reports `phase` (`preflight`, `windows`, or
 `finalists`) and how many initial windows were completed. Once the budget is
-exhausted at a checkpoint, no further evaluation starts. An SDK request already
+exhausted at a checkpoint, no further evaluation starts. Jev checks again immediately after
+the shared rate limiter admits a request. An expired wait can still consume that local
+limiter slot without sending a provider request. An SDK request already
 in flight may finish or time out after the match deadline.
 
 `jev_health` returns `answers.configured_model_listed`: true when the configured name exactly matches a returned model name.

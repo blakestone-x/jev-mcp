@@ -8,7 +8,7 @@ import os
 import threading
 import time
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from typesafe_sdk import (
     Choice,
@@ -134,10 +134,13 @@ class JevClient:
         *,
         state: StateValue,
         questions: Mapping[str, SDKQuestion],
+        before_send: Callable[[], None] | None = None,
     ) -> SystemOneResponse:
-        """Evaluate one request through the shared client and limiter."""
+        """Evaluate after admission, allowing a caller to stop before sending."""
 
         self._limiter.wait()
+        if before_send is not None:
+            before_send()
         # typesafe-sdk 0.7 declares state with a recursive alias that pyright resolves
         # as partially unknown; the call itself is fully typed on our side.
         return self._client.system_one(  # pyright: ignore[reportUnknownMemberType]

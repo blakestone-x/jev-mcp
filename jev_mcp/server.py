@@ -683,8 +683,10 @@ def _prepare_match_window(
     return PreparedWindow(candidates, state, questions_to_ask)
 
 
-def _evaluate_match_window(client: JevClient, window: PreparedWindow) -> tuple[SystemOneData, WindowMatch]:
-    data = _response_data(client.evaluate(state=window.state, questions=window.questions))
+def _evaluate_match_window(
+    client: JevClient, window: PreparedWindow, *, before_send: Callable[[], None],
+) -> tuple[SystemOneData, WindowMatch]:
+    data = _response_data(client.evaluate(state=window.state, questions=window.questions, before_send=before_send))
     choice = _choice_answer(data, "choice")
     exists = _noul_answer(data, "exists").noul
     _selected_candidate(choice, window.candidates)
@@ -725,6 +727,7 @@ def _final_match_choice(
                 client.evaluate(
                     state=state,
                     questions=questions_to_ask,
+                    before_send=check_deadline,
                 )
             )
             _record_match_response(responses, data)
@@ -745,6 +748,7 @@ def _final_match_choice(
         client.evaluate(
             state=state,
             questions=questions_to_ask,
+            before_send=check_deadline,
         )
     )
     _record_match_response(responses, data)
@@ -1022,22 +1026,17 @@ def jev_match(
         client = get_client()
         responses: list[SystemOneData] = []
         window_matches: list[WindowMatch] = []
-        for prepared in windows:
+        def check_window_deadline() -> None:
             _check_match_deadline(
-                deadline,
-                phase="windows",
-                windows_completed=len(window_matches),
-                windows_total=len(windows),
+                deadline, phase="windows", windows_completed=len(window_matches), windows_total=len(windows),
             )
-            data, match = _evaluate_match_window(client, prepared)
+
+        for prepared in windows:
+            check_window_deadline()
+            data, match = _evaluate_match_window(client, prepared, before_send=check_window_deadline)
             _record_match_response(responses, data)
             window_matches.append(match)
-            _check_match_deadline(
-                deadline,
-                phase="windows",
-                windows_completed=len(window_matches),
-                windows_total=len(windows),
-            )
+            check_window_deadline()
 
         finalist_candidates: dict[str, str] = {}
         for match in window_matches:

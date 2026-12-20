@@ -675,3 +675,86 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                         assert (envelope["ok"], envelope["status"]) == (False, 401)
 
     asyncio.run(check())
+
+
+def test_match_does_not_send_when_deadline_expires_during_rate_limit_wait(tmp_path: Path) -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        environment["JEV_MCP_MATCH_DEADLINE_S"] = "1"
+        launch = """
+import json
+import sys
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+elapsed = 0.0
+
+class ClockedLimiter:
+    def __init__(self, expires_at):
+        self.calls = 0
+        self.expires_at = expires_at
+
+    def wait(self):
+        global elapsed
+        self.calls += 1
+        elapsed = 1.0 if self.calls == self.expires_at else elapsed
+
+def transport(request):
+    assert request.url.host == "jev-offline.invalid"
+    payload = json.loads(request.content)
+    selected = next(iter(payload["state"]["candidates"]))
+    answers = {"choice": {"type": "choice", "choice": selected, "confidence": 0.95,
+                          "probabilities": {selected: 0.95}}}
+    if "exists" in payload["questions"]:
+        answers["exists"] = {"type": "noul", "noul": 0.95}
+    # A visible marker proves actual HTTP transport was reached before the overrun.
+    print("mock request", file=sys.stderr, flush=True)
+    return httpx2.Response(200, json={"model": "offline", "answers": answers,
+                                     "usage": {"input_tokens": 1, "output_tokens": 0}})
+
+with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) as http, TypeSafeClient(
+        api_key="fixture-only", base_url="https://jev-offline.invalid",
+        retry=RetryPolicy(max_retries=0), http_client=http) as sdk:
+    server.get_client = lambda: gateway
+    server.perf_counter = lambda: elapsed
+    gateway = JevClient(client=sdk, limiter=ClockedLimiter(int(sys.argv[1])))
+    if sys.argv[2] == "41":
+        # Force the existing grouped finalist branch without thousands of cases.
+        server.questions.CHOICE_MAX_OPTIONS = 3
+    del sys.argv[1:]
+    main()
+"""
+        scenarios = ((21, 1, 0, "windows", 0), (21, 3, 2, "finalists", 2),
+                     (41, 4, 3, "finalists", 3), (21, 0, 3, "", 2))
+        for size, expires_at, count, phase, windows in scenarios:
+            params = StdioServerParameters(command=sys.executable, args=["-c", launch, str(expires_at), str(size)],
+                                          cwd=str(REPO_ROOT), env=environment)
+            with (tmp_path / "mock-stderr.txt").open("w+", encoding="utf-8") as err:
+                async with stdio_client(params, errlog=err) as (read_stream, write_stream):
+                    session = ClientSession(read_stream, write_stream)
+                    async with session:
+                        await session.initialize()
+                        result = await session.call_tool("jev_match", {
+                            "query": "Fictional catalog item", "window": 20,
+                            "candidates": {f"item-{i}": f"Fictional catalog item {i}" for i in range(size)},
+                        })
+                        assert result.is_error is False
+                        envelope = _as_object(result.structured_content)
+                        assert envelope == json.loads(_text_result(result))
+                        if phase:
+                            assert envelope == {
+                                "ok": False, "status": 504, "error": "match deadline exceeded",
+                                "phase": phase, "windows_completed": windows, "windows_total": (size + 19) // 20,
+                            }
+                        else:
+                            assert envelope["ok"] is True
+                            assert _as_object(envelope["answers"])["best_id"] == "item-0"
+                            assert _as_object(envelope["usage"])["input_tokens"] == 3
+                err.seek(0)
+                assert err.read().splitlines().count("mock request") == count
+
+    asyncio.run(check())
