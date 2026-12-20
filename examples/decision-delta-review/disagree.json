@@ -1,0 +1,1 @@
+{"ok":true,"model":"fictional-recording","answers":{"reviewer":{"type":"choice","choice":"evaluation_data","confidence":0.7,"probabilities":{"scan_quality":0.2,"evaluation_data":0.7,"abstain":0.1}}},"usage":{"input_tokens":0,"output_tokens":0,"est_cost_usd":0},"latency_ms":0}

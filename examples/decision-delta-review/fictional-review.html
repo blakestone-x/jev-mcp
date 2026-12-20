@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review handoff | Decision Delta + Jev</title><style>
+:root{color-scheme:dark;--bg:#11151d;--panel:#1a212d;--line:#384657;--text:#f1f5fa;
+--muted:#b5c1d1;--hold:#ffd4a4;--ink:#91e5d4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:67rem;margin:auto;padding:clamp(1rem,6vw,4rem)}
+h1,h2,p{margin-block-start:0}
+h1{font-size:clamp(2rem,8vw,4rem);letter-spacing:-.055em;line-height:1.02;margin-block-end:.65rem}
+h2{font-size:1.17rem;margin-block-end:.45rem}
+p{margin-block-end:1rem}
+small,.muted{color:var(--muted)}
+.eyebrow{margin-bottom:.7rem;color:var(--ink);font:700 .79rem/1.4 ui-monospace,monospace;letter-spacing:.12em}
+.panel{border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,1.55rem);
+background:var(--panel);min-width:0}
+.gate{display:grid;grid-template-columns:1fr auto;gap:1rem;margin-block:2rem;align-items:start}
+.badge{display:inline-block;color:var(--hold);border:1px solid #9f7c57;border-radius:999px;
+padding:.3rem .65rem;white-space:nowrap}
+.metrics{display:flex;flex-wrap:wrap;gap:.85rem 1.45rem;padding:0;margin:.7rem 0 0;list-style:none;color:var(--muted)}
+.metrics strong{color:var(--text);font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.85rem}
+.card dl{margin:.8rem 0 0}
+.card dt{color:var(--muted);font-size:.86rem;margin-top:.4rem}
+.card dd{margin:0}
+details{margin-top:1rem;color:var(--muted)}
+summary{cursor:pointer}
+summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;color:var(--text)}
+footer{margin-block-start:1.6rem;color:var(--muted);font-size:.92rem}
+@media(max-width:29rem){.gate{grid-template-columns:1fr}.badge{justify-self:start;grid-row:1}}
+</style></head>
+<body><main>
+<p class="eyebrow">DECISION DELTA + JEV / OFFLINE REPLAY</p>
+<h1>A blocked decision stays blocked.</h1>
+<p class="muted">The gate decides whether the comparison passes. Jev can suggest who should look next.</p>
+<section class="panel gate" aria-labelledby="gate">
+<div><p class="eyebrow">01 / DETERMINISTIC GATE</p><h2 id="gate">Decision Delta</h2>
+<ul class="metrics"><li><strong>4</strong> matched</li>
+<li><strong>2</strong> changed</li></ul>
+<ul class="metrics" aria-label="Blocked transitions"><li><span>review → accept</span> <strong>×1</strong></li></ul></div>
+<span class="badge">Blocked · exit 1</span>
+</section>
+<p class="eyebrow">02 / OPTIONAL REVIEW ROUTING</p>
+<div class="cards"><article class="panel card"><h2>Agrees</h2>
+<dl><dt>Jev recommendation</dt><dd>Scan quality</dd>
+<dt>Declared reviewer route</dt><dd>Scan quality</dd></dl>
+<details><summary>View receipt JSON</summary><pre>{
+  &quot;schema&quot;: &quot;jev-fictional-review-handoff/v1&quot;,
+  &quot;gate&quot;: &quot;fail&quot;,
+  &quot;gate_exit&quot;: 1,
+  &quot;matched&quot;: 4,
+  &quot;changed&quot;: 2,
+  &quot;blocked_transitions&quot;: [
+    {
+      &quot;from&quot;: &quot;review&quot;,
+      &quot;to&quot;: &quot;accept&quot;,
+      &quot;count&quot;: 1,
+      &quot;blocked&quot;: true
+    }
+  ],
+  &quot;operator_queue&quot;: &quot;scan_quality&quot;,
+  &quot;advisory_queue&quot;: &quot;scan_quality&quot;,
+  &quot;advisory_status&quot;: &quot;agrees&quot;
+}</pre></details></article><article class="panel card"><h2>Disagrees</h2>
+<dl><dt>Jev recommendation</dt><dd>Evaluation data</dd>
+<dt>Declared reviewer route</dt><dd>Scan quality</dd></dl>
+<details><summary>View receipt JSON</summary><pre>{
+  &quot;schema&quot;: &quot;jev-fictional-review-handoff/v1&quot;,
+  &quot;gate&quot;: &quot;fail&quot;,
+  &quot;gate_exit&quot;: 1,
+  &quot;matched&quot;: 4,
+  &quot;changed&quot;: 2,
+  &quot;blocked_transitions&quot;: [
+    {
+      &quot;from&quot;: &quot;review&quot;,
+      &quot;to&quot;: &quot;accept&quot;,
+      &quot;count&quot;: 1,
+      &quot;blocked&quot;: true
+    }
+  ],
+  &quot;operator_queue&quot;: &quot;scan_quality&quot;,
+  &quot;advisory_queue&quot;: &quot;evaluation_data&quot;,
+  &quot;advisory_status&quot;: &quot;disagrees&quot;
+}</pre></details></article><article class="panel card"><h2>Unavailable</h2>
+<dl><dt>Jev recommendation</dt><dd>No recommendation</dd>
+<dt>Declared reviewer route</dt><dd>Scan quality</dd></dl>
+<details><summary>View receipt JSON</summary><pre>{
+  &quot;schema&quot;: &quot;jev-fictional-review-handoff/v1&quot;,
+  &quot;gate&quot;: &quot;fail&quot;,
+  &quot;gate_exit&quot;: 1,
+  &quot;matched&quot;: 4,
+  &quot;changed&quot;: 2,
+  &quot;blocked_transitions&quot;: [
+    {
+      &quot;from&quot;: &quot;review&quot;,
+      &quot;to&quot;: &quot;accept&quot;,
+      &quot;count&quot;: 1,
+      &quot;blocked&quot;: true
+    }
+  ],
+  &quot;operator_queue&quot;: &quot;scan_quality&quot;,
+  &quot;advisory_queue&quot;: null,
+  &quot;advisory_status&quot;: &quot;unavailable&quot;
+}</pre></details></article></div>
+<footer>Fictional receipts, not new model runs. This file displays the receipts;
+it never makes a gate decision or sends work to a queue.</footer>
+</main></body></html>

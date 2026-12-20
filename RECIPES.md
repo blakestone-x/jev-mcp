@@ -675,3 +675,10 @@ for a high maximum. The normal billed request count is
 finalist. Even a single finalist is compared with abstention in that case.
 A single window or no finalists needs no final request; very large finalist
 sets may need more than one.
+
+## Keep reviewer advice separate from a blocked release
+
+The [fictional Decision Delta handoff](examples/decision-delta-review/README.md)
+shows how an existing deterministic gate can stay blocked when recorded Jev
+Choice advice agrees, disagrees, or is unavailable. The advisory suggests
+a human review queue; it does not release any work or dispatch a request.
