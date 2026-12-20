@@ -160,7 +160,7 @@ def _fingerprints(by_case: dict[str, tuple[int, dict[str, object]]]) -> ReplayFi
         raise ValueError("Choice replay basis cannot fingerprint a non-finite or overnested value") from None
 
 
-def _read_replays(
+def read_replay_snapshot(
     path: Path | bytes, ranked: list[tuple[str, list[str]]], *, include_basis: bool = False,
 ) -> tuple[dict[str, Decision], str, ReplayFingerprints | None]:
     saved = dict(ranked)
@@ -194,8 +194,15 @@ def _read_replays(
 
 
 def read_replays(path: Path | bytes, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
-    decisions, digest, _ = _read_replays(path, ranked)
+    decisions, digest, _ = read_replay_snapshot(path, ranked)
     return decisions, digest
+
+
+def score_choice_case(decision: Decision, candidates: list[str], reference: tuple[str, ...]) -> ChoiceCase:
+    label = decision["selected_id"]
+    rank = int(label[1:]) if label is not None else None  # frozen canonical h1..h8
+    edits = distance(reference, words(candidates[rank - 1])) if rank is not None else None
+    return {"selected_rank": rank, "reason": decision["reason"], "choice_edits": edits}
 
 
 def _compare(
@@ -209,7 +216,7 @@ def _compare(
     except (OSError, ValueError) as exc:
         detail = str(exc) if type(exc) is ValueError else "unreadable input"
         raise ValueError(f"Glossary: {detail}") from exc
-    decisions, replay_digest, basis = _read_replays(replays, ranked, include_basis=include_basis)
+    decisions, replay_digest, basis = read_replay_snapshot(replays, ranked, include_basis=include_basis)
     top, oracle, baseline = score(ranked, refs)
     glossary_wer, promotions, glossary_rows = score_policy(ranked, refs, terms, baseline)
     selected = selected_words = choice_edits = acoustic_edits = glossary_edits = 0
@@ -217,11 +224,9 @@ def _compare(
     pairs: Pairs = {"choice_fewer": 0, "glossary_fewer": 0, "tied": 0}
     rows: list[Case] = []
     for (key, options), prev, gloss in zip(ranked, baseline, glossary_rows, strict=True):
-        decision = decisions[key]
-        reason, label = decision["reason"], decision["selected_id"]
-        reasons[reason] += 1
-        rank = int(label[1:]) if label is not None else None  # frozen canonical h1..h8
-        edits = distance(refs[key], words(options[rank - 1])) if rank is not None else None
+        choice = score_choice_case(decisions[key], options, refs[key])
+        reasons[choice["reason"]] += 1
+        edits = choice["choice_edits"]
         if edits is not None:
             selected += 1
             selected_words += prev["reference_words"]
@@ -240,7 +245,7 @@ def _compare(
             "closed_set_oracle_edits": prev["closed_set_oracle_edits"],
             "glossary": {"selected_rank": gloss["selected_rank"], "reason": gloss["reason"],
                          "glossary_edits": gloss["glossary_edits"]},
-            "choice": {"selected_rank": rank, "reason": reason, "choice_edits": edits},
+            "choice": choice,
         })
     comparison: Comparison = {
         "schema": SCHEMA, "source": source, "references_sha256": ref_digest, "glossary_sha256": glossary_digest,

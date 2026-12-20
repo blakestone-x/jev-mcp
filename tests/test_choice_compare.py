@@ -315,3 +315,71 @@ def test_replay_basis_refuses_nonfinite_extras_without_exposing_text(tmp_path: P
     result = run("nemo", files, "--replay-basis")
     assert result.returncode == 2 and not result.stdout
     assert "non-finite" in result.stderr and "SECRET" not in result.stderr
+
+
+def run_ab(arm: str, files: Files, second: Path) -> subprocess.CompletedProcess[str]:
+    export, refs, glossary, original = files
+    return subprocess.run([sys.executable, "-B", "-S", "-m", "jev_mcp.choice_ab", f"--{arm}", export,
+                           "--references", refs, "--glossary", glossary, "--a-replays", original,
+                           "--b-replays", second],
+                          cwd=ROOT, capture_output=True, text=True, timeout=10)
+
+
+@pytest.mark.parametrize("arm", ["nemo", "moonshine"])
+def test_reply_ab_separates_selection_and_fixed_fallback_population(tmp_path: Path, arm: str) -> None:
+    files = make(tmp_path, arm)
+    second = tmp_path / "PRIVATE-second.jsonl"
+    rows = _read(files[-1])
+    changes = {"help": "abstain", "harm": "h1", "keep": "abstain", "abstain": "h2"}
+    for row in rows:
+        key = cast(str, row["utterance_id"])
+        if key in changes:
+            row["choice_response"] = _choice(changes[key])
+    second.write_bytes(_dump(list(reversed(rows))))
+    result = run_ab(arm, files, second)
+    assert result.returncode == 0 and not result.stderr
+    forbidden = ("PRIVATE", "SECRET", "choice-only", "utterance_id", "Quiet sky")
+    assert all(secret not in result.stdout for secret in forbidden)
+    data = json.loads(result.stdout)
+    assert data["schema"] == "jev-choice-ab/v1"
+    assert data["coverage"] == {"both": 2, "a_only": 2, "b_only": 1, "neither": 3}
+    assert data["common_selected"] == {
+        "a": {"edits": 1, "reference_words": 4, "wer": 0.25},
+        "b": {"edits": 0, "reference_words": 4, "wer": 0.0},
+        "paired": {"a_fewer": 0, "b_fewer": 1, "tied": 1},
+    }
+    assert data["whole_cohort_top1_fallback"] == {
+        "a": {"edits": 3, "reference_words": 16, "wer": 3 / 16},
+        "b": {"edits": 4, "reference_words": 16, "wer": 4 / 16},
+        "paired": {"a_fewer": 2, "b_fewer": 1, "tied": 5},
+    }
+
+    # Same reply sets as above, but caller acoustic scores are no longer frozen.
+    observation = cast(dict[str, object], rows[0]["observation"])
+    cast(list[dict[str, object]], observation["candidates"])[1]["acoustic_score"] = 8500
+    second.write_bytes(_dump(rows))
+    denied = run_ab(arm, files, second)
+    assert denied.returncode == 2 and not denied.stdout and "identical observations" in denied.stderr
+    assert "SECRET" not in denied.stderr and "PRIVATE" not in denied.stderr
+
+
+def test_reply_ab_empty_intersection_is_not_zero_wer(tmp_path: Path) -> None:
+    files = make(tmp_path, "nemo")
+    rows = _read(files[-1])
+    for row in rows:
+        row["choice_response"] = _choice("abstain")
+    second = tmp_path / "abstain.jsonl"
+    second.write_bytes(_dump(rows))
+    result = run_ab("nemo", files, second)
+    assert result.returncode == 0 and not result.stderr
+    data = json.loads(result.stdout)
+    assert data["coverage"] == {"both": 0, "a_only": 4, "b_only": 0, "neither": 4}
+    assert data["common_selected"]["a"] == data["common_selected"]["b"] == {
+        "edits": 0, "reference_words": 0, "wer": None,
+    }
+    assert data["whole_cohort_top1_fallback"]["b"] == data["acoustic_top1"]
+    assert data["whole_cohort_top1_fallback"]["a"]["reference_words"] == 16
+
+    second.write_bytes(_dump(rows[:-1]))
+    denied = run_ab("nemo", files, second)
+    assert denied.returncode == 2 and not denied.stdout and "1 missing" in denied.stderr

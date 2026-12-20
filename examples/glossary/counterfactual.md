@@ -157,3 +157,48 @@ provider ran. To isolate policy effects, hold the scoring and guard
 implementation/version fixed separately and explicitly compare the same
 selection population or the same whole-cohort fallback policy. These
 digests can correlate related inputs; do not share them automatically.
+
+## Compare two recorded reply sets
+
+Use one saved export, reference file and glossary with two replay JSONL
+files. A and B must have the same validated observations, including case
+IDs, context, ordered candidates and caller acoustic scores. The command
+runs both through the same current local guard and scorer. It does not
+accept precomputed reports or call Jev.
+
+Try the existing fictional replay as A. Make B by changing only the
+recorded response for **case-04** to an explicit abstention:
+
+```sh
+out="$(mktemp -d)"
+python -S - "$out/b.jsonl" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+source = Path("examples/glossary/recorded-choice-replays.jsonl")
+with open(sys.argv[1], "x", encoding="utf-8") as target:
+    for line in source.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        if row["utterance_id"] == "case-04":
+            row["choice_response"] = {
+                "ok": True, "answers": {"context_fit": {"type": "choice", "choice": "abstain"}}
+            }
+        target.write(json.dumps(row) + "\n")
+PY
+python -S -m jev_mcp.choice_ab --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --glossary examples/glossary/counterfactual-matched.json --a-replays examples/glossary/recorded-choice-replays.jsonl --b-replays "$out/b.jsonl"
+```
+
+Both select three cases in common and score **0 edits / 9 words** there.
+Only A selects case-04. With the same rank-1 fallback on each arm, A
+has **4 edits / 24 words** and B has **3 / 24**. The CLI-only report
+separates both-selected, A-only, B-only and neither, and counts which arm
+has fewer edits or ties in each evaluated population. With no common
+selections, the common-selected WERs are `null`, not zero. The full-cohort
+metric is a simulation with acoustic top-1 for abstentions, not an
+assumed production fallback. Glossary WER is a separate shared baseline.
+
+The counts-only report contains no case IDs or source paths. The hashes
+fingerprint supplied inputs; they can correlate datasets and do not
+authenticate replies or prove which system sent them. The fictional
+change demonstrates reporting, not accuracy or causal policy evidence.
