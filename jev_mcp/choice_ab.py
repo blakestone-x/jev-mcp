@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from ._rank_baseline import score
 from .choice_capture import PrivateArguments
@@ -31,9 +31,25 @@ def _paired(totals: Paired, a: int, b: int) -> None:
     totals["a_fewer" if a < b else "b_fewer" if a > b else "tied"] += 1
 
 
-def compare(
+class DeltaRow(TypedDict):
+    id: str
+    label: Literal["hold", "keep_acoustic", "override_acoustic"]
+
+
+def _delta_rows(decisions: dict[str, Decision]) -> list[DeltaRow]:
+    rows: list[DeltaRow] = []
+    for key, decision in sorted(decisions.items()):
+        selected = decision["selected_id"]
+        label = ("hold" if selected is None else
+                 "keep_acoustic" if selected == decision["acoustic_top_id"] else "override_acoustic")
+        rows.append({"id": key, "label": label})
+    return rows
+
+
+def _compare(
     adapter: Adapter, export: Path, references: Path, glossary: Path, a_replay: Path, b_replay: Path,
-) -> dict[str, object]:
+    *, delta_arm: Literal["a", "b"] | None = None,
+) -> tuple[dict[str, object], list[DeltaRow]]:
     ranked, source = read_saved(adapter, export)
     refs, refs_digest = read_reviewed_references(references)
     try:
@@ -86,7 +102,7 @@ def compare(
     common: Metrics = {"a": wer(common_a, common_words), "b": wer(common_b, common_words), "paired": common_pairs}
     full_words = first["reference_words"]
     full: Metrics = {"a": wer(all_a, full_words), "b": wer(all_b, full_words), "paired": full_pairs}
-    return {
+    report: dict[str, object] = {
         "schema": "jev-choice-ab/v1",
         "source": source, "references_sha256": refs_digest, "glossary_sha256": glossary_digest,
         "observation_cohort_sha256": a_basis["observation_cohort_sha256"],
@@ -95,6 +111,14 @@ def compare(
         "utterances": len(ranked), "acoustic_top1": first, "glossary": glossary_wer,
         "coverage": coverage, "common_selected": common, "whole_cohort_top1_fallback": full,
     }
+    return report, _delta_rows(a if delta_arm == "a" else b) if delta_arm is not None else []
+
+
+def compare(
+    adapter: Adapter, export: Path, references: Path, glossary: Path, a_replay: Path, b_replay: Path,
+) -> dict[str, object]:
+    report, _ = _compare(adapter, export, references, glossary, a_replay, b_replay)
+    return report
 
 
 def main() -> int:
@@ -104,15 +128,21 @@ def main() -> int:
     exports.add_argument("--moonshine", type=Path, help="saved Moonshine complete-beam JSONL")
     for name in ("references", "glossary", "a-replays", "b-replays"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--decision-delta-arm", choices=("a", "b"),
+                        help="emit this arm's IDs and decision labels as JSONL instead of the aggregate report")
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     try:
-        report = compare(adapter, args.nemo if args.nemo is not None else args.moonshine, args.references,
-                         args.glossary, args.a_replays, args.b_replays)
+        report, rows = _compare(adapter, args.nemo if args.nemo is not None else args.moonshine,
+                                args.references, args.glossary, args.a_replays, args.b_replays,
+                                delta_arm=args.decision_delta_arm)
     except ValueError as exc:
         print(f"jev-choice-ab: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(report, indent=2, allow_nan=False))
+    if args.decision_delta_arm is None:
+        print(json.dumps(report, indent=2, allow_nan=False))
+    else:
+        sys.stdout.write("".join(json.dumps(row, allow_nan=False) + "\n" for row in rows))
     return 0
 
 

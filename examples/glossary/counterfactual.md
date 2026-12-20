@@ -202,3 +202,43 @@ The counts-only report contains no case IDs or source paths. The hashes
 fingerprint supplied inputs; they can correlate datasets and do not
 authenticate replies or prove which system sent them. The fictional
 change demonstrates reporting, not accuracy or causal policy evidence.
+
+### Gate a change in override behavior
+
+The aggregate report is for comparing errors. To check whether specific
+cases move into an override, export both arms for
+[Decision Delta](https://github.com/blakestone-x/decision-delta/tree/cfaa1201118de58674b90f8be4c566959856c15b).
+Use the same unchanged files and the temporary B reply set from the
+example above. Each invocation validates **both** arms before writing
+any rows. The two invocations do not bind the exports to each other; use
+unchanged copies of all inputs for both. The opt-in output contains only stable case IDs and labels:
+`keep_acoustic` (selected the acoustic top pick), `override_acoustic`
+(selected a different saved pick), or `hold` (no selection, regardless
+of why). A hold is not a fallback: the separate aggregate simulation
+uses acoustic top-1 for abstentions. IDs can be sensitive; keep
+nonfictional exports private. The default report still omits IDs.
+
+In Bash, set `DELTA` to your local Decision Delta checkout and run:
+
+```bash
+(
+  set -eu
+  for arm in a b; do
+    python -B -S -m jev_mcp.choice_ab --nemo examples/glossary/counterfactual-nemo.jsonl \
+      --references examples/glossary/counterfactual-references.jsonl \
+      --glossary examples/glossary/counterfactual-matched.json \
+      --a-replays examples/glossary/recorded-choice-replays.jsonl --b-replays "$out/b.jsonl" \
+      --decision-delta-arm "$arm" > "$out/arm-$arm.jsonl"
+  done
+
+  # Treat B as the baseline. Proposed A adds an override for case-04.
+  python -B -S "${DELTA:?path to Decision Delta}/decision_delta.py" "$out/arm-b.jsonl" "$out/arm-a.jsonl" \
+    --deny hold override_acoustic --counts-only --json
+)
+```
+
+Decision Delta exits **1** with one blocked transition and seven unchanged
+cases. Swapping the last command's two input files exits **0**: the same
+rule permits moving from override to hold. This checks directional policy,
+not whether a changed transcript is correct or whether observed results
+would generalize. Neither CLI runs a model or approves a release.

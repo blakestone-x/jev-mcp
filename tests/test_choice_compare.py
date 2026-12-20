@@ -317,11 +317,11 @@ def test_replay_basis_refuses_nonfinite_extras_without_exposing_text(tmp_path: P
     assert "non-finite" in result.stderr and "SECRET" not in result.stderr
 
 
-def run_ab(arm: str, files: Files, second: Path) -> subprocess.CompletedProcess[str]:
+def run_ab(arm: str, files: Files, second: Path, *args: str) -> subprocess.CompletedProcess[str]:
     export, refs, glossary, original = files
     return subprocess.run([sys.executable, "-B", "-S", "-m", "jev_mcp.choice_ab", f"--{arm}", export,
                            "--references", refs, "--glossary", glossary, "--a-replays", original,
-                           "--b-replays", second],
+                           "--b-replays", second, *args],
                           cwd=ROOT, capture_output=True, text=True, timeout=10)
 
 
@@ -354,6 +354,20 @@ def test_reply_ab_separates_selection_and_fixed_fallback_population(tmp_path: Pa
         "paired": {"a_fewer": 2, "b_fewer": 1, "tied": 5},
     }
 
+    for side, expected in (
+        ("a", {"help": "override_acoustic", "harm": "override_acoustic", "keep": "keep_acoustic",
+               "abstain": "hold"}),
+        ("b", {"help": "hold", "harm": "keep_acoustic", "keep": "hold", "abstain": "override_acoustic"}),
+    ):
+        labels = run_ab(arm, files, second, "--decision-delta-arm", side)
+        assert labels.returncode == 0 and not labels.stderr
+        parsed = [json.loads(line) for line in labels.stdout.splitlines()]
+        assert len(parsed) == 8 and all(set(row) == {"id", "label"} for row in parsed)
+        ids = [row["id"] for row in parsed]
+        assert ids == sorted(set(ids))
+        assert {row["id"]: row["label"] for row in parsed if row["id"] in expected} == expected
+        assert all(secret not in labels.stdout for secret in forbidden if secret != "choice-only")
+
     # Same reply sets as above, but caller acoustic scores are no longer frozen.
     observation = cast(dict[str, object], rows[0]["observation"])
     cast(list[dict[str, object]], observation["candidates"])[1]["acoustic_score"] = 8500
@@ -361,6 +375,10 @@ def test_reply_ab_separates_selection_and_fixed_fallback_population(tmp_path: Pa
     denied = run_ab(arm, files, second)
     assert denied.returncode == 2 and not denied.stdout and "identical observations" in denied.stderr
     assert "SECRET" not in denied.stderr and "PRIVATE" not in denied.stderr
+    for side in ("a", "b"):
+        denied_export = run_ab(arm, files, second, "--decision-delta-arm", side)
+        assert denied_export.returncode == 2 and not denied_export.stdout
+        assert "identical observations" in denied_export.stderr
 
 
 def test_reply_ab_empty_intersection_is_not_zero_wer(tmp_path: Path) -> None:
