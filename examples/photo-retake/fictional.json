@@ -1,0 +1,92 @@
+{
+  "schema": "jev-photo-retake-events/v1",
+  "source": "fictional",
+  "rubric": "display-v1",
+  "slots": [
+    "overview",
+    "label",
+    "serial"
+  ],
+  "events": [
+    {
+      "type": "capture",
+      "slot": "overview",
+      "attempt": "overview-a",
+      "rubric": "display-v1",
+      "asset": "asset-overview-a"
+    },
+    {
+      "type": "reply",
+      "slot": "overview",
+      "attempt": "overview-a",
+      "rubric": "display-v1",
+      "asset": "asset-overview-a",
+      "reply": "reply-overview",
+      "verdict": "usable"
+    },
+    {
+      "type": "capture",
+      "slot": "label",
+      "attempt": "label-a",
+      "rubric": "display-v1",
+      "asset": "asset-label-a"
+    },
+    {
+      "type": "reply",
+      "slot": "label",
+      "attempt": "label-a",
+      "rubric": "display-v1",
+      "asset": "asset-label-a",
+      "reply": "reply-label-a",
+      "verdict": "retake"
+    },
+    {
+      "type": "capture",
+      "slot": "label",
+      "attempt": "label-b",
+      "rubric": "display-v1",
+      "asset": "asset-label-b"
+    },
+    {
+      "type": "reply",
+      "slot": "label",
+      "attempt": "label-a",
+      "rubric": "display-v1",
+      "asset": "asset-label-a",
+      "reply": "reply-late-label-a",
+      "verdict": "usable"
+    },
+    {
+      "type": "reply",
+      "slot": "label",
+      "attempt": "label-a",
+      "rubric": "display-v1",
+      "asset": "asset-label-a",
+      "reply": "reply-late-label-a",
+      "verdict": "usable"
+    },
+    {
+      "type": "timeout",
+      "slot": "label",
+      "attempt": "label-b",
+      "rubric": "display-v1",
+      "asset": "asset-label-b"
+    },
+    {
+      "type": "capture",
+      "slot": "serial",
+      "attempt": "serial-a",
+      "rubric": "display-v1",
+      "asset": "asset-serial-a"
+    },
+    {
+      "type": "reply",
+      "slot": "serial",
+      "attempt": "serial-a",
+      "rubric": "display-v1",
+      "asset": "asset-serial-a",
+      "reply": "reply-serial",
+      "verdict": "inaccessible_text"
+    }
+  ]
+}

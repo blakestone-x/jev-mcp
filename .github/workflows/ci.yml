@@ -38,3 +38,6 @@ jobs:
         env:
           JEV_MCP_SCAN_HISTORY: "1"
         run: python -m pytest
+
+      - name: Test offline photo-retake example
+        run: python -S -m unittest discover -s examples/photo-retake

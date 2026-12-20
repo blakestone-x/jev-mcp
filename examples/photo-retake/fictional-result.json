@@ -1,0 +1,118 @@
+{
+  "schema": "jev-photo-retake-result/v1",
+  "source": "fictional",
+  "rubric": "display-v1",
+  "ready": false,
+  "slots": [
+    {
+      "slot": "overview",
+      "attempt": "overview-a",
+      "asset": "asset-overview-a",
+      "status": "ready",
+      "reason": "usable"
+    },
+    {
+      "slot": "label",
+      "attempt": "label-b",
+      "asset": "asset-label-b",
+      "status": "pending",
+      "reason": "timeout"
+    },
+    {
+      "slot": "serial",
+      "attempt": "serial-a",
+      "asset": "asset-serial-a",
+      "status": "review",
+      "reason": "inaccessible_text"
+    }
+  ],
+  "counts": {
+    "missing": 0,
+    "pending": 1,
+    "retake": 0,
+    "review": 1,
+    "ready": 1
+  },
+  "trace": [
+    {
+      "index": 1,
+      "event": "capture",
+      "slot": "overview",
+      "attempt": "overview-a",
+      "disposition": "queued",
+      "recorded_verdict": null
+    },
+    {
+      "index": 2,
+      "event": "reply",
+      "slot": "overview",
+      "attempt": "overview-a",
+      "disposition": "applied",
+      "recorded_verdict": "usable"
+    },
+    {
+      "index": 3,
+      "event": "capture",
+      "slot": "label",
+      "attempt": "label-a",
+      "disposition": "queued",
+      "recorded_verdict": null
+    },
+    {
+      "index": 4,
+      "event": "reply",
+      "slot": "label",
+      "attempt": "label-a",
+      "disposition": "applied",
+      "recorded_verdict": "retake"
+    },
+    {
+      "index": 5,
+      "event": "capture",
+      "slot": "label",
+      "attempt": "label-b",
+      "disposition": "superseded_previous",
+      "recorded_verdict": null
+    },
+    {
+      "index": 6,
+      "event": "reply",
+      "slot": "label",
+      "attempt": "label-a",
+      "disposition": "stale",
+      "recorded_verdict": "usable"
+    },
+    {
+      "index": 7,
+      "event": "reply",
+      "slot": "label",
+      "attempt": "label-a",
+      "disposition": "duplicate",
+      "recorded_verdict": "usable"
+    },
+    {
+      "index": 8,
+      "event": "timeout",
+      "slot": "label",
+      "attempt": "label-b",
+      "disposition": "pending_timeout",
+      "recorded_verdict": null
+    },
+    {
+      "index": 9,
+      "event": "capture",
+      "slot": "serial",
+      "attempt": "serial-a",
+      "disposition": "queued",
+      "recorded_verdict": null
+    },
+    {
+      "index": 10,
+      "event": "reply",
+      "slot": "serial",
+      "attempt": "serial-a",
+      "disposition": "applied",
+      "recorded_verdict": "inaccessible_text"
+    }
+  ]
+}
