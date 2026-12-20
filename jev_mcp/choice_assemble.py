@@ -43,7 +43,7 @@ def _manifest(raw: bytes) -> list[str]:
     return result
 
 
-def _read_leaf(directory: Arm, name: str, limit: int) -> bytes:
+def read_leaf(directory: Arm, name: str, limit: int) -> bytes:
     with open_regular(directory, name, minimum=1, limit=limit) as (stream, size):
         snapshot = stream.read(size + 1)
         if len(snapshot) != size:
@@ -53,7 +53,7 @@ def _read_leaf(directory: Arm, name: str, limit: int) -> bytes:
 
 def _assemble_from(directory: Arm, manifest_name: str) -> bytes:
     try:
-        index = _read_leaf(directory, manifest_name, MAX_LINE_BYTES)
+        index = read_leaf(directory, manifest_name, MAX_LINE_BYTES)
     except (OSError, ValueError):
         raise ValueError("manifest: expected a bounded readable regular file, not a link") from None
     names = _manifest(index)
@@ -61,7 +61,7 @@ def _assemble_from(directory: Arm, manifest_name: str) -> bytes:
     rows = bytearray()
     for number, name in enumerate(names, 1):
         try:
-            row = _read_leaf(directory, name, MAX_LINE_BYTES + 1)
+            row = read_leaf(directory, name, MAX_LINE_BYTES + 1)
         except (OSError, ValueError):
             raise ValueError(f"capture {number}: expected a bounded readable regular file, not a link") from None
         if not row.endswith(b"\n") or row.count(b"\n") != 1 or b"\r" in row:

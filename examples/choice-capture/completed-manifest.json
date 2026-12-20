@@ -1,0 +1,17 @@
+{
+  "schema": "jev-choice-completed/v1",
+  "cases": [
+    {
+      "utterance_id": "cue-01",
+      "observation": "observation.json",
+      "prepared_request": "arguments.json",
+      "choice_response": "application-response.json"
+    },
+    {
+      "utterance_id": "cue-02",
+      "observation": "batch-observation.json",
+      "prepared_request": "batch-arguments.json",
+      "choice_response": "batch-application-response.json"
+    }
+  ]
+}

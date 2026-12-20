@@ -47,3 +47,36 @@ destination. There is no partial result on input validation failure.
 Use a new output name; if a write fails after creation, do not use the
 possibly incomplete file. The comparison still checks exact case IDs
 and saved candidate order before producing a report.
+
+## Review completed cases without writing replay archives
+
+When you only need the counts, pass an explicit completed-case manifest
+instead of `--choice-replays`. Each entry names one case, its local
+observation, the **original** prepared arguments and the completed
+application response. Input files must be bounded regular JSON files
+(not symlink leaves), named by portable lowercase basenames and located
+beside the manifest. The original files still contain raw text; keep
+them in a trusted private directory.
+
+Try this with the same handwritten fixtures. The first two Python
+commands prepare arguments for the demo only; for real captures keep
+the original arguments rather than recreating them after the call.
+
+```sh
+out="$(mktemp -d)"
+for artifact in completed-manifest observation application-response batch-observation batch-application-response; do
+  cp "examples/choice-capture/$artifact.json" "$out/"
+done
+python -S -m jev_mcp.choice_prepare --observation "$out/observation.json" --output "$out/arguments.json" --allow-raw-text
+python -S -m jev_mcp.choice_prepare --observation "$out/batch-observation.json" --output "$out/batch-arguments.json" --allow-raw-text
+python -S -m jev_mcp.choice_compare --nemo examples/choice-capture/batch-nemo.jsonl --references examples/choice-capture/batch-references.jsonl --glossary examples/choice-capture/glossary.json --completed-cases "$out/completed-manifest.json"
+```
+
+The last command emits only the usual counts-only report. It does not
+create raw replay files, call a provider, change inputs, drop cases or
+impute a response. It checks prepared-argument agreement and applies
+the same capture and cohort validation. The replay digest identifies
+the canonical rows in manifest order, not an on-disk replay or a real
+call. It does not authenticate artifact origin, associate a response
+with an actual request, or detect changed acoustic scores in arguments
+that never carried those scores. IDs and digests may still be sensitive.

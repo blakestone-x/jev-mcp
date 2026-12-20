@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal, TypedDict, cast
 
 from ._nbest_io import exact_object
-from ._rank_baseline import read_jsonl, score, utterance_id
+from ._rank_baseline import parse_jsonl, read_jsonl, score, utterance_id
 from .glossary_eval import (
     Adapter,
     Promotions,
@@ -135,12 +135,12 @@ def validate_replay(
     return _decision(parsed, response)
 
 
-def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
+def read_replays(path: Path | bytes, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
     saved = dict(ranked)
     if any(not 2 <= len(candidates) <= 8 for candidates in saved.values()):
         raise ValueError("Choice comparison requires 2 to 8 saved candidates in every case; no truncation")
     try:
-        records, digest = read_jsonl(path)
+        records, digest = parse_jsonl(path) if isinstance(path, bytes) else read_jsonl(path)
     except (OSError, ValueError) as exc:
         detail = str(exc) if type(exc) is ValueError else "unreadable input"
         raise ValueError(f"Choice replays: {detail}") from exc
@@ -167,7 +167,7 @@ def read_replays(path: Path, ranked: list[tuple[str, list[str]]]) -> tuple[dict[
 
 
 def _compare(
-    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path,
+    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path | bytes,
 ) -> tuple[Comparison, list[tuple[str, list[str]]], dict[str, tuple[str, ...]]]:
     ranked, source = read_saved(adapter, export)
     refs, ref_digest = read_reviewed_references(references)
@@ -227,7 +227,7 @@ def _compare(
     return comparison, ranked, refs
 
 
-def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path) -> Comparison:
+def compare(adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path | bytes) -> Comparison:
     return _compare(adapter, export, references, glossary, replays)[0]
 
 
@@ -255,7 +255,7 @@ class OverrideWatch(TypedDict):
 
 
 def compare_watched(
-    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path, watched: Path,
+    adapter: Adapter, export: Path, references: Path, glossary: Path, replays: Path | bytes, watched: Path,
 ) -> OverrideWatch:
     """Trace phrase gains and losses only for actual Choice overrides."""
     try:
@@ -299,18 +299,28 @@ def main() -> int:
     arms.add_argument("--moonshine", type=Path, help="saved complete-beam Moonshine JSONL")
     parser.add_argument("--references", required=True, type=Path, help="one separate exact-cohort reference JSONL")
     parser.add_argument("--glossary", required=True, type=Path, help="separate reviewed phrase glossary JSON")
-    parser.add_argument("--choice-replays", required=True, type=Path,
-                        help="local observations and recorded Choice JSONL")
+    sources = parser.add_mutually_exclusive_group(required=True)
+    sources.add_argument("--choice-replays", type=Path, help="local observations and recorded Choice JSONL")
+    sources.add_argument("--completed-cases", type=Path,
+                         help="review a local completed-case manifest without writing replays")
     parser.add_argument("--watch-overrides", type=Path, help="audit fixed watched phrases on actual Choice overrides")
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     export = args.nemo if args.nemo is not None else args.moonshine
     try:
+        replays: Path | bytes
+        if args.completed_cases is not None:
+            # The artifact loader reuses capture, which also uses this scorer's validator.
+            from .choice_completed import read_completed_cases
+
+            replays = read_completed_cases(args.completed_cases)
+        else:
+            replays = args.choice_replays
         report: Comparison | OverrideWatch
         if args.watch_overrides is None:
-            report = compare(adapter, export, args.references, args.glossary, args.choice_replays)
+            report = compare(adapter, export, args.references, args.glossary, replays)
         else:
-            report = compare_watched(adapter, export, args.references, args.glossary, args.choice_replays,
+            report = compare_watched(adapter, export, args.references, args.glossary, replays,
                                      args.watch_overrides)
     except ValueError as exc:
         print(f"jev-choice-compare: {exc}", file=sys.stderr)
