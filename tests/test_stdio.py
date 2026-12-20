@@ -657,13 +657,13 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                         details = _as_object(_as_object_list(envelope["details"])[0])
                         assert "label_status" in str(details["loc"])
                         assert "instructions or a described true/false outcome" in str(details["msg"])
-                    valid = {
+                    valid: dict[str, dict[str, object]] = {
                         "instructions": {"type": "noul", "instructions": "Is the exhibit label printed?"},
                         "criteria": {"type": "noul", "criteria": {"false": "The label is still a draft."}},
                         "structured": {"type": "noul", "instructions": {"check": ["printed", "mounted"]}},
                         "empty_structured": {"type": "noul", "instructions": {}},
                     }
-                    arguments = {"state": "Fictional exhibit label.", "questions": valid}
+                    arguments: dict[str, object] = {"state": "Fictional exhibit label.", "questions": valid}
                     result = await session.call_tool("jev_ask", arguments)
                     envelope = _as_object(result.structured_content)
                     if parameters is sdk_parameters:
