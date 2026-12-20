@@ -64,7 +64,7 @@ def fields(descriptor, *, canonical=False):
     return result
 
 
-def plan(document):
+def plan(document, *, include_evidence=False):
     check(isinstance(document, dict) and set(document) == {"schema", "source", "target", "reviewed_candidates"}
           and document["schema"] == SCHEMA, "expected the fictional crosswalk format")
     source, target = fields(document["source"]), fields(document["target"], canonical=True)
@@ -76,6 +76,12 @@ def plan(document):
     for index, (name, field) in enumerate(source.items(), 1):
         row = {"source": name, "status": "unmapped", "exact_target": None, "suggested_target": None}
         rows.append(row)
+        if include_evidence:
+            row["evidence"] = {
+                "source_type": field["type"],
+                "same_name_target_type": target[name]["type"] if name in exact_targets else None,
+                "reviewed_targets": [],
+            }
         if name in exact_targets:
             if field["type"] == target[name]["type"]:
                 row.update(status="exact_metadata_match", exact_target=name)
@@ -87,6 +93,8 @@ def plan(document):
                   and all(isinstance(key, str) and key in target and key not in exact_targets
                           and target[key]["type"] == field["type"] for key in candidates)
                   and len(set(candidates)) == len(candidates), "invalid, reserved or type-mismatched candidate")
+            if include_evidence:
+                row["evidence"]["reviewed_targets"] = candidates
             key = f"column_{index}"
             row.update(status="pending_review", question=key)
             questions[key] = {
@@ -101,7 +109,7 @@ def plan(document):
     return {"state": "Fictional tool-library field names and descriptions only.", "questions": questions}, rows
 
 
-def report(request, rows, reply):
+def report(request, rows, reply, *, include_evidence=False):
     questions = request["questions"]
     if reply is not None:
         check(isinstance(reply, dict) and reply.get("ok") is True, "expected a recorded successful application reply")
@@ -123,8 +131,9 @@ def report(request, rows, reply):
         for row in rows:
             if counts[row["suggested_target"]] > 1:
                 row["status"] = "suggestion_collision"
-    return {"schema": "jev-fictional-header-crosswalk-review/v1", "advisory": "recorded" if reply else "not_supplied",
-            "rows": rows}
+    version = "v2" if include_evidence else "v1"
+    return {"schema": f"jev-fictional-header-crosswalk-review/{version}",
+            "advisory": "recorded" if reply else "not_supplied", "rows": rows}
 
 
 def main():
@@ -133,9 +142,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--request", action="store_true", help="print Jev Choice arguments without calling the SDK")
     mode.add_argument("--reply", type=Path, help="use a saved application reply without calling the SDK")
+    parser.add_argument("--review-evidence", action="store_true", help="include field types and reviewed options in v2")
     args = parser.parse_args()
+    if args.request and args.review_evidence:
+        parser.error("--review-evidence applies only to review receipts")
     try:
-        request, rows = plan(read(args.case))
+        request, rows = plan(read(args.case), include_evidence=args.review_evidence)
         if args.request:
             check(request["questions"], "no unresolved fields with candidates")
             result = request
@@ -144,7 +156,7 @@ def main():
             if args.reply is not None:
                 reply = read(args.reply)
                 check(isinstance(reply, dict), "expected a recorded application reply object")
-            result = report(request, rows, reply)
+            result = report(request, rows, reply, include_evidence=args.review_evidence)
     except (OSError, UnicodeError, RecursionError, json.JSONDecodeError):
         print("INVALID: could not read bounded fictional JSON", file=sys.stderr)
         return 2

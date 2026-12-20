@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Jev · Header crosswalk review</title>
+<style>
+:root{color-scheme:light;--paper:#f5f2ea;--card:#fffdf6;--ink:#242333;--quiet:#555365;--brand:#3b385f;--line:#d5d0de;--violet:#e9e5f4;--warm:#f8e9d2;--alert:#663910}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{width:min(68rem,100% - 2rem);margin:auto;padding:1.25rem 0 3rem}h1,h2,h3,p,ul,dl{margin:0}h1{font:600 clamp(2.3rem,6vw,4.6rem)/.98 Georgia,serif;letter-spacing:-.045em;margin:.4rem 0 .7rem}h2{font:600 1.65rem/1.1 Georgia,serif}h3{font-size:1rem}header{background:var(--brand);color:#fffdf6;border-radius:1.2rem;padding:clamp(1.15rem,4vw,3rem)}header p:last-child{max-width:50ch;color:#eeecf7}
+.kicker,.badge,dt{font:700 .73rem/1.4 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase}.kicker{color:#f7d295}.tools,.summary,.cards{display:grid;gap:.75rem}.tools{grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:1rem 0}.tools>*{min-width:0}.controls{display:flex;flex-wrap:wrap;gap:.45rem}button,input{font:inherit;max-width:100%}button,input::file-selector-button{min-height:2.75rem;padding:.4rem .7rem;border:1px solid var(--brand);border-radius:.45rem;color:var(--brand);background:var(--card);font-weight:650;cursor:pointer}button:first-child{color:#fff;background:var(--brand)}input[type=file]{display:block;width:100%;min-width:0}input::file-selector-button{margin-right:.55rem}label{display:block;font-weight:700;margin-bottom:.25rem}
+:focus-visible{outline:3px solid #965018;outline-offset:3px}[hidden]{display:none!important}.intro,.small,dt{color:var(--quiet)}.small{font-size:.88rem}.message{margin:.65rem 0;color:var(--brand)}.message:empty{display:none}.message[data-error=true]{padding:.55rem .7rem;background:#f9e0dd;color:#6a211e;border-radius:.4rem}.empty{padding:1.5rem;text-align:center;border:1px dashed var(--line);border-radius:.8rem;color:var(--quiet)}
+section{margin:1.2rem 0}.section-head{margin-bottom:.7rem}.section-head p{margin-top:.3rem}.summary{grid-template-columns:repeat(3,minmax(0,1fr));margin:.7rem 0}.summary div,.card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:.65rem;padding:.75rem}.summary dd{margin:0;font-size:1.4rem;font-weight:760}
+.cards{grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;padding:0}.collision{background:var(--warm);border-color:#dec9a9}.collision ul{padding-left:1.3rem;margin-top:.35rem}.collision h3{color:var(--alert)}.badge{display:inline-block;background:var(--violet);color:var(--brand);border-radius:.35rem;padding:.22rem .38rem}.row-list{padding:0;list-style:none;display:grid;gap:.4rem}.row-list details{background:var(--card);border:1px solid var(--line);border-radius:.55rem}.row-list summary{cursor:pointer;padding:.7rem;overflow-wrap:anywhere}.row-list summary .badge{margin:.15rem .1rem .1rem .45rem}.row-list dl{padding:0 .85rem .8rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.row-list dd{margin:.14rem 0 0;overflow-wrap:anywhere}code{font:650 .9rem/1.4 ui-monospace,monospace;overflow-wrap:anywhere}footer{border-top:1px solid var(--line);padding-top:.75rem;color:var(--quiet);font-size:.88rem}
+@media(max-width:37rem){.tools,.cards{grid-template-columns:minmax(0,1fr)}.summary{gap:.35rem}.summary div{padding:.5rem}.summary dt{font-size:.68rem}.row-list dl{grid-template-columns:1fr}header{border-radius:.85rem}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="kicker">Jev examples / Read-only evidence</p>
+  <h1>Header crosswalk review</h1>
+  <p>See where two source columns claim the same target, and why other columns were held out of Choice. Nothing here approves a mapping or imports a table.</p>
+</header>
+<div class="tools">
+  <div><label for="receipt">Open a local crosswalk receipt</label>
+    <input id="receipt" type="file" accept=".json,application/json" aria-describedby="file-help"></div>
+  <div class="controls"><button id="demo" type="button">Try fictional example</button><button id="clear" type="button">Clear</button></div>
+</div>
+<p id="file-help" class="small">Choose JSON produced by the crosswalk CLI (up to 64 KiB). No upload or storage.</p>
+<p id="message" class="message" role="status"></p>
+<p id="empty" class="empty">No receipt loaded. Open one or try the fictional example.</p>
+<div id="review" hidden>
+  <section aria-labelledby="result-title">
+    <div class="section-head"><h2 id="result-title" tabindex="-1">Review summary</h2><p class="intro" id="source"></p></div>
+    <dl id="summary" class="summary"></dl>
+  </section>
+  <section aria-labelledby="collision-title">
+    <div class="section-head"><h2 id="collision-title">Competing suggestions</h2><p class="intro">Resolve these before any mapping. The receipt chose no winner.</p></div>
+    <p id="no-collisions" hidden>No suggestion collisions were recorded.</p>
+    <ul id="collisions" class="cards" role="list"></ul>
+  </section>
+  <section aria-labelledby="fields-title">
+    <div class="section-head"><h2 id="fields-title">All source fields</h2><p class="intro">Expand a row for its recorded evidence. Rows are shown in source order.</p></div>
+    <ul id="rows" class="row-list" role="list"></ul>
+  </section>
+</div>
+<footer>Reads receipt structure and consistency only. It does not replay Choice, inspect table cells, or verify the reply’s origin.</footer>
+<noscript><p>This receipt viewer needs local JavaScript. You can still read the CLI’s JSON directly.</p></noscript>
+</main>
+<script type="application/json" id="fixture">
+{
+  "schema": "jev-fictional-header-crosswalk-review/v2",
+  "advisory": "recorded",
+  "rows": [
+    {
+      "source": "item_id",
+      "status": "exact_metadata_match",
+      "exact_target": "item_id",
+      "suggested_target": null,
+      "evidence": {
+        "source_type": "string",
+        "same_name_target_type": "string",
+        "reviewed_targets": []
+      }
+    },
+    {
+      "source": "Desk date",
+      "status": "suggestion_collision",
+      "exact_target": null,
+      "suggested_target": "collected_on",
+      "evidence": {
+        "source_type": "date",
+        "same_name_target_type": null,
+        "reviewed_targets": [
+          "requested_on",
+          "collected_on"
+        ]
+      },
+      "question": "column_2"
+    },
+    {
+      "source": "Paper date",
+      "status": "suggestion_collision",
+      "exact_target": null,
+      "suggested_target": "collected_on",
+      "evidence": {
+        "source_type": "date",
+        "same_name_target_type": null,
+        "reviewed_targets": [
+          "requested_on",
+          "collected_on"
+        ]
+      },
+      "question": "column_3"
+    },
+    {
+      "source": "Loan notes",
+      "status": "suggested_for_review",
+      "exact_target": null,
+      "suggested_target": "return_notes",
+      "evidence": {
+        "source_type": "string",
+        "same_name_target_type": null,
+        "reviewed_targets": [
+          "return_notes"
+        ]
+      },
+      "question": "column_4"
+    },
+    {
+      "source": "Extra",
+      "status": "unmapped",
+      "exact_target": null,
+      "suggested_target": null,
+      "evidence": {
+        "source_type": "string",
+        "same_name_target_type": null,
+        "reviewed_targets": []
+      }
+    },
+    {
+      "source": "replacement_fee",
+      "status": "exact_name_type_mismatch",
+      "exact_target": null,
+      "suggested_target": null,
+      "evidence": {
+        "source_type": "string",
+        "same_name_target_type": "number",
+        "reviewed_targets": []
+      }
+    }
+  ]
+}
+</script>
+<script>
+"use strict";
+const by = id => document.getElementById(id);
+const schemas = ["jev-fictional-header-crosswalk-review/v1", "jev-fictional-header-crosswalk-review/v2"];
+const labels = Object.freeze({
+  exact_metadata_match: "Exact metadata match", exact_name_type_mismatch: "Name matches; type differs",
+  unmapped: "Unmapped", pending_review: "Pending advice", advisory_abstained: "Recorded abstention",
+  suggested_for_review: "Suggestion only", suggestion_collision: "Suggestion collision"
+});
+const questioned = new Set(["pending_review", "advisory_abstained", "suggested_for_review", "suggestion_collision"]);
+const suggested = new Set(["suggested_for_review", "suggestion_collision"]);
+const types = new Set(["string", "integer", "number", "boolean", "date", "datetime", "time"]);
+const target = x => typeof x === "string" && /^[a-z][a-z0-9_]{0,31}$/.test(x) && x !== "abstain";
+const printable = x => typeof x === "string" && [...x].length > 0 && [...x].length <= 64 &&
+  x.trim() === x && !/[\p{C}\p{Z}]/u.test(x.replaceAll(" ", ""));
+const keys = (x, names) => x !== null && typeof x === "object" && !Array.isArray(x) &&
+  Object.keys(x).length === names.length && names.every(k => Object.hasOwn(x, k));
+const need = x => { if (!x) throw new Error("invalid receipt"); };
+const fieldKeys = ["source", "status", "exact_target", "suggested_target"];
+
+function validate(receipt) {
+  need(keys(receipt, ["schema", "advisory", "rows"]) && schemas.includes(receipt.schema)
+    && ["not_supplied", "recorded"].includes(receipt.advisory)
+    && Array.isArray(receipt.rows) && receipt.rows.length >= 1 && receipt.rows.length <= 16);
+  const v2 = receipt.schema === schemas[1], sources = new Set(), locked = new Set(), groups = new Map();
+  receipt.rows.forEach((row, index) => {
+    need(row !== null && typeof row === "object" && Object.hasOwn(labels, row.status));
+    const asked = questioned.has(row.status), options = v2 ? ["evidence"] : [];
+    need(keys(row, [...fieldKeys, ...options, ...(asked ? ["question"] : [])]));
+    need(printable(row.source) && !sources.has(row.source));
+    sources.add(row.source);
+    const exact = row.status === "exact_metadata_match", mismatch = row.status === "exact_name_type_mismatch";
+    if (exact || mismatch) {
+      need(target(row.source));
+      locked.add(row.source);
+    }
+    need(exact ? row.exact_target === row.source : row.exact_target === null);
+    if (asked) {
+      need(row.question === "column_" + (index + 1));
+      need((row.status === "pending_review") === (receipt.advisory === "not_supplied"));
+    }
+    if (suggested.has(row.status)) {
+      need(target(row.suggested_target));
+      if (!groups.has(row.suggested_target)) groups.set(row.suggested_target, []);
+      groups.get(row.suggested_target).push(row);
+    } else need(row.suggested_target === null);
+    if (!v2) return;
+    const e = row.evidence;
+    need(keys(e, ["source_type", "same_name_target_type", "reviewed_targets"]) && types.has(e.source_type));
+    need(exact ? e.same_name_target_type === e.source_type :
+      mismatch ? types.has(e.same_name_target_type) && e.same_name_target_type !== e.source_type :
+      e.same_name_target_type === null);
+    need(Array.isArray(e.reviewed_targets) && e.reviewed_targets.length <= 8 &&
+      (e.reviewed_targets.length > 0) === asked && e.reviewed_targets.every(target) &&
+      new Set(e.reviewed_targets).size === e.reviewed_targets.length);
+    need(!suggested.has(row.status) || e.reviewed_targets.includes(row.suggested_target));
+  });
+  for (const [name, rows] of groups) {
+    need(!locked.has(name) && rows.every(row => (row.status === "suggestion_collision") === (rows.length > 1)));
+  }
+  if (v2) for (const row of receipt.rows) need(row.evidence.reviewed_targets.every(name => !locked.has(name)));
+  return {receipt, groups, v2};
+}
+
+function node(tag, text, className) {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (className) item.className = className;
+  return item;
+}
+function fact(targetNode, label, value) {
+  const pair = node("div");
+  pair.append(node("dt", label), node("dd", value));
+  targetNode.append(pair);
+}
+function show({receipt, groups, v2}, demo) {
+  const collisions = [...groups.entries()].filter(([, rows]) => rows.length > 1);
+  const summary = by("summary"), rowsNode = by("rows"), collisionsNode = by("collisions");
+  for (const el of [summary, rowsNode, collisionsNode]) el.replaceChildren();
+  fact(summary, "Source fields", String(receipt.rows.length));
+  fact(summary, "Collision targets", String(collisions.length));
+  fact(summary, "Exact matches", String(receipt.rows.filter(r => r.status === "exact_metadata_match").length));
+  by("source").textContent = (demo ? "Fictional CLI sample. " : "Local receipt. ") +
+    (receipt.advisory === "recorded" ? "Recorded advisory results. " : "No advisory reply supplied. ") +
+    (v2 ? "Includes reviewed options and field types." : "Older receipt: options and types were not recorded.");
+  by("no-collisions").hidden = collisions.length !== 0;
+  for (const [name, rows] of collisions) {
+    const item = node("li", undefined, "card collision"), title = node("h3");
+    title.append("Target: ", node("code", name));
+    const list = node("ul");
+    for (const row of rows) list.append(node("li", row.source));
+    item.append(title, list);
+    collisionsNode.append(item);
+  }
+  for (const row of receipt.rows) {
+    const item = node("li"), details = node("details"), title = node("summary"), facts = node("dl");
+    title.append(node("code", row.source), node("span", labels[row.status], "badge"));
+    if (row.exact_target) fact(facts, "Exact target", row.exact_target);
+    if (row.suggested_target) fact(facts, "Suggested target", row.suggested_target);
+    if (row.question) fact(facts, "Question ID", row.question);
+    if (v2) {
+      fact(facts, "Source type", row.evidence.source_type);
+      if (row.evidence.same_name_target_type) fact(facts, "Same-name target type", row.evidence.same_name_target_type);
+      if (row.evidence.reviewed_targets.length) fact(facts, "Reviewed options",
+        row.evidence.reviewed_targets.join(", ") + " (or abstain)");
+    }
+    if (!facts.hasChildNodes()) fact(facts, "Evidence", "No additional evidence in this receipt.");
+    details.append(title, facts);
+    item.append(details);
+    rowsNode.append(item);
+  }
+  by("empty").hidden = true;
+  by("review").hidden = false;
+  by("result-title").focus();
+}
+
+let generation = 0;
+function reset(message = "", error = false) {
+  for (const id of ["summary", "rows", "collisions"]) by(id).replaceChildren();
+  by("source").textContent = "";
+  by("review").hidden = true;
+  by("empty").hidden = false;
+  by("message").dataset.error = String(error);
+  by("message").textContent = message;
+}
+function reject() {
+  reset("Could not open this receipt. Choose a valid UTF-8 crosswalk v1 or v2 JSON file up to 64 KiB.", true);
+}
+by("clear").addEventListener("click", () => {
+  generation++;
+  by("receipt").value = "";
+  reset("Receipt cleared.");
+  by("receipt").focus();
+});
+by("demo").addEventListener("click", () => {
+  generation++;
+  by("receipt").value = "";
+  reset();
+  try { show(validate(JSON.parse(by("fixture").textContent)), true); }
+  catch { reject(); }
+});
+by("receipt").addEventListener("change", async event => {
+  const id = ++generation, file = event.currentTarget.files[0];
+  event.currentTarget.value = "";
+  reset();
+  if (!file) return;
+  try {
+    need(file.size > 0 && file.size <= 65536);
+    const raw = await file.arrayBuffer();
+    if (id !== generation) return;
+    need(raw.byteLength <= 65536);
+    show(validate(JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(raw))), false);
+  } catch {
+    if (id === generation) reject();
+  }
+});
+</script>
+</body>
+</html>

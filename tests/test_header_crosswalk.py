@@ -127,3 +127,24 @@ def test_generated_args_round_trip_through_registered_tool_and_real_mocked_sdk(
     standard = run(case, "--reply", HERE / "scripted-choice.json")
     assert (replayed.returncode, replayed.stderr) == (0, b"")
     assert replayed.stdout == standard.stdout
+
+
+def test_embedded_browser_sample_is_the_actual_v2_cli_receipt() -> None:
+    case, reply = HERE / "fictional.json", HERE / "scripted-choice.json"
+    enriched = run(case, "--reply", reply, "--review-evidence")
+    default = run(case, "--reply", reply)
+    assert (enriched.returncode, enriched.stderr) == (0, b"")
+    assert (default.returncode, default.stderr) == (0, b"")
+    page = (HERE / "evidence.html").read_text(encoding="utf-8")
+    embedded = page.split('<script type="application/json" id="fixture">', 1)[1].split("</script>", 1)[0].strip()
+    produced = enriched.stdout.decode("utf-8").replace("\r\n", "\n").strip()
+    assert embedded == produced.replace("<", "\\u003c")
+    v1, v2 = json.loads(default.stdout), json.loads(enriched.stdout)
+    assert v1["schema"].endswith("/v1") and v2["schema"].endswith("/v2")
+    for before, after in zip(v1["rows"], v2["rows"], strict=True):
+        evidence = after.pop("evidence")
+        assert after == before
+        if after["source"] == "replacement_fee":
+            assert evidence == {"source_type": "string", "same_name_target_type": "number", "reviewed_targets": []}
+        if after["source"] == "Desk date":
+            assert evidence["reviewed_targets"] == ["requested_on", "collected_on"]

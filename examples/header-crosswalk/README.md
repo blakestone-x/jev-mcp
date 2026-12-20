@@ -39,3 +39,25 @@ basic `type`, optional `title` and `description`). Neither command reads cell
 values, sends a request, applies casts or mappings, or modifies files.
 Tools such as [OpenRefine](https://openrefine.org/docs/manual/columnediting)
 already edit columns; this example prepares a local review without editing.
+
+## Open the offline reviewer
+
+On GitHub, open [`evidence.html`](evidence.html), choose **Download raw file**,
+then open the saved HTML locally. Or open it directly from your checkout.
+Select **Try fictional example** to see both date fields grouped under
+`collected_on`. Expand a field to see the reviewed alternatives and, for
+the mismatched fee, the two recorded types. No selection is applied.
+
+To load a fresh producer result, write the v2 JSON to a new file:
+
+```sh
+python -B -S examples/header-crosswalk/crosswalk.py examples/header-crosswalk/fictional.json --reply examples/header-crosswalk/scripted-choice.json --review-evidence > crosswalk-review.json
+```
+
+Use a shell that writes UTF-8, then choose **Open a local crosswalk receipt**.
+The optional flag adds field types and reviewed target names; it does not
+change the original decisions. The page also accepts default v1 receipts,
+which do not carry those extra details. It groups recorded collisions
+and checks report consistency without running the reducer, changing any
+mapping, identifying who made a reply, storing data or fetching anything.
+Treat a receipt's field names as local data.
