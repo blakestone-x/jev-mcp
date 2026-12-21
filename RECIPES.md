@@ -814,6 +814,13 @@ shows how an existing deterministic gate can stay blocked when recorded Jev
 Choice advice agrees, disagrees, or is unavailable. The advisory suggests
 a human review queue; it does not release any work or dispatch a request.
 
+## Recheck a handoff after its source is corrected
+
+The [fictional exhibit handoff replay](examples/source-correction/README.md)
+shows why unchanged Jev advice can still need another human look when its
+declared source changes. It also separates that case from changed advice
+on unchanged inputs. The replay never approves or applies anything.
+
 ## Review ambiguous table headers without importing rows
 
 The [fictional header crosswalk](examples/header-crosswalk/README.md) prepares

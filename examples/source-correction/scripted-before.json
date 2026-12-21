@@ -1,0 +1,93 @@
+{
+  "schema": "jev-handoff-revision-pairing/v1",
+  "revision": "before",
+  "requests": {
+    "storage-slip": {
+      "state": {
+        "task": "Review the collection storage slip proof.",
+        "sources": {
+          "storage-slip": "A proof of the storage slip is already in the review folder."
+        }
+      },
+      "questions": {
+        "handoff": {
+          "type": "choice",
+          "instructions": "Using only the supplied task and sources, suggest one offered next review step.",
+          "criteria": {
+            "stage_proof": "Suggest staging an existing proof for a human to review; do not approve or release it.",
+            "inspect_source": "Suggest that a human inspect the supplied source information before staging a proof.",
+            "abstain": "Do not suggest either step when the supplied source evidence does not support it."
+          }
+        }
+      }
+    },
+    "wall-label": {
+      "state": {
+        "task": "Review the small exhibit label and its board fit.",
+        "sources": {
+          "board-width": "Display rail clear width: 32 cm.",
+          "label-sheet": "A draft label proof is in the review tray."
+        }
+      },
+      "questions": {
+        "handoff": {
+          "type": "choice",
+          "instructions": "Using only the supplied task and sources, suggest one offered next review step.",
+          "criteria": {
+            "stage_proof": "Suggest staging an existing proof for a human to review; do not approve or release it.",
+            "inspect_source": "Suggest that a human inspect the supplied source information before staging a proof.",
+            "abstain": "Do not suggest either step when the supplied source evidence does not support it."
+          }
+        }
+      }
+    },
+    "welcome-card": {
+      "state": {
+        "task": "Review the volunteer welcome card source.",
+        "sources": {
+          "welcome-notes": "Welcome-card notes are incomplete."
+        }
+      },
+      "questions": {
+        "handoff": {
+          "type": "choice",
+          "instructions": "Using only the supplied task and sources, suggest one offered next review step.",
+          "criteria": {
+            "stage_proof": "Suggest staging an existing proof for a human to review; do not approve or release it.",
+            "inspect_source": "Suggest that a human inspect the supplied source information before staging a proof.",
+            "abstain": "Do not suggest either step when the supplied source evidence does not support it."
+          }
+        }
+      }
+    }
+  },
+  "replies": {
+    "storage-slip": {
+      "ok": true,
+      "answers": {
+        "handoff": {
+          "type": "choice",
+          "choice": "stage_proof"
+        }
+      }
+    },
+    "wall-label": {
+      "ok": true,
+      "answers": {
+        "handoff": {
+          "type": "choice",
+          "choice": "stage_proof"
+        }
+      }
+    },
+    "welcome-card": {
+      "ok": true,
+      "answers": {
+        "handoff": {
+          "type": "choice",
+          "choice": "abstain"
+        }
+      }
+    }
+  }
+}

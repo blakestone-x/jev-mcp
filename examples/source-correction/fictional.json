@@ -1,0 +1,14 @@
+{
+  "schema": "jev-fictional-handoff-corrections/v1",
+  "sources": [
+    {"id": "board-width", "before": "Display rail clear width: 32 cm.", "after": "Display rail clear width: 28 cm."},
+    {"id": "label-sheet", "before": "A draft label proof is in the review tray.", "after": "A draft label proof is in the review tray."},
+    {"id": "storage-slip", "before": "A proof of the storage slip is already in the review folder.", "after": "A proof of the storage slip is already in the review folder."},
+    {"id": "welcome-notes", "before": "Welcome-card notes are incomplete.", "after": "Welcome-card notes are incomplete."}
+  ],
+  "handoffs": [
+    {"id": "wall-label", "task": "Review the small exhibit label and its board fit.", "reads": ["board-width", "label-sheet"]},
+    {"id": "storage-slip", "task": "Review the collection storage slip proof.", "reads": ["storage-slip"]},
+    {"id": "welcome-card", "task": "Review the volunteer welcome card source.", "reads": ["welcome-notes"]}
+  ]
+}
