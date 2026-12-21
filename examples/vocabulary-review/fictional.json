@@ -1,0 +1,18 @@
+{
+  "schema": "jev-fictional-vocabulary-case/v1",
+  "concepts": [
+    {"id": "handbell", "scheme": "instrument", "description": "Handheld tuned bell rung by its handle."},
+    {"id": "bell", "scheme": "exchange", "description": "Loan desk shorthand; the original slip uses only bell."},
+    {"id": "percussion", "scheme": "education", "description": "Pitched percussion instruments, including but not limited to handbells."},
+    {"id": "frame-drum", "scheme": "instrument", "description": "Small frame drum with one membrane."},
+    {"id": "skin-drum", "scheme": "exchange", "description": "Loan desk slip lists skin drum without a photograph or dimensions."}
+  ],
+  "baseline": [
+    {"id": "known-category", "left": "handbell", "right": "percussion", "relation": "broad"}
+  ],
+  "proposals": [
+    {"id": "candidate-a", "left": "handbell", "right": "bell"},
+    {"id": "candidate-b", "left": "bell", "right": "percussion"},
+    {"id": "candidate-c", "left": "frame-drum", "right": "skin-drum"}
+  ]
+}
