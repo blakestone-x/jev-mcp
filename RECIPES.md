@@ -569,7 +569,10 @@ Small counts and fingerprints can still correlate datasets.
 
 ### Rehearse the two-split workflow offline
 
-From the Jev checkout, run the whole held-out path once with fictional data:
+Open [the offline paired evidence viewer](examples/paired/evidence.html)
+and select **Try held-out rehearsal** to load the report without Python.
+On GitHub, choose **Download raw file** before opening the saved HTML.
+To regenerate it from the Jev checkout, run the whole fictional path:
 
 ```sh
 python -B -S examples/pair-audio/replay_split.py --output held-out-report.json
@@ -585,9 +588,8 @@ is needed. All synthetic inputs are removed when the command exits normally.
 
 Both decoders' first picks total **1 edit / 4 reference words**: NeMo has
 fewer edits on the bell; Moonshine has fewer on the drum. Both saved lists
-contain the exact reference (oracle **0 / 4**). Open
-[the offline paired evidence viewer](examples/paired/evidence.html) and
-choose **Open local report** for `held-out-report.json`. Omitting
+contain the exact reference (oracle **0 / 4**). Use **Open local report**
+to load the regenerated `held-out-report.json` into the same viewer. Omitting
 `--output` emits that same report on stdout; the output option writes UTF-8
 to a new file without relying on shell redirection.
 

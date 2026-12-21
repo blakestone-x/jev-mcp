@@ -41,6 +41,16 @@ def test_example_works_from_a_clean_directory_and_only_scores_the_test_split(tmp
     assert target.read_bytes() == original
 
 
+def test_viewer_embeds_the_actual_file_mode_held_out_report(tmp_path: Path) -> None:
+    target = tmp_path / "held-out-report.json"
+    result = cli(tmp_path, "--output", target)
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+    page = (ROOT / "examples" / "paired" / "evidence.html").read_text(encoding="utf-8")
+    marker = '<script id="sample-held-out" type="application/json">\n'
+    embedded = page.split(marker, 1)[1].split("</script>", 1)[0]
+    assert embedded.encode("utf-8") == target.read_bytes()
+
+
 def test_renamed_dev_clip_is_refused_before_report(tmp_path: Path) -> None:
     target = tmp_path / "should-not-be-created.json"
     for output in ((), ("--output", target)):

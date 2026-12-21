@@ -54,7 +54,7 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 <section class="panel" aria-labelledby="load-title">
 <div class="loader"><div><h2 id="load-title">Open a paired report</h2><p id="file-hint" class="caption">Choose the JSON comparison or declared-slice report produced by <code>jev_mcp.decoder_compare</code>, not beam or reference files. Limit: 128 KiB.</p></div></div>
 <div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button>
-<button type="button" id="demo-slices">Try fictional slices</button><button type="button" id="demo-rerun">Try fictional rerun</button><button type="button" id="clear-report" disabled>Clear report</button></div>
+<button type="button" id="demo-slices">Try fictional slices</button><button type="button" id="demo-rerun">Try fictional rerun</button><button type="button" id="demo-held-out">Try held-out rehearsal</button><button type="button" id="clear-report" disabled>Clear report</button></div>
 <p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
 <section class="receipt" aria-labelledby="receipt-title">
 <div class="receipt-head"><h3 id="receipt-title">Check a binding receipt</h3><span class="pill">Optional</span></div>
@@ -67,6 +67,7 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 <div id="report" class="stack" hidden>
 <section class="panel" aria-labelledby="summary-title">
 <div class="section-head"><div><h2 id="summary-title" tabindex="-1">Same evaluation set</h2><p id="denominator" class="caption"></p></div><span class="pill" id="kind"></span></div>
+<p class="caption" id="held-out-note" hidden>The offline Python rehearsal checks separate fictional dev and test inputs before scoring. This report shows only the two held-out cases, using scripted lists rather than speech recognition. The page does not recheck the split.</p>
 <div id="arms" class="arms"></div>
 <p class="caption">Best in saved list is a reference oracle: it can look at the answer after the fact. The gap to first pick shows possible recovery within the saved list, not a measured reranker gain. Candidate depths may differ. Matching case IDs do not verify matching audio.</p>
 </section>
@@ -341,6 +342,89 @@ full-cohort totals above. Candidate counts may differ; utterance coverage cannot
         "nemo_fewer": 0,
         "moonshine_fewer": 0,
         "tied": 2
+      }
+    }
+  ]
+}
+</script>
+<script id="sample-held-out" type="application/json">
+{
+  "schema": "jev-decoder-compare/v1",
+  "source": {
+    "nemo": {
+      "reader_contract": "nemo-v2.7.3-write_transcription",
+      "beams_sha256": "ddbc692f9afffd5ff5c18befaea02af91bafa60d30a0d63655dca4ea12154410"
+    },
+    "moonshine": {
+      "declared_transformers_version": "4.57.6",
+      "declared_model_id": "moonshine-ai/moonshine-base",
+      "declared_length_penalty": 1.0,
+      "export_sha256": "39178b93eee7880e3aeb4e86e08f511fab4e5c00153ffa2ef7bfe009b47e33a7"
+    }
+  },
+  "references_sha256": "f7537fa192b7c90e4fc5bb6e1d9c7f3cb640ff23da18f659620a34c7fbf41ee0",
+  "utterances": 2,
+  "nemo": {
+    "acoustic_top1": {
+      "edits": 1,
+      "reference_words": 4,
+      "wer": 0.25
+    },
+    "closed_set_oracle": {
+      "edits": 0,
+      "reference_words": 4,
+      "wer": 0.0
+    }
+  },
+  "moonshine": {
+    "acoustic_top1": {
+      "edits": 1,
+      "reference_words": 4,
+      "wer": 0.25
+    },
+    "closed_set_oracle": {
+      "edits": 0,
+      "reference_words": 4,
+      "wer": 0.0
+    }
+  },
+  "top1_pairs": {
+    "nemo_fewer": 1,
+    "moonshine_fewer": 1,
+    "tied": 0
+  },
+  "oracle_pairs": {
+    "nemo_fewer": 0,
+    "moonshine_fewer": 0,
+    "tied": 2
+  },
+  "outcomes": [
+    {
+      "utterance_id": "test-bell",
+      "reference_words": 2,
+      "nemo": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 0,
+        "closed_set_oracle_edits": 0
+      },
+      "moonshine": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 1,
+        "closed_set_oracle_edits": 0
+      }
+    },
+    {
+      "utterance_id": "test-drum",
+      "reference_words": 2,
+      "nemo": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 1,
+        "closed_set_oracle_edits": 0
+      },
+      "moonshine": {
+        "candidate_count": 2,
+        "acoustic_top1_edits": 0,
+        "closed_set_oracle_edits": 0
       }
     }
   ]
@@ -752,7 +836,7 @@ function sliceCard(row) {
   return card;
 }
 
-function show(r, kind, focus) {
+function show(r, kind, focus, heldOutDemo = false) {
   resetPrevious();
   active = r;
   const sliced = Boolean(r.slices);
@@ -765,6 +849,7 @@ function show(r, kind, focus) {
   $("filter").value = "all";
   $("basis").value = "first";
   $("kind").textContent = kind;
+  $("held-out-note").hidden = !heldOutDemo;
   const words = r.nemo.acoustic_top1.reference_words;
   $("denominator").textContent = units(r.utterances,"paired utterance") + " · " + units(words,"reference word") + " shared across both decoders";
   $("arms").replaceChildren(...arms.map(arm => armCard(r,arm)));
@@ -792,6 +877,7 @@ function clearReport() {
   resetPrevious();
   active = null;
   $("report").hidden = true;
+  $("held-out-note").hidden = true;
   $("clear-report").disabled = true;
   updateBinding();
   for (const id of ["denominator","kind","arms","pairs","rows","filter-status","provenance","slices"]) $(id).replaceChildren();
@@ -816,11 +902,13 @@ function demo(focus, rerun = false) {
   } catch (error) { fail(error); }
 }
 $("demo").addEventListener("click",() => demo(true));
-$("demo-slices").addEventListener("click",() => {
+function loadSample(id, kind, heldOutDemo = false) {
   revision++; $("report-file").value = ""; $("file-status").textContent = "";
-  try { show(parseViewerReport($("sample-slices").textContent),"Fictional slices",true); }
+  try { show(parseViewerReport($(id).textContent),kind,true,heldOutDemo); }
   catch (error) { fail(error); }
-});
+}
+$("demo-slices").addEventListener("click",() => loadSample("sample-slices","Fictional slices"));
+$("demo-held-out").addEventListener("click",() => loadSample("sample-held-out","Fictional held-out rehearsal",true));
 $("demo-rerun").addEventListener("click",() => demo(true,true));
 $("clear-report").addEventListener("click",() => {
   revision++;
