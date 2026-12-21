@@ -1,0 +1,18 @@
+{
+  "schema": "jev-fictional-lending-clarification/v1",
+  "options": [
+    {"id": "hdmi-kit", "eligible": true},
+    {"id": "usb-c-kit", "eligible": true},
+    {"id": "old-vga-kit", "eligible": false}
+  ],
+  "questions": [
+    {"id": "ask-usb-c", "text": "Does the device require the USB-C adapter?"},
+    {"id": "ask-hdmi", "text": "Does the device require the HDMI adapter?"},
+    {"id": "ask-outdoors", "text": "Is the event outdoors?"}
+  ],
+  "worlds": [
+    {"id": "hdmi-world", "option": "hdmi-kit", "answers": {"ask-hdmi": true, "ask-usb-c": false, "ask-outdoors": false}},
+    {"id": "usb-c-world", "option": "usb-c-kit", "answers": {"ask-hdmi": false, "ask-usb-c": true, "ask-outdoors": false}},
+    {"id": "old-vga-world", "option": "old-vga-kit", "answers": {"ask-hdmi": false, "ask-usb-c": false, "ask-outdoors": true}}
+  ]
+}

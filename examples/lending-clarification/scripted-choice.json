@@ -1,0 +1,30 @@
+{
+  "schema": "jev-lending-clarification-choice/v1",
+  "arguments": {
+    "state": {
+      "task": "Choose one clear question the borrower can answer at the fictional lending desk.",
+      "known_answer_worst_case": 1
+    },
+    "questions": {
+      "clarifier": {
+        "type": "choice",
+        "instructions": "Select an offered question or abstain. Never approve a loan.",
+        "criteria": {
+          "ask-hdmi": "Does the device require the HDMI adapter?",
+          "ask-usb-c": "Does the device require the USB-C adapter?",
+          "abstain": "Do not suggest a question."
+        }
+      }
+    }
+  },
+  "reply": {
+    "ok": true,
+    "answers": {
+      "clarifier": {
+        "type": "choice",
+        "choice": "ask-usb-c"
+      }
+    }
+  },
+  "case_sha256": "d4af87fc58b0d43c880cc6e2ee2ac3c9345ae7bc59412fa668cf2fa9f75e04b1"
+}

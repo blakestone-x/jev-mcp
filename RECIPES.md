@@ -826,3 +826,10 @@ on unchanged inputs. The replay never approves or applies anything.
 The [fictional header crosswalk](examples/header-crosswalk/README.md) prepares
 a Jev Choice from reviewed Table Schema metadata. See why two individually
 plausible suggestions still need review when they name the same target.
+
+## Ask one question before narrowing a shortlist
+
+The [fictional lending desk](examples/lending-clarification/README.md)
+checks which allowed question can narrow both known-answer branches. A
+recorded Jev Choice can pick only a tied best question or abstain; an
+unknown answer keeps all eligible options, and nothing is released.
