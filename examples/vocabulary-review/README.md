@@ -66,6 +66,35 @@ rather than evaluating the graph. If existing links in a witness lack
 endpoint details in the report, the page shows their IDs in order.
 Nothing is sent, stored by the page, or applied.
 
+## Compare two saved reviews of the same case
+
+Run the freeze and record commands above to produce `vocab-request.json`
+and `vocab-pairing.json` (A). Record the second fictional reply against
+that same request (B), then compare:
+
+```sh
+python -B -S -m jev_mcp.vocabulary_review examples/vocabulary-review/fictional.json --record vocab-request.json --reply examples/vocabulary-review/scripted-choice-repeat.json --output vocab-pairing-b.json
+python -B -S -m jev_mcp.vocabulary_review examples/vocabulary-review/fictional.json --compare vocab-pairing.json vocab-pairing-b.json
+```
+
+Both reports still hold with the same one conflict. But A abstains on the
+drum pair while B suggests a close match: **two same relations, one B-only
+suggestion**. The counts separate matching suggested relations, differing
+relations, one-sided suggestions and mutual abstentions. The comparison
+also counts new conflicts in only one pairing, and shared mapping conflicts
+with identical versus changed recorded evidence. A changed witness
+means the backend's reported evidence differs, not necessarily that the
+vocabularies' meanings changed.
+
+The counts-only comparison accepts exactly two complete local pairings for
+the same current case and generated request. It refuses stale or partial
+pairings rather than comparing an overlap. It does not include concept or
+proposal IDs, descriptions, per-pair selections, witnesses, or raw
+responses. Counts can still be identifying in a small known case. The
+output is not a viewer input. Matching choices do not establish accuracy,
+independent runs, or which request produced either supplied reply; comparing
+a saved pairing with itself is allowed.
+
 The deterministic check is a narrow projection of
 [SKOS §10, especially S46 and exactMatch symmetry/transitivity](https://www.w3.org/TR/skos-reference/#mapping).
 It follows only exact-match chains. An explicit broad, narrow, or related

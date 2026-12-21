@@ -275,3 +275,91 @@ with httpx2.Client(transport=httpx2.MockTransport(mock), trust_env=False) as htt
                 assert result.stdout == review(CASE, REPLY, tmp_path / "scripted").stdout
 
     asyncio.run(run())
+
+
+def test_repeat_review_counts_changed_advice_under_identical_holds(tmp_path: Path) -> None:
+    a = paired(CASE, REPLY, tmp_path / "a")
+    b = paired(CASE, DEMO / "scripted-choice-repeat.json", tmp_path / "b")
+    result = cli(CASE, "--compare", a, b)
+    assert (result.returncode, result.stderr) == (0, "")
+    comparison = json.loads(result.stdout)
+    assert comparison == {
+        "schema": "jev-vocabulary-repeat-review/v1",
+        "proposal_count": 3,
+        "choice_agreement": {"same_relation": 2, "different_relations": 0, "a_only_suggested": 0,
+                             "b_only_suggested": 1, "both_abstained": 0},
+        "a": {"status": "held_proposed_conflict", "new_conflicts": 1},
+        "b": {"status": "held_proposed_conflict", "new_conflicts": 1},
+        "new_conflict_agreement": {"same_evidence": 1, "changed_evidence": 0, "a_only": 0, "b_only": 0},
+    }
+    assert not any(value in result.stdout for value in ("candidate-a", "handbell", "Loan desk", "known-category",
+                                                        "fictional-script", str(tmp_path), '"close"'))
+    swapped = json.loads(cli(CASE, "--compare", b, a).stdout)
+    assert swapped["choice_agreement"]["a_only_suggested"] == 1
+    assert swapped["choice_agreement"]["b_only_suggested"] == 0
+    same = json.loads(cli(CASE, "--compare", a, a).stdout)
+    assert same["choice_agreement"] == {"same_relation": 2, "different_relations": 0, "a_only_suggested": 0,
+                                       "b_only_suggested": 0, "both_abstained": 1}
+    changed = load(REPLY)
+    changed["answers"]["candidate-b"]["choice"] = "close"
+    alternate = paired(CASE, write(tmp_path / "close-reply", changed), tmp_path / "close-case")
+    diverged = json.loads(cli(CASE, "--compare", a, alternate).stdout)
+    assert diverged["choice_agreement"] == {"same_relation": 1, "different_relations": 1, "a_only_suggested": 0,
+                                           "b_only_suggested": 0, "both_abstained": 1}
+    assert diverged["b"] == {"status": "no_listed_conflict", "new_conflicts": 0}
+    assert diverged["new_conflict_agreement"]["a_only"] == 1
+
+
+
+def test_repeat_review_distinguishes_shared_conflict_changing_witness_from_different_conflicts(tmp_path: Path) -> None:
+    case = load(CASE)
+    # Two possible exact paths can contradict the same recorded bridge relation.
+    case["concepts"].extend([
+        {"id": "alternate-bell", "scheme": "archive", "description": "A separate bell entry."},
+        {"id": "drum", "scheme": "school", "description": "A broad drum heading."},
+    ])
+    case["baseline"].append({"id": "drum-category", "left": "frame-drum", "right": "drum", "relation": "broad"})
+    case["proposals"].extend([
+        {"id": "candidate-d", "left": "handbell", "right": "alternate-bell"},
+        {"id": "candidate-e", "left": "alternate-bell", "right": "percussion"},
+        {"id": "candidate-f", "left": "skin-drum", "right": "drum"},
+    ])
+    case_path = write(tmp_path / "fixed-case", case)
+    templates = (
+        ("exact", "exact", "abstain", "abstain", "abstain", "abstain"),
+        ("abstain", "abstain", "abstain", "exact", "exact", "abstain"),
+        ("abstain", "abstain", "exact", "abstain", "abstain", "exact"),
+    )
+    records: list[Path] = []
+    for i, relations in enumerate(templates):
+        reply = {"ok": True, "answers": {entry["id"]: {"type": "choice", "choice": relation}
+                                         for entry, relation in zip(case["proposals"], relations, strict=True)}}
+        records.append(paired(case_path, write(tmp_path / f"reply-{i}", reply), tmp_path / f"packet-{i}"))
+    for other, agreement in ((records[1], {"same_evidence": 0, "changed_evidence": 1, "a_only": 0, "b_only": 0}),
+                             (records[2], {"same_evidence": 0, "changed_evidence": 0, "a_only": 1, "b_only": 1})):
+        result = cli(case_path, "--compare", records[0], other)
+        assert (result.returncode, result.stderr) == (0, "")
+        data = json.loads(result.stdout)
+        assert data["a"] == data["b"] == {"status": "held_proposed_conflict", "new_conflicts": 1}
+        assert data["new_conflict_agreement"] == agreement
+        assert sum(data["choice_agreement"].values()) == 6
+
+
+def test_repeat_review_rejects_stale_or_incomplete_second_pairing_without_report(tmp_path: Path) -> None:
+    a = paired(CASE, REPLY, tmp_path / "a")
+    output = tmp_path / "must-not-exist"
+    for edit in ("missing-choice", "stale-baseline", "changed-request"):
+        other = load(a)
+        if edit == "missing-choice":
+            del other["recorded_choices"]["candidate-c"]
+        elif edit == "stale-baseline":
+            other["snapshot"]["case"]["baseline"][0]["relation"] = "related"
+        else:
+            other["snapshot"]["request"]["state"]["concepts"]["bell"]["description"] = "PRIVATE"
+        result = cli(CASE, "--compare", a, write(tmp_path / "invalid", other), "--output", output)
+        assert (result.returncode, result.stdout, output.exists()) == (2, "", False)
+        assert "PRIVATE" not in result.stderr
+    huge = tmp_path / "oversized"
+    huge.write_bytes(b" " * (512 * 1024 + 1))
+    assert (r := cli(CASE, "--compare", a, huge)).returncode == 2 and not r.stdout
+    assert (r := cli(CASE, "--compare", a, REPLY)).returncode == 2 and not r.stdout

@@ -265,7 +265,23 @@ def _clashes(links: tuple[Link, ...]) -> list[Conflict]:
     return conflicts
 
 
-def _review(case: Case, selection: dict[str, str]) -> dict[str, object]:
+class ProposalReview(TypedDict):
+    id: str
+    left: str
+    right: str
+    choice: str
+    conflicts_alone: bool | None
+
+
+class Review(TypedDict):
+    schema: str
+    status: str
+    proposals: list[ProposalReview]
+    baseline_conflicts: list[Conflict]
+    new_batch_conflicts: list[Conflict]
+
+
+def _review(case: Case, selection: dict[str, str]) -> Review:
     baseline = _clashes(case.baseline)
     proposed = tuple(Link(pair, selection[pair.id]) for pair in case.proposals if selection[pair.id] != "abstain")
     prior_ids = {item["mapping_id"] for item in baseline}
@@ -288,6 +304,52 @@ def _review(case: Case, selection: dict[str, str]) -> dict[str, object]:
     }
 
 
+def _read_pairing(case: Case, path: Path) -> dict[str, str]:
+    file = _read(path, "local pairing", MAX_ARTIFACT_BYTES)
+    packet = exact_object(file, {"schema", "snapshot", "recorded_choices"}, "local pairing")
+    if packet["schema"] != PACKET_SCHEMA:
+        raise ValueError("unsupported vocabulary local pairing schema")
+    _check_snapshot(case, packet["snapshot"])
+    return _read_recorded_choices(case, packet["recorded_choices"])
+
+
+def _repeat_review(case: Case, a: dict[str, str], b: dict[str, str]) -> dict[str, object]:
+    # Both pairings have already passed the exact case, request and Choice
+    # checks. Compare saved choices and authoritative review evidence only.
+    decisions = {"same_relation": 0, "different_relations": 0, "a_only_suggested": 0,
+                 "b_only_suggested": 0, "both_abstained": 0}
+    for proposal in case.proposals:
+        left, right = a[proposal.id], b[proposal.id]
+        if left == right:
+            key = "both_abstained" if left == "abstain" else "same_relation"
+        elif left == "abstain":
+            key = "b_only_suggested"
+        elif right == "abstain":
+            key = "a_only_suggested"
+        else:
+            key = "different_relations"
+        decisions[key] += 1
+
+    a_review, b_review = _review(case, a), _review(case, b)
+    a_conflicts = {row["mapping_id"]: row for row in a_review["new_batch_conflicts"]}
+    b_conflicts = {row["mapping_id"]: row for row in b_review["new_batch_conflicts"]}
+    shared = a_conflicts.keys() & b_conflicts.keys()
+    same = sum(a_conflicts[key] == b_conflicts[key] for key in shared)
+    return {
+        "schema": "jev-vocabulary-repeat-review/v1",
+        "proposal_count": len(case.proposals),
+        "choice_agreement": decisions,
+        "a": {"status": a_review["status"], "new_conflicts": len(a_conflicts)},
+        "b": {"status": b_review["status"], "new_conflicts": len(b_conflicts)},
+        "new_conflict_agreement": {
+            "same_evidence": same,
+            "changed_evidence": len(shared) - same,
+            "a_only": len(a_conflicts.keys() - b_conflicts.keys()),
+            "b_only": len(b_conflicts.keys() - a_conflicts.keys()),
+        },
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("case", type=Path, help="bounded local vocabulary case JSON")
@@ -296,6 +358,8 @@ def main() -> int:
     mode.add_argument("--freeze", action="store_true", help="freeze the validated case and generated request")
     mode.add_argument("--record", type=Path, help="associate one --reply with this frozen request")
     mode.add_argument("--review", type=Path, help="check and reduce a saved local pairing; never apply")
+    mode.add_argument("--compare", nargs=2, metavar="PAIRING", type=Path,
+                      help="compare two completed pairings over the same case; counts only")
     parser.add_argument("--reply", type=Path, help="saved completed application reply for --record only")
     parser.add_argument("--output", type=Path, help="write UTF-8 JSON to a new local file instead of stdout")
     args = parser.parse_args()
@@ -303,6 +367,7 @@ def main() -> int:
         if (args.record is None) != (args.reply is None):
             raise ValueError("--record and --reply must be supplied together")
         case = _load_case(_read(args.case, "vocabulary case"))
+        result: dict[str, object] | Review
         if args.request:
             result = _request(case)
         elif args.freeze:
@@ -311,14 +376,11 @@ def main() -> int:
             frozen = _check_snapshot(case, _read(args.record, "request snapshot", MAX_ARTIFACT_BYTES))
             choices = _load_choices(case, _read(args.reply, "reply"))
             result = {"schema": PACKET_SCHEMA, "snapshot": frozen, "recorded_choices": choices}
+        elif args.compare is not None:
+            a_path, b_path = args.compare
+            result = _repeat_review(case, _read_pairing(case, a_path), _read_pairing(case, b_path))
         else:
-            file = _read(args.review, "local pairing", MAX_ARTIFACT_BYTES)
-            packet = exact_object(file, {"schema", "snapshot", "recorded_choices"}, "local pairing")
-            if packet["schema"] != PACKET_SCHEMA:
-                raise ValueError("unsupported vocabulary local pairing schema")
-            _check_snapshot(case, packet["snapshot"])
-            choices = _read_recorded_choices(case, packet["recorded_choices"])
-            result = _review(case, choices)
+            result = _review(case, _read_pairing(case, args.review))
         encoded = json.dumps(result, indent=2) + "\n"
         if args.output is not None:
             write_new_private(args.output, encoded.encode("utf-8"))

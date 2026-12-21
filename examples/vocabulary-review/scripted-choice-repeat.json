@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "model": "fictional-script",
+  "answers": {
+    "candidate-a": {"type": "choice", "choice": "exact"},
+    "candidate-b": {"type": "choice", "choice": "exact"},
+    "candidate-c": {"type": "choice", "choice": "close"}
+  }
+}
