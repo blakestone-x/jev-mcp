@@ -80,3 +80,47 @@ the canonical rows in manifest order, not an on-disk replay or a real
 call. It does not authenticate artifact origin, associate a response
 with an actual request, or detect changed acoustic scores in arguments
 that never carried those scores. IDs and digests may still be sensitive.
+
+## Compare two completed arms without creating replay archives
+
+The same completed-case input works independently for each Choice A/B arm.
+Use `--a-completed-cases` or `--a-replays` for A, and
+`--b-completed-cases` or `--b-replays` for B. Mixing a completed-case
+manifest with an existing archive is allowed when their full observation
+cohorts match.
+
+Continue from the fictional temporary directory above. Make B by recording
+an explicit abstention in place of A's first saved Choice, while keeping
+the second case's completed failure and all the observations unchanged:
+
+```sh
+python -B -S - "$out" <<'PYCODE'
+import json
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+manifest = json.loads((directory / "completed-manifest.json").read_bytes())
+manifest["cases"][0]["choice_response"] = "b-response.json"
+with (directory / "b-response.json").open("x", encoding="utf-8") as file:
+    json.dump({"ok": True, "answers": {"context_fit": {"type": "choice", "choice": "abstain"}}}, file)
+with (directory / "b-manifest.json").open("x", encoding="utf-8") as file:
+    json.dump(manifest, file)
+PYCODE
+python -B -S -m jev_mcp.choice_ab --nemo examples/choice-capture/batch-nemo.jsonl --references examples/choice-capture/batch-references.jsonl --glossary examples/choice-capture/glossary.json --a-completed-cases "$out/completed-manifest.json" --b-completed-cases "$out/b-manifest.json"
+```
+
+Only A selects a case. The common-selected WER is `null` rather than zero
+for both arms; the fixed top-1 fallback scores **1 edit / 8 words** for A
+and **2 / 8** for B.
+The last command creates no raw replay archive and does not send anything.
+It produces the usual A/B comparison, including the same fingerprints as
+explicitly capturing and assembling those canonical rows in the same order.
+The original input files remain sensitive local artifacts.
+
+The scorer refuses incomplete observations or stale prepared arguments;
+both arms still require exact observation agreement, including original
+context, candidate order and caller acoustic scores. A successful check
+does not establish which request produced a saved reply. The original
+arguments never carried the acoustic scores, so the check against those
+arguments alone cannot establish their original values.

@@ -83,3 +83,90 @@ def test_fails_closed_on_partial_or_mismatched_inputs(inputs: Path, mode: str) -
     assert result.returncode == 2 and not result.stdout and result.stderr
     assert all(secret not in result.stderr for secret in (b"secret", b"PRIVATE", b"Planetarium"))
     assert {p.name: p.read_bytes() for p in inputs.iterdir()} == before
+
+
+def test_ab_from_two_manifests_and_mixed_sources_matches_archived_bytes(inputs: Path) -> None:
+    a = inputs / "completed-manifest.json"
+    alternate = {
+        "ok": True, "answers": {"context_fit": {"type": "choice", "choice": "abstain"}},
+    }
+    (inputs / "b-response.json").write_text(json.dumps(alternate), encoding="utf-8")
+    b = inputs / "b-manifest.json"
+    data = json.loads(a.read_bytes())
+    data["cases"][0]["choice_response"] = "b-response.json"
+    b.write_text(json.dumps(data), encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in inputs.iterdir()}
+    expected = cli("choice_ab", *COMPARE, "--a-completed-cases", a, "--b-completed-cases", b)
+    cover = cli("choice_ab", *COMPARE, "--a-completed-cases", a, "--b-completed-cases", b, "--reply-coverage")
+    assert (expected.returncode, expected.stderr) == (0, b"")
+    assert (cover.returncode, cover.stderr) == (0, b"")
+    assert {p.name: p.read_bytes() for p in inputs.iterdir()} == before
+    old_archive, new_archive = inputs / "a.jsonl", inputs / "b.jsonl"
+    for manifest, destination in ((a, old_archive), (b, new_archive)):
+        records: list[str] = []
+        for index, row in enumerate(json.loads(manifest.read_bytes())["cases"]):
+            capture = inputs / f"{destination.stem}-capture-{index}.jsonl"
+            result = cli("choice_capture", "--utterance-id", row["utterance_id"],
+                         "--observation", inputs / row["observation"],
+                         "--prepared-request", inputs / row["prepared_request"],
+                         "--choice-response", inputs / row["choice_response"],
+                         "--output", capture, "--allow-raw-text")
+            assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+            records.append(capture.name)
+        index_file = inputs / f"{destination.stem}-assembly.json"
+        manifest_data = json.loads((FIXTURES / "batch-manifest.json").read_bytes())
+        manifest_data["captures"] = records
+        index_file.write_text(json.dumps(manifest_data), encoding="utf-8")
+        result = cli("choice_assemble", "--manifest", index_file, "--output", destination, "--allow-raw-text")
+        assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+
+    for mode in (
+        ("--a-replays", old_archive, "--b-replays", new_archive),
+        ("--a-completed-cases", a, "--b-replays", new_archive),
+        ("--a-replays", old_archive, "--b-completed-cases", b),
+    ):
+        archived = cli("choice_ab", *COMPARE, *mode)
+        assert (archived.returncode, archived.stdout, archived.stderr) == (0, expected.stdout, b"")
+        archived_cover = cli("choice_ab", *COMPARE, *mode, "--reply-coverage")
+        assert (archived_cover.returncode, archived_cover.stdout, archived_cover.stderr) == (0, cover.stdout, b"")
+
+    report = json.loads(expected.stdout)
+    assert report["coverage"] == {"both": 0, "a_only": 1, "b_only": 0, "neither": 1}
+    assert report["common_selected"]["a"]["wer"] is None
+    fallback = report["whole_cohort_top1_fallback"]
+    assert fallback["a"]["reference_words"] == fallback["b"]["reference_words"] == 8
+    assert fallback["a"]["edits"] + 1 == fallback["b"]["edits"]
+    assert all(value not in expected.stdout + cover.stdout for value in (b"cue-01", b"Ursula", b"Planetarium"))
+
+
+@pytest.mark.parametrize("mode", ["stale-request", "changed-scores", "missing-case", "bad-failure"])
+def test_ab_from_manifests_refuses_invalid_or_mismatched_second_arm(inputs: Path, mode: str) -> None:
+    a = inputs / "completed-manifest.json"
+    b = inputs / "b-manifest.json"
+    data = json.loads(a.read_bytes())
+    row = data["cases"][0]
+    if mode in ("stale-request", "changed-scores"):
+        observation = json.loads((inputs / row["observation"]).read_bytes())
+        if mode == "stale-request":
+            observation["context"] = "PRIVATE_CHANGED_CONTEXT"
+        else:
+            observation["candidates"][0]["acoustic_score"] += 1
+        row["observation"] = "b-observation.json"
+        (inputs / row["observation"]).write_text(json.dumps(observation), encoding="utf-8")
+    elif mode == "missing-case":
+        data["cases"].pop()
+    else:
+        row["choice_response"] = "b-response.json"
+        (inputs / row["choice_response"]).write_text('{"ok": false}', encoding="utf-8")
+    b.write_text(json.dumps(data), encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in inputs.iterdir()}
+    result = cli("choice_ab", *COMPARE, "--a-completed-cases", a, "--b-completed-cases", b)
+    assert (result.returncode, result.stdout) == (2, b"")
+    reasons = {
+        "stale-request": b"prepared request arguments differ",
+        "changed-scores": b"must have identical observations",
+        "missing-case": b"1 missing",
+        "bad-failure": b"completed failure needs a nonblank",
+    }
+    assert reasons[mode] in result.stderr and b"PRIVATE" not in result.stderr
+    assert {p.name: p.read_bytes() for p in inputs.iterdir()} == before

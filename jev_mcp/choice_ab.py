@@ -47,8 +47,9 @@ def _delta_rows(decisions: dict[str, Decision]) -> list[DeltaRow]:
 
 
 def _compare(
-    adapter: Adapter, export: Path, references: Path, glossary: Path, a_replay: Path, b_replay: Path,
-    *, delta_arm: Literal["a", "b"] | None = None, reply_coverage: bool = False,
+    adapter: Adapter, export: Path, references: Path, glossary: Path,
+    a_replay: Path | bytes, b_replay: Path | bytes, *,
+    delta_arm: Literal["a", "b"] | None = None, reply_coverage: bool = False,
 ) -> tuple[dict[str, object], list[DeltaRow]]:
     ranked, source = read_saved(adapter, export)
     refs, refs_digest = read_reviewed_references(references)
@@ -58,7 +59,7 @@ def _compare(
         detail = str(exc) if type(exc) is ValueError else "unreadable input"
         raise ValueError(f"Glossary: {detail}") from exc
 
-    def arm(path: Path, label: str) -> ReplaySnapshot:
+    def arm(path: Path | bytes, label: str) -> ReplaySnapshot:
         try:
             return read_replay_evidence(path, ranked, include_basis=True)
         except ValueError as exc:
@@ -127,13 +128,32 @@ def compare(
     return report
 
 
+def _replay_input(archive: Path | None, manifest: Path | None, label: str) -> Path | bytes:
+    if archive is not None:
+        return archive
+    assert manifest is not None
+    # Use the same original-arguments check as the single-arm scorer, without
+    # writing a second transcript-bearing archive.
+    from .choice_completed import read_completed_cases
+
+    try:
+        return read_completed_cases(manifest)
+    except ValueError as exc:
+        raise ValueError(f"{label} completed cases: {exc}") from None
+
+
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
     exports = parser.add_mutually_exclusive_group(required=True)
     exports.add_argument("--nemo", type=Path, help="saved NeMo beam JSONL")
     exports.add_argument("--moonshine", type=Path, help="saved Moonshine complete-beam JSONL")
-    for name in ("references", "glossary", "a-replays", "b-replays"):
+    for name in ("references", "glossary"):
         parser.add_argument("--" + name, type=Path, required=True)
+    for name in ("a", "b"):
+        inputs = parser.add_mutually_exclusive_group(required=True)
+        inputs.add_argument(f"--{name}-replays", type=Path, help="existing local replay JSONL")
+        inputs.add_argument(f"--{name}-completed-cases", type=Path,
+                            help="local completed-case manifest; no replay file is written")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--reply-coverage", action="store_true",
                          help="distinguish saved failures, legacy no-reply, and policy abstention counts")
@@ -142,8 +162,10 @@ def main() -> int:
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     try:
+        a_replay = _replay_input(args.a_replays, args.a_completed_cases, "A")
+        b_replay = _replay_input(args.b_replays, args.b_completed_cases, "B")
         report, rows = _compare(adapter, args.nemo if args.nemo is not None else args.moonshine,
-                                args.references, args.glossary, args.a_replays, args.b_replays,
+                                args.references, args.glossary, a_replay, b_replay,
                                 delta_arm=args.decision_delta_arm, reply_coverage=args.reply_coverage)
     except ValueError as exc:
         print(f"jev-choice-ab: {exc}", file=sys.stderr)
