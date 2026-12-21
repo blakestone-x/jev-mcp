@@ -289,7 +289,7 @@ def verify(nemo_dir: Path, moonshine_dir: Path) -> Receipt:
     return _verify_audio(nemo_dir, moonshine_dir)[0]
 
 
-def _input_rows(path: Path, label: str) -> tuple[list[tuple[int, dict[str, object]]], str]:
+def read_paired_input_rows(path: Path, label: str) -> tuple[list[tuple[int, dict[str, object]]], str]:
     # An explicit CLI filename is the only path consulted. Parse and
     # hash its one snapshot rather than reopening the file for a receipt.
     with open_arm(path.parent) as arm, open_regular(arm, path.name, minimum=1, limit=MAX_BYTES) as (stream, size):
@@ -299,24 +299,31 @@ def _input_rows(path: Path, label: str) -> tuple[list[tuple[int, dict[str, objec
     return parse_jsonl(raw)
 
 
-def preflight(
+def read_preflight_snapshot(
     nemo_dir: Path, moonshine_dir: Path, references: Path, *, slice_manifest: Path | None = None,
-) -> InputReceipt | SlicedInputReceipt:
-    """Verify one separately reviewed reference snapshot before producing any exports."""
+) -> tuple[InputReceipt | SlicedInputReceipt, dict[str, str]]:
+    """Check one reference snapshot and return private IDs and verified WAV digests."""
     try:
-        rows, digest = _input_rows(references, "reference input")
+        rows, digest = read_paired_input_rows(references, "reference input")
         reviewed = parse_references(rows)
     except (OSError, RuntimeError, ValueError) as exc:
         raise ValueError(f"References: {_detail(exc)}") from exc
     manifest = None if slice_manifest is None else read_slice_manifest(slice_manifest)
     if manifest is not None:
         manifest.check_cohort(reviewed.keys())
-    audio, _ = _verify_audio(nemo_dir, moonshine_dir, reference_ids=reviewed.keys())
+    audio, verified = _verify_audio(nemo_dir, moonshine_dir, reference_ids=reviewed.keys())
     receipt: _InputFields = {"audio": audio, "references_sha256": digest,
                              "reference_words": sum(map(len, reviewed.values()))}
     if manifest is None:
-        return {"schema": INPUT_SCHEMA, **receipt}
-    return {"schema": SLICED_INPUT_SCHEMA, **receipt, "slice_manifest_sha256": manifest.digest}
+        return {"schema": INPUT_SCHEMA, **receipt}, verified
+    return {"schema": SLICED_INPUT_SCHEMA, **receipt, "slice_manifest_sha256": manifest.digest}, verified
+
+
+def preflight(
+    nemo_dir: Path, moonshine_dir: Path, references: Path, *, slice_manifest: Path | None = None,
+) -> InputReceipt | SlicedInputReceipt:
+    """Verify one separately reviewed reference snapshot before producing any exports."""
+    return read_preflight_snapshot(nemo_dir, moonshine_dir, references, slice_manifest=slice_manifest)[0]
 
 
 def _receipt_hash(value: object) -> bool:
@@ -408,14 +415,14 @@ def _nemo_declarations(
 def bind(nemo_dir: Path, moonshine_dir: Path, nemo_export: Path, moonshine_export: Path) -> BoundReceipt:
     audio, expected = _verify_audio(nemo_dir, moonshine_dir)
     try:
-        records, nemo_digest = _input_rows(nemo_export, "export")
+        records, nemo_digest = read_paired_input_rows(nemo_export, "export")
         nemo = nemo_beams.parse_manifest(records)
         _same_ids({row["utterance_id"] for row in nemo}, expected)
         declarations = _nemo_declarations(records, expected)
     except (OSError, RuntimeError, ValueError) as exc:
         raise ValueError(f"NeMo export: {_detail(exc)}") from exc
     try:
-        source, moonshine = moonshine_beams.parse_export(*_input_rows(moonshine_export, "export"))
+        source, moonshine = moonshine_beams.parse_export(*read_paired_input_rows(moonshine_export, "export"))
         moonshine_beams.require_complete_beams(moonshine)
         _same_ids({row["utterance_id"] for row in moonshine}, expected)
     except (OSError, RuntimeError, ValueError) as exc:

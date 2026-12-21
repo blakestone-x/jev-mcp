@@ -532,6 +532,41 @@ prove the slices were set before anyone saw results, that the assignments are
 appropriate, or which audio a decoder consumed. Labels and digests may be
 identifying even in a counts-only report.
 
+### Check dev and held-out test inputs before running decoders
+
+Individual preflights can both pass even when a test clip is an exact copy
+of a dev clip under a different ID. Before running either decoder, check
+both explicitly prepared split roots together:
+
+```sh
+python -B -S -m jev_mcp.split_preflight --dev-dir prepared-dev --test-dir prepared-test
+```
+
+Each root has the existing paired `nemo/` and `moonshine/` directories
+(each with `audio.jsonl` and its declared WAVs), a separate reviewed
+`references.jsonl`, and a local `groups.jsonl`. The group sidecar is exact
+UTF-8 JSONL: one `{"utterance_id":"clip-01","group":"session-01"}` per
+verified case with no extra IDs. Groups use the same lowercase opaque
+identifier syntax as cases. Use the same naming convention in both splits,
+for example one stable group per recording session if session separation
+is the objective. The command cannot replace trustworthy group labeling.
+
+The tool checks both existing preflights and refuses any shared case ID,
+distinct exact WAV byte fingerprint, or declared group across the splits.
+Same-byte repeats within one split are permitted as before. A bad join,
+unchecked input or overlap exits **2** with no JSON. The overlap error
+lists only aggregate counts. Exit **0** reports separate group counts and
+fingerprints and nests the usual input preflight for each split; use
+`test.preflight` as the held-out cohort's existing `--preflight` shape if
+needed. No files are created unless you explicitly pass `--output` for a
+new local report path. Individual clip hashes, case IDs, group labels, and
+transcripts aren't printed. Use trusted, non-changing local directories.
+
+This is an exact byte and declared-group check at read time. Encoded or
+edited copies can pass; the tool cannot discover an undeclared shared
+speaker, verify permissions, or prove decoder usage or test accuracy.
+Small counts and fingerprints can still correlate datasets.
+
 ### Bind exact beam exports to that WAV cohort
 
 ```sh
