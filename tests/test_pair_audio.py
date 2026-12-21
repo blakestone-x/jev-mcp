@@ -168,3 +168,73 @@ def test_bad_cli_syntax_does_not_echo_unsolicited_paths() -> None:
     result = subprocess.run([sys.executable, "-S", "-m", "jev_mcp.pair_audio", "SECRET-private.wav"],
                             cwd=ROOT, capture_output=True, text=True, timeout=10)
     assert result.returncode == 2 and result.stdout == "" and "SECRET" not in result.stderr
+
+
+def test_slice_preflight_refuses_posthoc_relabel_and_preserves_old_modes(tmp_path: Path) -> None:
+    demo = tmp_path / "fictional run"
+    subprocess.run([sys.executable, "-BS", GENERATOR, demo, "--with-comparison"],
+                   cwd=ROOT, capture_output=True, check=True, timeout=10)
+    manifest = GENERATOR.with_name("slices.jsonl")
+    alternate = tmp_path / "PRIVATE-manifest.jsonl"
+    legacy = tmp_path / "legacy.json"
+    anchored = tmp_path / "anchored.json"
+    unexpected = tmp_path / "unexpected.json"
+    dirs = ("--nemo-dir", str(demo / "nemo"), "--moonshine-dir", str(demo / "moonshine"))
+    refs = ("--references", str(demo / "references.jsonl"))
+    audio = ("-m", "jev_mcp.pair_audio", *dirs)
+    compare = ("-m", "jev_mcp.decoder_compare", "--nemo", str(demo / "nemo-beams.jsonl"),
+               "--moonshine", str(demo / "moonshine-beams.jsonl"), *refs)
+
+    def cli(*argv: str | Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, "-BS", *argv], cwd=ROOT, capture_output=True, text=True, timeout=10)
+
+    assert cli(*audio, *refs, "--output", legacy).returncode == 0
+    assert cli(*audio, *refs, "--slice-manifest", manifest, "--output", anchored).returncode == 0
+    v1, v2 = json.loads(legacy.read_bytes()), json.loads(anchored.read_bytes())
+    assert v2.pop("slice_manifest_sha256") == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert (v1.pop("schema"), v2.pop("schema")) == ("jev-pair-inputs/v1", "jev-pair-inputs/v2")
+    assert v1 == v2
+    unsliced = cli(*compare)
+    assert cli(*compare, "--preflight", legacy).stdout == unsliced.stdout
+    bare = cli(*compare, "--slice-manifest", manifest)
+    assert bare.returncode == 0
+    for verify_dirs in ((), dirs):
+        same = cli(*compare, "--slice-manifest", manifest, "--preflight", anchored, *verify_dirs)
+        assert (same.returncode, same.stdout, same.stderr) == (0, bare.stdout, "")
+
+    original = manifest.read_bytes()
+    alternate.write_bytes(original.replace(b"window-a", b"/swap/").replace(b"window-b", b"window-a")
+                          .replace(b"/swap/", b"window-b"))
+    unanchored = cli(*compare, "--slice-manifest", alternate, "--preflight", legacy)
+    assert unanchored.returncode == 0
+    before, after = json.loads(bare.stdout), json.loads(unanchored.stdout)
+    assert before["overall"] == after["overall"]
+    assert before["slices"][0]["top1_pairs"] == after["slices"][1]["top1_pairs"]
+    assert before["slices"][0]["top1_pairs"] != after["slices"][0]["top1_pairs"]
+
+    rejected = cli(*compare, "--slice-manifest", alternate, "--preflight", anchored, "--output", unexpected)
+    assert (rejected.returncode, rejected.stdout) == (2, "")
+    assert "slice manifest bytes changed" in rejected.stderr and "PRIVATE" not in rejected.stderr
+    assert not unexpected.exists()
+    alternate.write_bytes(b"\n".join(reversed(original.splitlines())) + b"\n")
+    assert "slice manifest bytes changed" in cli(
+        *compare, "--slice-manifest", alternate, "--preflight", anchored,
+    ).stderr
+
+    missing = cli(*compare, "--preflight", anchored)
+    assert (missing.returncode, missing.stdout) == (2, "")
+    assert "anchored slices require --slice-manifest" in missing.stderr
+
+    alternate.write_bytes(original.replace(b"example-02", b"private-unmatched"))
+    bad_input = cli(*audio, *refs, "--slice-manifest", alternate, "--output", unexpected)
+    assert (bad_input.returncode, bad_input.stdout) == (2, "")
+    assert "1 missing, 1 extra" in bad_input.stderr and "private-unmatched" not in bad_input.stderr
+    assert not unexpected.exists()
+    assert cli(*audio, "--slice-manifest", manifest).returncode == 2
+
+    receipt = json.loads(anchored.read_bytes())
+    receipt["slice_manifest_sha256"] = None
+    anchored.write_text(json.dumps(receipt), encoding="utf-8")
+    invalid = cli(*compare, "--slice-manifest", manifest, "--preflight", anchored)
+    assert (invalid.returncode, invalid.stdout) == (2, "")
+    assert "invalid slice manifest SHA-256" in invalid.stderr

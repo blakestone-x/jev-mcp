@@ -80,7 +80,7 @@ def test_gate_does_not_replace_the_exact_scoring_cohort_join(inputs: Path) -> No
 
 
 @pytest.mark.parametrize(("scope", "field", "value", "message"), [
-    ("outer", "schema", "jev-pair-inputs/v2", b"unsupported receipt schema"),
+    ("outer", "schema", "jev-pair-inputs/v3", b"unsupported receipt schema"),
     ("audio", "schema", "jev-pair-audio/v2", b"unsupported receipt schema"),
     ("outer", "references_sha256", "SECRET", b"invalid SHA-256"),
     ("audio", "cohort_sha256", "f" * 64 + "\nSECRET", b"invalid SHA-256"),
@@ -107,7 +107,7 @@ def test_receipt_shape_is_strict(inputs: Path, scope: str, field: str, value: ob
 def test_bad_or_oversized_receipt_never_produces_a_report(inputs: Path, payload: bytes) -> None:
     path = inputs / "SECRET-receipt.json"
     path.write_bytes(payload)
-    _reject(inputs, path, b"bounded local jev-pair-inputs/v1 receipt")
+    _reject(inputs, path, b"bounded local jev-pair-inputs receipt")
 
 
 def test_shape_valid_audio_metadata_is_not_reverified(inputs: Path) -> None:

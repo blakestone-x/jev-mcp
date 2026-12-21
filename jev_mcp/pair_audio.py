@@ -19,10 +19,12 @@ from . import moonshine_beams, nemo_beams
 from ._local_output import write_new_private
 from ._nbest_io import exact_object, reject_duplicate_fields
 from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, MAX_ROWS, parse_jsonl, parse_references, utterance_id
+from ._slice_manifest import read_slice_manifest
 
 SCHEMA = "jev-pair-audio/v1"
 BIND_SCHEMA = "jev-pair-audio-bind/v1"
 INPUT_SCHEMA = "jev-pair-inputs/v1"
+SLICED_INPUT_SCHEMA = "jev-pair-inputs/v2"
 MAX_INPUT_RECEIPT_BYTES = 4_096
 MAX_WAV_BYTES = 16 * 1024 * 1024
 MAX_ARM_BYTES = 128 * 1024 * 1024
@@ -57,11 +59,19 @@ class Exports(TypedDict):
     moonshine: MoonshineExport
 
 
-class InputReceipt(TypedDict):
-    schema: Literal["jev-pair-inputs/v1"]
+class _InputFields(TypedDict):
     audio: Receipt
     references_sha256: str
     reference_words: int
+
+
+class InputReceipt(_InputFields):
+    schema: Literal["jev-pair-inputs/v1"]
+
+
+class SlicedInputReceipt(_InputFields):
+    schema: Literal["jev-pair-inputs/v2"]
+    slice_manifest_sha256: str
 
 
 class BoundReceipt(TypedDict):
@@ -289,16 +299,24 @@ def _input_rows(path: Path, label: str) -> tuple[list[tuple[int, dict[str, objec
     return parse_jsonl(raw)
 
 
-def preflight(nemo_dir: Path, moonshine_dir: Path, references: Path) -> InputReceipt:
+def preflight(
+    nemo_dir: Path, moonshine_dir: Path, references: Path, *, slice_manifest: Path | None = None,
+) -> InputReceipt | SlicedInputReceipt:
     """Verify one separately reviewed reference snapshot before producing any exports."""
     try:
         rows, digest = _input_rows(references, "reference input")
         reviewed = parse_references(rows)
     except (OSError, RuntimeError, ValueError) as exc:
         raise ValueError(f"References: {_detail(exc)}") from exc
+    manifest = None if slice_manifest is None else read_slice_manifest(slice_manifest)
+    if manifest is not None:
+        manifest.check_cohort(reviewed.keys())
     audio, _ = _verify_audio(nemo_dir, moonshine_dir, reference_ids=reviewed.keys())
-    return {"schema": INPUT_SCHEMA, "audio": audio, "references_sha256": digest,
-            "reference_words": sum(map(len, reviewed.values()))}
+    receipt: _InputFields = {"audio": audio, "references_sha256": digest,
+                             "reference_words": sum(map(len, reviewed.values()))}
+    if manifest is None:
+        return {"schema": INPUT_SCHEMA, **receipt}
+    return {"schema": SLICED_INPUT_SCHEMA, **receipt, "slice_manifest_sha256": manifest.digest}
 
 
 def _receipt_hash(value: object) -> bool:
@@ -311,7 +329,16 @@ class AudioAnchor(TypedDict):
     verified_bytes_per_arm: int
 
 
-def check_input_receipt(path: Path, *, reference_digest: str, cases: int, words: int) -> AudioAnchor:
+def _receipt_fields(value: object) -> set[str]:
+    fields = {"schema", "audio", "references_sha256", "reference_words"}
+    if isinstance(value, dict) and cast(dict[str, object], value).get("schema") == SLICED_INPUT_SCHEMA:
+        fields.add("slice_manifest_sha256")
+    return fields
+
+
+def check_input_receipt(
+    path: Path, *, reference_digest: str, cases: int, words: int, slice_digest: str | None = None,
+) -> AudioAnchor:
     """Check references and return the qualifying, still unverified audio claims."""
     try:
         with open_arm(path.parent) as arm, open_regular(arm, path.name, minimum=1,
@@ -320,19 +347,26 @@ def check_input_receipt(path: Path, *, reference_digest: str, cases: int, words:
             if len(raw) != size:
                 raise ValueError
         value: object = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_fields)
-        outer = exact_object(value, {"schema", "audio", "references_sha256", "reference_words"}, "receipt")
+        outer = exact_object(value, _receipt_fields(value), "receipt")
         audio = exact_object(outer["audio"], {"schema", "verified_cases", "verified_bytes_per_arm",
                                               "nemo_manifest_sha256", "moonshine_manifest_sha256", "cohort_sha256"},
                              "audio receipt")
     except (OSError, RuntimeError, ValueError):
-        raise ValueError("preflight: expected a bounded local jev-pair-inputs/v1 receipt with unique fields") from None
-    if outer["schema"] != INPUT_SCHEMA or audio["schema"] != SCHEMA:
+        raise ValueError("preflight: expected a bounded local jev-pair-inputs receipt with unique fields") from None
+    if outer["schema"] not in (INPUT_SCHEMA, SLICED_INPUT_SCHEMA) or audio["schema"] != SCHEMA:
         raise ValueError("preflight: unsupported receipt schema")
     if not all(_receipt_hash(item) for item in (
         outer["references_sha256"], audio["nemo_manifest_sha256"], audio["moonshine_manifest_sha256"],
         audio["cohort_sha256"],
     )):
         raise ValueError("preflight: invalid SHA-256 fields")
+    if outer["schema"] == SLICED_INPUT_SCHEMA:
+        if not _receipt_hash(outer["slice_manifest_sha256"]):
+            raise ValueError("preflight: invalid slice manifest SHA-256")
+        if slice_digest is None:
+            raise ValueError("preflight: anchored slices require --slice-manifest")
+        if outer["slice_manifest_sha256"] != slice_digest:
+            raise ValueError("preflight: slice manifest bytes changed")
     declared_cases = audio["verified_cases"]
     declared_bytes = audio["verified_bytes_per_arm"]
     declared_words = outer["reference_words"]
@@ -418,14 +452,17 @@ def main() -> int:
     parser.add_argument("--moonshine-export", type=Path, help="optional raw Moonshine export JSONL to bind")
     parser.add_argument("--references", type=Path,
                         help="preflight a separately reviewed reference JSONL before decoding")
+    parser.add_argument("--slice-manifest", type=Path, help="freeze one declared slice per reviewed case")
     parser.add_argument("--output", type=Path, help="save UTF-8 JSON to a new local file instead of stdout")
     args = parser.parse_args()
     try:
-        receipt: Receipt | BoundReceipt | InputReceipt
+        if args.slice_manifest is not None and args.references is None:
+            raise ValueError("--slice-manifest requires --references for preflight")
+        receipt: Receipt | BoundReceipt | InputReceipt | SlicedInputReceipt
         if args.references is not None:
             if args.nemo_export is not None or args.moonshine_export is not None:
                 raise ValueError("use --references for preflight without export paths")
-            receipt = preflight(args.nemo_dir, args.moonshine_dir, args.references)
+            receipt = preflight(args.nemo_dir, args.moonshine_dir, args.references, slice_manifest=args.slice_manifest)
         elif args.nemo_export is None and args.moonshine_export is None:
             receipt = verify(args.nemo_dir, args.moonshine_dir)
         elif args.nemo_export is None or args.moonshine_export is None:

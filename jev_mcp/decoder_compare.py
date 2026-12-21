@@ -10,14 +10,13 @@ from typing import TypedDict
 
 from . import moonshine_beams, nemo_beams
 from ._local_output import write_new_private
-from ._nbest_io import exact_object
-from ._rank_baseline import OPAQUE_ID, RankOutcome, parse_references, read_jsonl, score, utterance_id
+from ._rank_baseline import RankOutcome, parse_references, read_jsonl, score
+from ._slice_manifest import SliceManifest, read_slice_manifest
 from .nbest_eval import Wer, wer
 from .pair_audio import AudioAnchor, bind, check_input_receipt
 
 SCHEMA = "jev-decoder-compare/v1"
 SAVED_DEPTH_LIMIT = 32
-MAX_SLICES = 16
 
 
 class PairCounts(TypedDict):
@@ -124,6 +123,7 @@ def _verify_bound_snapshots(
 def compare(
     nemo_path: Path, moonshine_path: Path, references_path: Path, *, preflight_path: Path | None = None,
     audio_dirs: tuple[Path, Path] | None = None, expected_saved_candidates: int | None = None,
+    slice_manifest: SliceManifest | None = None,
 ) -> Comparison:
     if expected_saved_candidates is not None and (
         type(expected_saved_candidates) is not int or not 1 <= expected_saved_candidates <= SAVED_DEPTH_LIMIT
@@ -150,9 +150,13 @@ def compare(
     except (OSError, ValueError) as exc:
         raise _input_error("References", exc) from exc
 
+    if slice_manifest is not None:
+        slice_manifest.check_cohort(refs.keys())
+
     if preflight_path is not None:
         anchor = check_input_receipt(preflight_path, reference_digest=ref_digest,
-                                     cases=len(refs), words=sum(map(len, refs.values())))
+                                     cases=len(refs), words=sum(map(len, refs.values())),
+                                     slice_digest=slice_manifest.digest if slice_manifest is not None else None)
         if audio_dirs is not None:
             _verify_bound_snapshots(anchor, *audio_dirs, nemo_path, moonshine_path,
                                     nemo_digest, moon_source["export_sha256"])
@@ -226,41 +230,22 @@ def _slice_metrics(outcomes: list[PairedCase]) -> SliceMetrics:
 
 def summarize_slices(report: Comparison, path: Path) -> SliceComparison:
     """Join caller-defined slice tags to already evaluated cases; no scoring is repeated."""
-    try:
-        rows, digest = read_jsonl(path)
-    except (OSError, ValueError) as exc:
-        raise _input_error("Slice manifest", exc) from exc
-    assignments: dict[str, str] = {}
-    seen: set[str] = set()
-    for line, row in rows:
-        try:
-            record = exact_object(row, {"utterance_id", "slice"}, "slice row")
-            ident = utterance_id(record["utterance_id"], seen)
-            name = record["slice"]
-            if not isinstance(name, str) or OPAQUE_ID.fullmatch(name) is None:
-                raise ValueError("expected an opaque slice identifier")
-        except ValueError as exc:
-            raise ValueError(f"slice manifest line {line}: {exc}") from None
-        assignments[ident] = name
+    manifest = read_slice_manifest(path)
+    manifest.check_cohort({row["utterance_id"] for row in report["outcomes"]})
+    return _summarize_slices(report, manifest)
 
-    expected = {row["utterance_id"] for row in report["outcomes"]}
-    missing, extra = expected - seen, seen - expected
-    if missing or extra:
-        raise ValueError(
-            f"slice manifest must partition the exact paired cohort: {len(missing)} missing, {len(extra)} extra"
-        )
+
+def _summarize_slices(report: Comparison, manifest: SliceManifest) -> SliceComparison:
     groups: dict[str, list[PairedCase]] = {}
     for outcome in report["outcomes"]:
-        groups.setdefault(assignments[outcome["utterance_id"]], []).append(outcome)
-    if len(groups) > MAX_SLICES:
-        raise ValueError(f"slice manifest exceeds {MAX_SLICES} distinct slices")
+        groups.setdefault(manifest.assignments[outcome["utterance_id"]], []).append(outcome)
 
     slices: list[Slice] = [{"slice": name, **_slice_metrics(group)} for name, group in sorted(groups.items())]
     return {
         "schema": "jev-decoder-slices/v1",
         "source": report["source"],
         "references_sha256": report["references_sha256"],
-        "slice_manifest_sha256": digest,
+        "slice_manifest_sha256": manifest.digest,
         "overall": {
             "utterances": report["utterances"], "nemo": report["nemo"], "moonshine": report["moonshine"],
             "top1_pairs": report["top1_pairs"], "oracle_pairs": report["oracle_pairs"],
@@ -280,7 +265,7 @@ def main() -> int:
     parser.add_argument("--nemo", required=True, type=Path, help="raw stored NeMo beam manifest JSONL")
     parser.add_argument("--moonshine", required=True, type=Path, help="raw stored Moonshine export JSONL")
     parser.add_argument("--references", required=True, type=Path, help="one shared, reviewed reference JSONL")
-    parser.add_argument("--preflight", type=Path, help="optional jev-pair-inputs/v1 reference readback receipt")
+    parser.add_argument("--preflight", type=Path, help="optional reference and declared-slice readback receipt")
     parser.add_argument("--nemo-dir", type=Path, help="reverify preflight WAVs and bind the exact exports (both dirs)")
     parser.add_argument("--moonshine-dir", type=Path, help="the other preflight arm directory")
     parser.add_argument("--expected-saved-candidates", type=_saved_depth,
@@ -292,9 +277,11 @@ def main() -> int:
         if (args.nemo_dir is None) != (args.moonshine_dir is None):
             raise ValueError("supply both --nemo-dir and --moonshine-dir, or neither")
         dirs = None if args.nemo_dir is None else (args.nemo_dir, args.moonshine_dir)
+        manifest = None if args.slice_manifest is None else read_slice_manifest(args.slice_manifest)
         report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight,
-                         audio_dirs=dirs, expected_saved_candidates=args.expected_saved_candidates)
-        payload = report if args.slice_manifest is None else summarize_slices(report, args.slice_manifest)
+                         audio_dirs=dirs, expected_saved_candidates=args.expected_saved_candidates,
+                         slice_manifest=manifest)
+        payload = report if manifest is None else _summarize_slices(report, manifest)
         encoded = json.dumps(payload, indent=2, allow_nan=False)
         if args.output is not None:
             write_new_private(args.output, (encoded + "\n").encode("utf-8"))

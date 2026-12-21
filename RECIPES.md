@@ -507,6 +507,31 @@ filesystem snapshot, does not authenticate any artifact, and does not
 prove that a decoder consumed the verified WAVs. Use trusted, stable local
 directories.
 
+### Freeze declared slices along with the input cohort
+
+If the same subgroup report will guide a decision, save the partition and
+its preflight receipt before producing exports. The existing fictional
+paired-audio generator writes saved fictional exports for the rehearsal; no decoder runs:
+
+```sh
+python -B -S examples/pair-audio/make_demo.py slice-anchor-demo --with-comparison
+python -B -S -m jev_mcp.pair_audio --nemo-dir slice-anchor-demo/nemo --moonshine-dir slice-anchor-demo/moonshine --references slice-anchor-demo/references.jsonl --slice-manifest examples/pair-audio/slices.jsonl --output slice-anchor-demo/preflight.json
+python -B -S -m jev_mcp.decoder_compare --nemo slice-anchor-demo/nemo-beams.jsonl --moonshine slice-anchor-demo/moonshine-beams.jsonl --references slice-anchor-demo/references.jsonl --slice-manifest examples/pair-audio/slices.jsonl --preflight slice-anchor-demo/preflight.json --nemo-dir slice-anchor-demo/nemo --moonshine-dir slice-anchor-demo/moonshine --output slice-anchor-demo/slices-report.json
+```
+
+The v2 input receipt checks the exact case partition and records the manifest's
+original byte fingerprint alongside the existing reference and audio fields.
+The scorer requires that same manifest on readback. Relabeling case assignments,
+or even reordering otherwise equivalent lines, refuses the run before it scores.
+The ordinary v1 preflight remains supported, but does not lock the slice
+partition even if a later scoring command uses `--slice-manifest`. Successful
+scoring still emits the normal viewer-compatible slice report.
+
+Use the original receipt you trust; another newly generated receipt does not
+prove the slices were set before anyone saw results, that the assignments are
+appropriate, or which audio a decoder consumed. Labels and digests may be
+identifying even in a counts-only report.
+
 ### Bind exact beam exports to that WAV cohort
 
 ```sh
