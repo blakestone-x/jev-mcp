@@ -20,8 +20,11 @@ NEMO, MOONSHINE, REFS = (FIXTURES / f"{name}.jsonl" for name in ("nemo", "moonsh
 
 def run(
     nemo: Path = NEMO, moonshine: Path = MOONSHINE, refs: Path = REFS, *, expected: str | None = None,
+    slice_manifest: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     extra = () if expected is None else ("--expected-saved-candidates", expected)
+    if slice_manifest is not None:
+        extra += ("--slice-manifest", str(slice_manifest))
     return subprocess.run([sys.executable, "-S", "-m", "jev_mcp.decoder_compare",
                            "--nemo", str(nemo), "--moonshine", str(moonshine), "--references", str(refs), *extra],
                           cwd=ROOT, capture_output=True, text=True, timeout=10)
@@ -189,3 +192,63 @@ def test_fixed_depth_refuses_before_the_edit_scorer(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(decoder_compare, "score", no_scoring)
     with pytest.raises(ValueError, match="NeMo: 1 below"):
         decoder_compare.compare(NEMO, MOONSHINE, REFS, expected_saved_candidates=2)
+
+
+def test_declared_slices_expose_opposite_outcomes_under_a_tie(tmp_path: Path) -> None:
+    manifest = FIXTURES / "slices.jsonl"
+    result = run(slice_manifest=manifest)
+    assert (result.returncode, result.stderr) == (0, "")
+    report = json.loads(result.stdout)
+    assert report["schema"] == "jev-decoder-slices/v1"
+    assert report["slice_manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert "outcomes" not in report
+    assert not any(key in result.stdout for key in ("utterance_id", "bell-01", "box-02", "wind-03", "blue box"))
+    old = json.loads(run().stdout)
+    assert report["overall"] == {key: old[key] for key in ("utterances", "nemo", "moonshine", "top1_pairs",
+                                                          "oracle_pairs")}
+    assert [row["slice"] for row in report["slices"]] == ["objects", "signals"]
+    objects, signals = report["slices"]
+    for row, n, m, count in ((objects, 0, 1, 1), (signals, 2, 1, 2)):
+        assert row["utterances"] == count
+        assert row["nemo"]["acoustic_top1"] == {"edits": n, "reference_words": 3, "wer": n / 3}
+        assert row["moonshine"]["acoustic_top1"] == {"edits": m, "reference_words": 3, "wer": m / 3}
+    assert objects["top1_pairs"] == {"nemo_fewer": 1, "moonshine_fewer": 0, "tied": 0}
+    assert signals["top1_pairs"] == {"nemo_fewer": 0, "moonshine_fewer": 1, "tied": 1}
+    for arm in ("nemo", "moonshine"):
+        for metric in ("acoustic_top1", "closed_set_oracle"):
+            for key in ("edits", "reference_words"):
+                assert sum(row[arm][metric][key] for row in report["slices"]) == old[arm][metric][key]
+    for metric in ("top1_pairs", "oracle_pairs"):
+        for key in ("nemo_fewer", "moonshine_fewer", "tied"):
+            assert sum(row[metric][key] for row in report["slices"]) == old[metric][key]
+    reordered = tmp_path / "permuted.jsonl"
+    reordered.write_bytes(b"\n".join(reversed(manifest.read_bytes().splitlines())) + b"\n")
+    other = run(slice_manifest=reordered)
+    assert other.returncode == 0
+    permuted = json.loads(other.stdout)
+    assert report.pop("slice_manifest_sha256") != permuted.pop("slice_manifest_sha256")
+    assert report == permuted
+
+
+def test_slices_refuse_bad_or_incomplete_partition_without_echo(tmp_path: Path) -> None:
+    rows = (FIXTURES / "slices.jsonl").read_bytes().splitlines()
+    path = tmp_path / "PRIVATE_PATH.jsonl"
+    for content in (
+        [],
+        rows[:-1],
+        rows + rows[:1],
+        rows + [b'{"utterance_id":"private-case","slice":"signals"}'],
+        rows[:2] + [rows[2].replace(b"wind-03", b"private-case")],
+        rows[:2] + [rows[2].replace(b"signals", b"")],
+        rows[:2] + [rows[2].replace(b"signals", b"PRIVATE\\nNOTE")],
+        rows[:2] + [rows[2].replace(b"signals", b"pri\\u00e9")],
+        rows[:2] + [b'{"utterance_id":"wind-03","slice":"signals","note":"PRIVATE"}'],
+    ):
+        path.write_bytes(b"\n".join(content))
+        result = run(slice_manifest=path)
+        assert result.returncode == 2 and not result.stdout
+        assert "PRIVATE" not in result.stderr and "private-case" not in result.stderr
+    path.write_bytes(b"\n".join(rows))
+    # A partition does not supersede the fixed-depth guard.
+    result = run(expected="2", slice_manifest=path)
+    assert result.returncode == 2 and not result.stdout and "expected exactly 2" in result.stderr

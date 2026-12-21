@@ -10,12 +10,14 @@ from typing import TypedDict
 
 from . import moonshine_beams, nemo_beams
 from ._local_output import write_new_private
-from ._rank_baseline import RankOutcome, parse_references, read_jsonl, score
-from .nbest_eval import Wer
+from ._nbest_io import exact_object
+from ._rank_baseline import OPAQUE_ID, RankOutcome, parse_references, read_jsonl, score, utterance_id
+from .nbest_eval import Wer, wer
 from .pair_audio import AudioAnchor, bind, check_input_receipt
 
 SCHEMA = "jev-decoder-compare/v1"
 SAVED_DEPTH_LIMIT = 32
+MAX_SLICES = 16
 
 
 class PairCounts(TypedDict):
@@ -57,6 +59,27 @@ class Comparison(TypedDict):
     top1_pairs: PairCounts
     oracle_pairs: PairCounts
     outcomes: list[PairedCase]
+
+
+class SliceMetrics(TypedDict):
+    utterances: int
+    nemo: Baseline
+    moonshine: Baseline
+    top1_pairs: PairCounts
+    oracle_pairs: PairCounts
+
+
+class Slice(SliceMetrics):
+    slice: str
+
+
+class SliceComparison(TypedDict):
+    schema: str
+    source: Source
+    references_sha256: str
+    slice_manifest_sha256: str
+    overall: SliceMetrics
+    slices: list[Slice]
 
 
 def _input_error(label: str, error: Exception) -> ValueError:
@@ -182,6 +205,70 @@ def compare(
     }
 
 
+def _slice_metrics(outcomes: list[PairedCase]) -> SliceMetrics:
+    words = sum(row["reference_words"] for row in outcomes)
+    totals: dict[str, Baseline] = {}
+    for arm in ("nemo", "moonshine"):
+        values = [row["nemo"] if arm == "nemo" else row["moonshine"] for row in outcomes]
+        totals[arm] = {
+            "acoustic_top1": wer(sum(row["acoustic_top1_edits"] for row in values), words),
+            "closed_set_oracle": wer(sum(row["closed_set_oracle_edits"] for row in values), words),
+        }
+    top1: PairCounts = {"nemo_fewer": 0, "moonshine_fewer": 0, "tied": 0}
+    oracle: PairCounts = top1.copy()
+    for row in outcomes:
+        left, right = row["nemo"], row["moonshine"]
+        _tally(top1, left["acoustic_top1_edits"], right["acoustic_top1_edits"])
+        _tally(oracle, left["closed_set_oracle_edits"], right["closed_set_oracle_edits"])
+    return {"utterances": len(outcomes), "nemo": totals["nemo"], "moonshine": totals["moonshine"],
+            "top1_pairs": top1, "oracle_pairs": oracle}
+
+
+def summarize_slices(report: Comparison, path: Path) -> SliceComparison:
+    """Join caller-defined slice tags to already evaluated cases; no scoring is repeated."""
+    try:
+        rows, digest = read_jsonl(path)
+    except (OSError, ValueError) as exc:
+        raise _input_error("Slice manifest", exc) from exc
+    assignments: dict[str, str] = {}
+    seen: set[str] = set()
+    for line, row in rows:
+        try:
+            record = exact_object(row, {"utterance_id", "slice"}, "slice row")
+            ident = utterance_id(record["utterance_id"], seen)
+            name = record["slice"]
+            if not isinstance(name, str) or OPAQUE_ID.fullmatch(name) is None:
+                raise ValueError("expected an opaque slice identifier")
+        except ValueError as exc:
+            raise ValueError(f"slice manifest line {line}: {exc}") from None
+        assignments[ident] = name
+
+    expected = {row["utterance_id"] for row in report["outcomes"]}
+    missing, extra = expected - seen, seen - expected
+    if missing or extra:
+        raise ValueError(
+            f"slice manifest must partition the exact paired cohort: {len(missing)} missing, {len(extra)} extra"
+        )
+    groups: dict[str, list[PairedCase]] = {}
+    for outcome in report["outcomes"]:
+        groups.setdefault(assignments[outcome["utterance_id"]], []).append(outcome)
+    if len(groups) > MAX_SLICES:
+        raise ValueError(f"slice manifest exceeds {MAX_SLICES} distinct slices")
+
+    slices: list[Slice] = [{"slice": name, **_slice_metrics(group)} for name, group in sorted(groups.items())]
+    return {
+        "schema": "jev-decoder-slices/v1",
+        "source": report["source"],
+        "references_sha256": report["references_sha256"],
+        "slice_manifest_sha256": digest,
+        "overall": {
+            "utterances": report["utterances"], "nemo": report["nemo"], "moonshine": report["moonshine"],
+            "top1_pairs": report["top1_pairs"], "oracle_pairs": report["oracle_pairs"],
+        },
+        "slices": slices,
+    }
+
+
 def _saved_depth(value: str) -> int:
     if len(value) <= 2 and value.isascii() and value.isdecimal() and 1 <= int(value) <= SAVED_DEPTH_LIMIT:
         return int(value)
@@ -198,6 +285,7 @@ def main() -> int:
     parser.add_argument("--moonshine-dir", type=Path, help="the other preflight arm directory")
     parser.add_argument("--expected-saved-candidates", type=_saved_depth,
                         help="require this many saved candidates in every case in both arms (1–32)")
+    parser.add_argument("--slice-manifest", type=Path, help="counts-only overview with one declared slice per case")
     parser.add_argument("--output", type=Path, help="save UTF-8 JSON to a new local file instead of stdout")
     args = parser.parse_args()
     try:
@@ -206,7 +294,8 @@ def main() -> int:
         dirs = None if args.nemo_dir is None else (args.nemo_dir, args.moonshine_dir)
         report = compare(args.nemo, args.moonshine, args.references, preflight_path=args.preflight,
                          audio_dirs=dirs, expected_saved_candidates=args.expected_saved_candidates)
-        encoded = json.dumps(report, indent=2, allow_nan=False)
+        payload = report if args.slice_manifest is None else summarize_slices(report, args.slice_manifest)
+        encoded = json.dumps(payload, indent=2, allow_nan=False)
         if args.output is not None:
             write_new_private(args.output, (encoded + "\n").encode("utf-8"))
     except ValueError as exc:

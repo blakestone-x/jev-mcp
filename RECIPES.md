@@ -321,6 +321,38 @@ The synthetic numbers do not show real decoder performance. The command
 only uses local Python: exit **0** emits a complete report; **2** emits no
 report. It does not load any audio, run a provider, or drop an utterance.
 
+### See which declared slice moves under an aggregate tie
+
+Use the same paired fixture, with a separately declared partition:
+
+```sh
+python -B -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl --slice-manifest examples/paired/slices.jsonl
+```
+
+The first picks tie overall at **2 edits / 6 reference words**. In the
+fictional `objects` slice, NeMo has **0/3** versus Moonshine **1/3**. In
+`signals`, Moonshine has **1/3** versus NeMo **2/3**. Those are descriptive
+counts for this tiny fictional fixture, not an accuracy claim. Oracle
+counts describe the saved lists; unequal list depth affects headroom.
+
+The manifest has one UTF-8 JSONL row per already declared case:
+`{"utterance_id":"bell-01","slice":"signals"}`. Each case must appear
+exactly once; duplicate, foreign, and missing cases fail, not silently
+drop out. Tags are lowercase ASCII slugs of 1–32 characters, with a letter
+or digit first and letters, digits, hyphens or underscores thereafter.
+At most 16 nonempty slices are emitted, in lexical order. A slice with no
+assigned cases is absent. Use neutral tags, not names or notes.
+
+The opt-in `jev-decoder-slices/v1` report carries the same overall totals
+and gives both arms' edit counts and reference-word denominators, plus
+paired win/tie counts, for each slice. The counts sum across the
+partition; WER is a ratio, not an average of slice rates. It contains no
+per-case IDs or source text. Slice tags, small-cell counts and byte
+fingerprints can still identify or correlate data. The tool does not
+verify when labels were assigned or prove model, audio, or run identity.
+The default paired v1 output and its viewer are unchanged; slices are
+a distinct CLI report, and all requested preflight and depth checks still apply.
+
 ### Reproduce the fictional single-decoder rerun
 
 Open the [paired evidence viewer](examples/paired/evidence.html) and choose
