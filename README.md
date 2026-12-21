@@ -4,6 +4,14 @@ Jev provides typed judgments over a closed answer set in about 130 ms, with no t
 
 ## Try it offline first
 
+**No conflict alone. A conflict together.** Open the [vocabulary review demo](https://github.com/blakestone-x/jev-mcp/blob/84bbe4eeecca80511446ea7902ea40fbd2a2b9bd/examples/vocabulary-review/evidence.html)
+on GitHub, choose **Download raw file**, then open the saved HTML. Select
+**Try held batch** to see why two individually non-conflicting suggestions
+together contradict a recorded broader relationship. **Try close match instead**
+shows the alternate batch with no listed conflict. Neither example approves a
+link. [Reproduce the held report with the offline Python CLI](https://github.com/blakestone-x/jev-mcp/blob/84bbe4eeecca80511446ea7902ea40fbd2a2b9bd/examples/vocabulary-review/README.md).
+The demo uses fictional saved replies; no model or API key is needed.
+
 [Follow the synthetic speech walkthrough](docs/offline-speech-demo.md).
 Replay a close Choice and a guarded abstention, then review a separate
 NeMo baseline report to see where the saved list contained a better candidate.
