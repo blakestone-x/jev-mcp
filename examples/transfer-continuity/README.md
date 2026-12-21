@@ -52,6 +52,46 @@ are not included in the arguments. With no transfer or no active-leg
 final, arguments are null. This command does not send a request, infer
 the visitor's true intent, dispatch anyone, or perform a transfer.
 
+## Replay the saved advisory end to end
+
+```sh
+python -B -S examples/transfer-continuity/replay_advice.py
+```
+
+This walkthrough calls the real CLI to prepare and review both traces in
+a temporary directory. It supplies two **scripted** successful Jev
+application replies: a gallery-map suggestion for A and a workshop-info
+suggestion for B. Carrying the intact A pairing into B exits 2 with no
+advice. The output names the current evidence offsets and the recorded
+resource, not the transcript. No model was asked to make either choice.
+
+For a local adapter, keep a private JSON object with exactly these keys:
+
+| Key | Contents |
+| --- | --- |
+| `schema` | `jev-transfer-continuity-pairing/v1` |
+| `trace` | Full original parsed trace, not its filename or a summary |
+| `request` | Untouched object from `--request-output` |
+| `reply` | Saved successful application envelope from the prepared `jev_ask`, not the outer MCP transport message |
+
+Replay with `python -B -S -m jev_mcp.transfer_continuity TRACE.json --review PAIRING.json`.
+The CLI compares the full trace (ignoring formatting and object key
+order, not event order or JSON types) and rechecks both the evidence and
+exact ordered arguments. Only the typed offered resource label is
+interpreted; any reply probability, confidence, or usage metadata is not
+carried into the advisory. An explicitly recorded `abstain` produces no
+suggested resource. No Choice at the checkpoint, an unsuccessful or
+mis-shaped reply, and a changed trace or request all produce no advisory.
+
+The pairing is deliberately local and contains the complete transcript
+and the prepared arguments. Keep it private. The check rejects accidental
+reuse of an **intact** pairing. It checks local literal-value agreement,
+not reply origin: replacing only the reply in an otherwise matching packet
+can pass if that reply has the right typed, offered label. It does not
+authenticate a caller, a provider, the original pairing, or real-world
+freshness, and does not execute advice.
+The review file is limited to 256 KiB.
+
 ## Declared ledger contract
 
 The fictional JSON document has a version, one focus call, a declared

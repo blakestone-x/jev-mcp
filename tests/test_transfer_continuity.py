@@ -185,5 +185,11 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                 reply = await session.call_tool("jev_ask", args)
                 assert not reply.is_error and reply.structured_content
                 assert reply.structured_content["answers"]["resource"]["choice"] == "abstain"
+                pairing = _write(tmp_path / "saved.json", {
+                    "schema": "jev-transfer-continuity-pairing/v1", "trace": _load(TRACE),
+                    "request": _load(request), "reply": reply.structured_content,
+                })
+                review = _report(_cli(TRACE, "--review", pairing))
+                assert review["advisory"] == {"status": "abstained", "resource": None}
 
     asyncio.run(check())

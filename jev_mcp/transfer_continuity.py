@@ -16,6 +16,14 @@ from .choice_capture import PrivateArguments, parse_document, read_capture_input
 TRACE_SCHEMA = "jev-fictional-transfer-trace/v1"
 REPORT_SCHEMA = "jev-transfer-continuity/v1"
 REQUEST_SCHEMA = "jev-transfer-continuity-request/v1"
+PAIRING_SCHEMA = "jev-transfer-continuity-pairing/v1"
+ADVISORY_SCHEMA = "jev-transfer-continuity-advisory/v1"
+MAX_PAIRING_BYTES = 256 * 1024
+RESOURCES = {
+    "gallery_map": "The visitor is asking for gallery directions or a map.",
+    "workshop_info": "The visitor is asking about public workshop times or activities.",
+    "abstain": "The current finalized text does not clearly support exactly one offered resource.",
+}
 MAX_EVENTS = 64
 MAX_SEGMENT_CHARS = 240
 
@@ -178,11 +186,7 @@ class Projection:
                     "Suggest one visitor information resource or abstain when the request is unclear. "
                     "Do not contact anyone or take an action."
                 ),
-                "criteria": {
-                    "gallery_map": "The visitor is asking for gallery directions or a map.",
-                    "workshop_info": "The visitor is asking about public workshop times or activities.",
-                    "abstain": "The current finalized text does not clearly support exactly one offered resource.",
-                },
+                "criteria": RESOURCES,
             }},
         }
 
@@ -205,10 +209,56 @@ def _project(raw: object) -> Projection:
     return projection
 
 
+def _prepared(projection: Projection) -> dict[str, object]:
+    return {"schema": REQUEST_SCHEMA, "evidence": projection.report(), "arguments": projection.arguments()}
+
+
+def _paired_advisory(trace: dict[str, object], projection: Projection, value: object) -> dict[str, object]:
+    packet = exact_object(value, {"schema", "trace", "request", "reply"}, "local transfer pairing")
+    if packet["schema"] != PAIRING_SCHEMA:
+        raise ValueError("unsupported local transfer pairing schema")
+    # Object field order in the ledger is incidental. Serialize compare so
+    # JSON numerics and Booleans do not compare equal as Python values.
+    if json.dumps(packet["trace"], sort_keys=True) != json.dumps(trace, sort_keys=True):
+        raise ValueError("saved pairing differs from the current transfer trace")
+    request = exact_object(packet["request"], {"schema", "evidence", "arguments"}, "paired request")
+    prepared = _prepared(projection)
+    if prepared["arguments"] is None:
+        raise ValueError("this transfer checkpoint did not offer a Choice")
+    if (
+        request["schema"] != REQUEST_SCHEMA
+        or json.dumps(request["evidence"], sort_keys=True) != json.dumps(prepared["evidence"], sort_keys=True)
+        or json.dumps(request["arguments"]) != json.dumps(prepared["arguments"])
+    ):
+        raise ValueError("saved pairing differs from the current scoped request")
+    if not isinstance(packet["reply"], dict):
+        raise ValueError("expected a saved application reply")
+    reply = cast(dict[str, object], packet["reply"])
+    if reply.get("ok") is not True or "error" in reply:
+        raise ValueError("expected a successful saved application reply")
+    answer = exact_object(reply.get("answers"), {"resource"}, "saved answer set")["resource"]
+    if not isinstance(answer, dict):
+        raise ValueError("expected a saved typed resource Choice")
+    choice = cast(dict[str, object], answer)
+    label = choice.get("choice")
+    if choice.get("type") != "choice" or not isinstance(label, str) or label not in RESOURCES:
+        raise ValueError("saved reply selected an unoffered or untyped resource")
+    return {
+        "schema": ADVISORY_SCHEMA,
+        "mode": "shadow_only",
+        "basis": "locally_paired_recorded_choice",
+        "evidence": prepared["evidence"],
+        "advisory": {"status": "abstained", "resource": None} if label == "abstain"
+        else {"status": "suggested", "resource": label},
+    }
+
+
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
     parser.add_argument("trace", type=Path, help="small fictional transfer ledger")
-    parser.add_argument("--request-output", type=Path, help="new local file for an optional typed Choice request")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--request-output", type=Path, help="new local file for an optional typed Choice request")
+    modes.add_argument("--review", type=Path, help="read a local trace/request/reply pairing; never act on it")
     parser.add_argument("--allow-raw-text", action="store_true", help="permit active finalized text in that file")
     args = parser.parse_args()
     try:
@@ -216,11 +266,16 @@ def main() -> int:
             require_raw_approval(args.allow_raw_text)
         elif args.allow_raw_text:
             raise ValueError("--allow-raw-text requires --request-output")
-        projection = _project(parse_document(read_capture_input(args.trace, "transfer trace"), "transfer trace"))
-        report = projection.report()
+        trace = parse_document(read_capture_input(args.trace, "transfer trace"), "transfer trace")
+        projection = _project(trace)
+        if args.review is not None:
+            packet = parse_document(read_capture_input(args.review, "transfer pairing", limit=MAX_PAIRING_BYTES),
+                                    "transfer pairing", limit=MAX_PAIRING_BYTES)
+            report = _paired_advisory(trace, projection, packet)
+        else:
+            report = projection.report()
         if args.request_output is not None:
-            artifact = {"schema": REQUEST_SCHEMA, "evidence": report, "arguments": projection.arguments()}
-            encoded = json.dumps(artifact, indent=2, allow_nan=False) + "\n"
+            encoded = json.dumps(_prepared(projection), indent=2, allow_nan=False) + "\n"
             write_new_private(args.request_output, encoded.encode("utf-8"))
         print(json.dumps(report, indent=2, allow_nan=False))
     except ValueError as exc:

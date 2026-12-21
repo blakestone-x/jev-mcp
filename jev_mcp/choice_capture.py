@@ -21,12 +21,12 @@ def require_raw_approval(allow_raw_text: bool) -> None:
         raise ValueError("explicit raw-text approval is required (--allow-raw-text)")
 
 
-def read_capture_input(path: Path, label: str) -> bytes:
+def read_capture_input(path: Path, label: str, *, limit: int = MAX_LINE_BYTES) -> bytes:
     try:
         if not path.is_file():
             raise ValueError
         with path.open("rb") as stream:
-            return stream.read(MAX_LINE_BYTES + 1)
+            return stream.read(limit + 1)
     except (OSError, ValueError):
         raise ValueError(f"{label}: expected a readable regular file") from None
 
@@ -46,9 +46,9 @@ def _reject_constant(_literal: str) -> NoReturn:
     raise ValueError
 
 
-def parse_document(raw: bytes, label: str) -> dict[str, object]:
-    if len(raw) > MAX_LINE_BYTES:
-        raise ValueError(f"{label}: exceeds 16 KiB")
+def parse_document(raw: bytes, label: str, *, limit: int = MAX_LINE_BYTES) -> dict[str, object]:
+    if len(raw) > limit:
+        raise ValueError(f"{label}: exceeds {limit // 1024} KiB")
     try:
         value: object = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_fields,
                                    parse_constant=_reject_constant)
