@@ -5,3 +5,5 @@ examples/glossary/*.jsonl text eol=lf
 examples/glossary/counterfactual.html text eol=lf
 examples/photo-retake/fictional-comparison.html text eol=lf
 examples/decision-delta-review/fictional-review.html text eol=lf
+
+examples/source-correction/fictional-report.html text eol=lf

@@ -31,6 +31,31 @@ choice both change; both saved choices remain visible. **No recorded
 change** means neither the declared input nor saved choice changed; it is
 not permission to stage, publish or release anything. Nothing is applied.
 
+## Inspect the same evidence offline
+
+Open [`fictional-report.html`](fictional-report.html), generated from
+the exact CLI output above. On GitHub, choose **Download raw file** and
+open the saved HTML. Use **Source changed** to see both saved suggestions
+and the corrected source ID. The **Advice changed** and **No recorded
+change** groups are separate, so the latter never reads as approval.
+
+To render a local v1 report, run
+`python -B -S examples/source-correction/render.py handoff-report.json`
+or omit the path to pass report JSON on stdin. For example, from a shell
+that preserves UTF-8, regenerate the checked-in fictional page:
+
+```sh
+python -B -S -m jev_mcp.handoff_revision examples/source-correction/fictional.json --before-pairing examples/source-correction/scripted-before.json --after-pairing examples/source-correction/scripted-after.json | python -B -S examples/source-correction/render.py > handoff-evidence.html
+```
+
+The renderer writes complete HTML to stdout only after validating the v1
+report's shape and internal consistency. A malformed report exits **2**
+without HTML; a shell redirection may still create an empty file. Do not
+pass source cases or raw pairings. The page includes reported IDs and both
+saved choices, not source values, prompts, replies, or input filenames.
+It has no scripts, external assets, network, or storage and does not
+recheck the underlying evidence.
+
 This is a bounded shadow rehearsal, not a queue, dependency discovery
 system, or origin check. The pairings contain source descriptions and must
 stay local. Correctly regenerated matching arguments do not attest which
