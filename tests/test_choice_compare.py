@@ -444,3 +444,56 @@ def test_incomplete_failure_cannot_enter_counts_or_delta_labels(tmp_path: Path) 
             assert json.loads(ab.stdout)["coverage"]["a_only"] == 1
             assert (labels.returncode, labels.stderr) == (0, "")
             assert {"id": "case-04", "label": "hold"} in [json.loads(line) for line in labels.stdout.splitlines()]
+
+
+@pytest.mark.parametrize("adapter", ["nemo", "moonshine"])
+def test_ab_reply_coverage_distinguishes_missing_reply_evidence_from_a_completed_error(
+    tmp_path: Path, adapter: str,
+) -> None:
+    files = make(tmp_path, adapter)
+    _, _, _, original = files
+    b = tmp_path / "b.jsonl"
+    rows = _read(original)
+    for row in rows:
+        if row["utterance_id"] == "absent":
+            row["choice_response"] = {"ok": False}
+    b.write_bytes(_dump(rows))
+    plain = run_ab(adapter, files, b)
+    result = run_ab(adapter, files, b, "--reply-coverage")
+    assert (plain.returncode, result.returncode, result.stderr) == (0, 0, "")
+    report = json.loads(result.stdout)
+    assert report["schema"] == "jev-choice-ab-reply-coverage/v1"
+    assert report["comparison"] == json.loads(plain.stdout)
+    shared = {"selected": 4, "explicit_abstain": 1, "acoustic_guard": 1, "context_weak": 1}
+    assert report["reply_coverage"] == {
+        "a": {**shared, "completed_application_failure": 1, "legacy_no_usable_reply": 0},
+        "b": {**shared, "completed_application_failure": 0, "legacy_no_usable_reply": 1},
+    }
+    assert all(sum(arm.values()) == 8 for arm in report["reply_coverage"].values())
+    fallback = report["comparison"]["whole_cohort_top1_fallback"]
+    assert fallback["a"] == fallback["b"]
+    assert all(value not in result.stdout for value in (
+        "SECRET_", '"absent"', "Bronze lamps", str(tmp_path), "error",
+    ))
+
+    missing = [row for row in rows if row["utterance_id"] != "absent"]
+    assert len(missing) == len(rows) - 1
+    b.write_bytes(_dump(missing))
+    rejected = run_ab(adapter, files, b, "--reply-coverage")
+    assert (rejected.returncode, rejected.stdout) == (2, "")
+    assert "1 missing" in rejected.stderr and "absent" not in rejected.stderr
+    mixed = run_ab(adapter, files, b, "--reply-coverage", "--decision-delta-arm", "a")
+    assert mixed.returncode == 2 and not mixed.stdout
+
+
+def test_ab_reply_coverage_never_counts_malformed_rich_failure(tmp_path: Path) -> None:
+    files = make(tmp_path, "nemo")
+    b = tmp_path / "b.jsonl"
+    rows = _read(files[-1])
+    for row in rows:
+        if row["utterance_id"] == "absent":
+            row["choice_response"] = {"ok": False, "status": 503, "error": " "}
+    b.write_bytes(_dump(rows))
+    result = run_ab("nemo", files, b, "--reply-coverage")
+    assert (result.returncode, result.stdout) == (2, "")
+    assert "nonblank application error" in result.stderr

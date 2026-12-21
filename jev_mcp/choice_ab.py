@@ -9,7 +9,7 @@ from typing import Literal, TypedDict
 
 from ._rank_baseline import score
 from .choice_capture import PrivateArguments
-from .choice_compare import ReplayFingerprints, read_replay_snapshot, score_choice_case
+from .choice_compare import ReplaySnapshot, read_replay_evidence, score_choice_case
 from .glossary_eval import Adapter, read_glossary, read_reviewed_references, read_saved, score_policy
 from .nbest import Decision
 from .nbest_eval import Wer, wer
@@ -48,7 +48,7 @@ def _delta_rows(decisions: dict[str, Decision]) -> list[DeltaRow]:
 
 def _compare(
     adapter: Adapter, export: Path, references: Path, glossary: Path, a_replay: Path, b_replay: Path,
-    *, delta_arm: Literal["a", "b"] | None = None,
+    *, delta_arm: Literal["a", "b"] | None = None, reply_coverage: bool = False,
 ) -> tuple[dict[str, object], list[DeltaRow]]:
     ranked, source = read_saved(adapter, export)
     refs, refs_digest = read_reviewed_references(references)
@@ -58,14 +58,14 @@ def _compare(
         detail = str(exc) if type(exc) is ValueError else "unreadable input"
         raise ValueError(f"Glossary: {detail}") from exc
 
-    def arm(path: Path, label: str) -> tuple[dict[str, Decision], str, ReplayFingerprints | None]:
+    def arm(path: Path, label: str) -> ReplaySnapshot:
         try:
-            return read_replay_snapshot(path, ranked, include_basis=True)
+            return read_replay_evidence(path, ranked, include_basis=True)
         except ValueError as exc:
             raise ValueError(f"{label}: {exc}") from None
 
-    a, a_digest, a_basis = arm(a_replay, "A")
-    b, b_digest, b_basis = arm(b_replay, "B")
+    a, a_digest, a_basis, a_coverage = arm(a_replay, "A")
+    b, b_digest, b_basis, b_coverage = arm(b_replay, "B")
     assert a_basis is not None and b_basis is not None
     if a_basis["observation_cohort_sha256"] != b_basis["observation_cohort_sha256"]:
         raise ValueError("A and B must have identical observations, including context and acoustic scores")
@@ -111,6 +111,12 @@ def _compare(
         "utterances": len(ranked), "acoustic_top1": first, "glossary": glossary_wer,
         "coverage": coverage, "common_selected": common, "whole_cohort_top1_fallback": full,
     }
+    if reply_coverage:
+        report = {
+            "schema": "jev-choice-ab-reply-coverage/v1",
+            "comparison": report,
+            "reply_coverage": {"a": a_coverage, "b": b_coverage},
+        }
     return report, _delta_rows(a if delta_arm == "a" else b) if delta_arm is not None else []
 
 
@@ -128,14 +134,17 @@ def main() -> int:
     exports.add_argument("--moonshine", type=Path, help="saved Moonshine complete-beam JSONL")
     for name in ("references", "glossary", "a-replays", "b-replays"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--decision-delta-arm", choices=("a", "b"),
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--reply-coverage", action="store_true",
+                         help="distinguish saved failures, legacy no-reply, and policy abstention counts")
+    reports.add_argument("--decision-delta-arm", choices=("a", "b"),
                         help="emit this arm's IDs and decision labels as JSONL instead of the aggregate report")
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     try:
         report, rows = _compare(adapter, args.nemo if args.nemo is not None else args.moonshine,
                                 args.references, args.glossary, args.a_replays, args.b_replays,
-                                delta_arm=args.decision_delta_arm)
+                                delta_arm=args.decision_delta_arm, reply_coverage=args.reply_coverage)
     except ValueError as exc:
         print(f"jev-choice-ab: {exc}", file=sys.stderr)
         return 2

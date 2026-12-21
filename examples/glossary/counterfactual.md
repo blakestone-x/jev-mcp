@@ -203,6 +203,44 @@ fingerprint supplied inputs; they can correlate datasets and do not
 authenticate replies or prove which system sent them. The fictional
 change demonstrates reporting, not accuracy or causal policy evidence.
 
+### Separate saved failures from policy abstentions
+
+Add `--reply-coverage` to a Choice A/B command when equal fallback metrics
+might hide a difference in the replies you captured. For example, use the
+same A as above and create a different B by changing only case-08's old
+`{"ok": false}` marker to a fictional completed application failure:
+
+```sh
+out="$(mktemp -d)"
+python -B -S - "$out/b.jsonl" <<'PYCODE'
+import json
+import sys
+from pathlib import Path
+
+source = Path("examples/glossary/recorded-choice-replays.jsonl")
+with open(sys.argv[1], "x", encoding="utf-8") as target:
+    for line in source.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        if row["utterance_id"] == "case-08":
+            row["choice_response"] = {"ok": False, "error": "Fictional application failure"}
+        target.write(json.dumps(row) + "\n")
+PYCODE
+python -B -S -m jev_mcp.choice_ab --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --glossary examples/glossary/counterfactual-matched.json --a-replays examples/glossary/recorded-choice-replays.jsonl --b-replays "$out/b.jsonl" --reply-coverage
+```
+
+Both arms still score **4 edits / 24 words** with rank-1 fallback. In the
+optional report, A has one `legacy_no_usable_reply` and B has one
+`completed_application_failure`. Both are separate from explicit Choice
+abstention, weak context, the acoustic guard, and an actual selection.
+The six categories partition the same exact archived cases per arm. A
+missing replay row still invalidates the comparison, and a legacy marker is
+not evidence of a timeout or even of a completed application response.
+
+`jev-choice-ab-reply-coverage/v1` wraps the unchanged A/B report and adds
+these counts only: no case IDs, raw errors, or reply text. This is archive
+evidence, not an uptime measurement, policy-purity guarantee, or provider
+attestation. Keep fingerprints and small-cell counts local when needed.
+
 ### Gate a change in override behavior
 
 The aggregate report is for comparing errors. To check whether specific

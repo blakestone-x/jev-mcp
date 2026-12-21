@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal, TypedDict, cast
+from typing import Literal, NamedTuple, TypedDict, cast
 
 from ._nbest_io import exact_object
 from ._rank_baseline import parse_jsonl, read_jsonl, score, utterance_id
@@ -167,9 +167,44 @@ def _fingerprints(by_case: dict[str, tuple[int, dict[str, object]]]) -> ReplayFi
         raise ValueError("Choice replay basis cannot fingerprint a non-finite or overnested value") from None
 
 
-def read_replay_snapshot(
+class ReplyCoverage(TypedDict):
+    selected: int
+    explicit_abstain: int
+    acoustic_guard: int
+    context_weak: int
+    completed_application_failure: int
+    legacy_no_usable_reply: int
+
+
+class ReplaySnapshot(NamedTuple):
+    decisions: dict[str, Decision]
+    digest: str
+    basis: ReplayFingerprints | None
+    reply_coverage: ReplyCoverage
+
+
+def _tally_reply(coverage: ReplyCoverage, decision: Decision, response: object) -> None:
+    if decision["selected_id"] is not None:
+        coverage["selected"] += 1
+    elif decision["reason"] == "context_abstains":
+        coverage["explicit_abstain"] += 1
+    elif decision["reason"] == "acoustic_guard":
+        coverage["acoustic_guard"] += 1
+    elif decision["reason"] == "context_weak":
+        coverage["context_weak"] += 1
+    elif _mapping(response)["ok"] is False:
+        # The shared replay validator already refused malformed failures.
+        if _mapping(response).keys() == {"ok"}:
+            coverage["legacy_no_usable_reply"] += 1
+        else:
+            coverage["completed_application_failure"] += 1
+    else:
+        raise ValueError("unclassified Choice replay decision")
+
+
+def read_replay_evidence(
     path: Path | bytes, ranked: list[tuple[str, list[str]]], *, include_basis: bool = False,
-) -> tuple[dict[str, Decision], str, ReplayFingerprints | None]:
+) -> ReplaySnapshot:
     saved = dict(ranked)
     if any(not 2 <= len(candidates) <= 8 for candidates in saved.values()):
         raise ValueError("Choice comparison requires 2 to 8 saved candidates in every case; no truncation")
@@ -191,13 +226,24 @@ def read_replay_snapshot(
     if missing or extra:
         raise ValueError(f"Choice replay IDs differ from saved cohort: {len(missing)} missing, {len(extra)} extra")
     decisions: dict[str, Decision] = {}
+    coverage: ReplyCoverage = {"selected": 0, "explicit_abstain": 0, "acoustic_guard": 0,
+                               "context_weak": 0, "completed_application_failure": 0, "legacy_no_usable_reply": 0}
     for key, candidates in ranked:
         number, record = by_case[key]
         try:
-            decisions[key] = validate_replay(record["observation"], record["choice_response"], candidates)
+            response = record["choice_response"]
+            decisions[key] = validate_replay(record["observation"], response, candidates)
+            _tally_reply(coverage, decisions[key], response)
         except ValueError as exc:
             raise ValueError(f"Choice replay line {number}: {exc}") from exc
-    return decisions, digest, _fingerprints(by_case) if include_basis else None
+    return ReplaySnapshot(decisions, digest, _fingerprints(by_case) if include_basis else None, coverage)
+
+
+def read_replay_snapshot(
+    path: Path | bytes, ranked: list[tuple[str, list[str]]], *, include_basis: bool = False,
+) -> tuple[dict[str, Decision], str, ReplayFingerprints | None]:
+    replay = read_replay_evidence(path, ranked, include_basis=include_basis)
+    return replay.decisions, replay.digest, replay.basis
 
 
 def read_replays(path: Path | bytes, ranked: list[tuple[str, list[str]]]) -> tuple[dict[str, Decision], str]:
