@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>One question at the lending desk · Jev</title>
+<style>
+:root{color-scheme:light;--ink:#182d2a;--muted:#465b55;--paper:#f5f1e7;--white:#fffdf8;--edge:#879e95;--dark:#153e35;--light:#e7f3e8;--warm:#fcebc3;--focus:#215be1;font:1rem/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink)}
+main{max-width:72rem;margin:auto;padding:clamp(1rem,4.5vw,4rem)}
+[hidden]{display:none!important}
+.eyebrow{font-size:.76rem;letter-spacing:.13em;text-transform:uppercase;font-weight:750;margin:0 0 .55rem}
+header{background:var(--dark);color:#fffdf4;padding:clamp(1.15rem,4vw,2.8rem);border-radius:.85rem;border-bottom:.42rem solid #dbac52}
+header .eyebrow{color:#e7cf99}h1{font-size:clamp(2rem,5.8vw,3.5rem);line-height:1.07;letter-spacing:-.04em;margin:.2rem 0 .65rem;max-width:22ch}
+h2{font-size:clamp(1.3rem,3vw,1.65rem);line-height:1.2;margin:.2rem 0 .55rem}
+p{margin:.5rem 0}header p:last-child{max-width:61ch;margin-bottom:0}
+fieldset{border:0;padding:0;margin:0;min-inline-size:0}
+legend{font-weight:750;margin-bottom:.5rem;padding:0}
+.scenarios{margin:1.35rem 0}
+.controls{display:flex;flex-wrap:wrap;gap:.5rem}
+.control{display:flex;align-items:center;min-height:2.75rem;gap:.48rem;padding:.42rem .7rem;background:var(--white);border:1px solid var(--edge);border-radius:.5rem;cursor:pointer;font-weight:650}
+.control:has(input:checked){background:var(--dark);color:white;border-color:var(--dark)}
+.control:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+input{margin:0;accent-color:#377858;inline-size:1rem;block-size:1rem;flex:none}input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);gap:1rem}
+.card{background:var(--white);border:1px solid var(--edge);border-radius:.85rem;padding:clamp(1rem,3vw,1.65rem);min-width:0}
+.result{background:var(--light);border-top:.35rem solid #377858}
+.summary{font-weight:720}.muted{color:var(--muted)}.note{margin:1rem 0 0;border-top:1px solid var(--edge);padding-top:.8rem}
+#answer-controls{margin-top:1rem}.options{margin:.7rem 0 0;padding-left:1.2rem}.options li{font-weight:650}
+#no-question{background:var(--warm);border-radius:.4rem;padding:.6rem .75rem}
+aside{margin-top:1rem;color:var(--muted);font-size:.9rem}
+@media(max-width:43rem){.workspace{grid-template-columns:1fr}}
+@media(forced-colors:active){.control:has(input:checked){outline:2px solid Highlight}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">Jev · Fictional offline lab</p>
+  <h1>One question at the lending desk</h1>
+  <p>Two kits are still possible. Try an answer to see what it rules out, then switch to a case where asking would not help.</p>
+</header>
+
+<noscript><p>JavaScript must be enabled to switch between bundled outcomes. This lab does not need internet access.</p></noscript>
+<div id="lab" hidden>
+  <fieldset class="scenarios" id="scenario-controls">
+    <legend>1. Pick a desk case</legend>
+    <div class="controls">
+      <label class="control"><input type="radio" name="case" value="useful" checked> A useful question</label>
+      <label class="control"><input type="radio" name="case" value="no_question"> No useful question</label>
+    </div>
+  </fieldset>
+
+  <div class="workspace">
+    <section class="card" aria-labelledby="question">
+      <p class="eyebrow">2. Ask or hold</p>
+      <h2 id="question"></h2>
+      <p class="muted" id="advice"></p>
+      <p id="no-question" hidden>The planner leaves both kits on the shortlist. It does not guess.</p>
+      <fieldset id="answer-controls" hidden>
+        <legend>Record the fictional answer</legend>
+        <div class="controls">
+          <label class="control"><input type="radio" name="answer" value="yes"> Yes</label>
+          <label class="control"><input type="radio" name="answer" value="no"> No</label>
+          <label class="control"><input type="radio" name="answer" value="unknown"> Not sure</label>
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="card result" aria-labelledby="result-title">
+      <p class="eyebrow">3. Read the shortlist</p>
+      <h2 id="result-title">Still possible</h2>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <p class="summary" id="summary"></p>
+        <ul class="options" id="shortlist"></ul>
+      </div>
+      <p class="note muted" id="excluded"></p>
+    </section>
+  </div>
+
+  <aside>One remaining candidate is not permission to lend it. This file only displays bundled CLI results. It does not call Jev, accept files or save your clicks.</aside>
+</div>
+<p id="unavailable" role="alert" hidden>The bundled fictional results could not be shown.</p>
+</main>
+
+<script type="application/json" id="cli-receipts">__CLI_RECEIPTS__</script>
+<script>
+"use strict";
+const byId = (id) => document.getElementById(id);
+const caseControls = byId("scenario-controls");
+const answerControls = byId("answer-controls");
+const names = new Map([
+  ["hdmi-kit", "HDMI adapter kit"], ["usb-c-kit", "USB-C adapter kit"], ["old-vga-kit", "Old VGA kit"],
+]);
+const label = (id) => names.get(id) ?? id;
+const summaries = new Map([
+  [null, "No answer recorded."], ["yes", "Yes recorded."], ["no", "No recorded."],
+  ["unknown", "Not sure recorded. No options were removed."],
+]);
+
+function show(report) {
+  const question = report.suggestion;
+  const hasQuestion = question !== null;
+  byId("question").textContent = hasQuestion ? question.text : "No question suggested";
+  byId("advice").textContent = hasQuestion
+    ? "A scripted Jev Choice picked this from equally useful questions. No live model ran."
+    : "None of the allowed questions narrows the shortlist after both possible known answers.";
+  answerControls.hidden = !hasQuestion;
+  byId("no-question").hidden = hasQuestion;
+  byId("summary").textContent = hasQuestion ? summaries.get(report.recorded_answer) : "No useful question.";
+  byId("shortlist").replaceChildren(...report.remaining_options.map((id) => {
+    const item = document.createElement("li");
+    item.textContent = label(id);
+    return item;
+  }));
+  byId("excluded").textContent = "Excluded by the fixture's lending rules: "
+    + report.excluded_by_declared_eligibility.map(label).join(", ") + ".";
+}
+
+try {
+  const snapshots = JSON.parse(byId("cli-receipts").textContent);
+  function selectCase() {
+    for (const answer of answerControls.querySelectorAll("input")) answer.checked = false;
+    const noQuestion = caseControls.querySelector(":checked").value === "no_question";
+    show(snapshots[noQuestion ? "no_question" : "unanswered"]);
+  }
+  selectCase();
+  caseControls.addEventListener("change", selectCase);
+  answerControls.addEventListener("change", (event) => show(snapshots[event.target.value]));
+  byId("lab").hidden = false;
+} catch {
+  byId("unavailable").hidden = false;
+}
+</script>
+</body>
+</html>

@@ -833,3 +833,5 @@ The [fictional lending desk](examples/lending-clarification/README.md)
 checks which allowed question can narrow both known-answer branches. A
 recorded Jev Choice can pick only a tied best question or abstain; an
 unknown answer keeps all eligible options, and nothing is released.
+Try both cases in the [standalone HTML lab](examples/lending-clarification/fictional-lab.html):
+download the raw file and open it locally; no Python or key is needed.

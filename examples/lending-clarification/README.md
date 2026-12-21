@@ -6,6 +6,19 @@ A question about the connector leaves one candidate after either known
 answer. An old VGA kit stays excluded even if its possible world agrees
 with a recorded answer. This is a shortlist, not a release decision.
 
+## Try it without Python
+
+Open [fictional-lab.html](fictional-lab.html) in a browser. On GitHub, use
+**Download raw file**, then open the downloaded HTML locally. Try **Yes**,
+**No** and **Not sure**, then switch to **No useful question**. Switching
+scenarios clears the answer. The lab has no file picker or service calls.
+
+The page selects among five precomputed reports from the CLI below. It
+doesn't run Jev or evaluate new answers. The recorded Jev Choice is
+scripted, and the shortlisted kits are not cleared for lending.
+
+## Run the CLI
+
 From the Jev checkout, with no API key:
 
 ```sh
@@ -50,3 +63,15 @@ This demonstrates the familiar idea of
 [choosing a binary split](https://scikit-learn.org/stable/modules/tree.html),
 using worst-case remaining *option counts* rather than a trained decision
 tree, entropy, or an assumption of uniform probabilities.
+
+## Rebuild the lab
+
+From the repository root, run:
+
+```sh
+python -B -S examples/lending-clarification/build_lab.py --check
+```
+
+Replace `--check` with `--write` to regenerate the checked-in HTML. A failed
+CLI replay (including a stale saved Choice) produces no generated HTML and
+does not replace the existing file.
