@@ -4,6 +4,13 @@ Two fictional museum calls overlap. One visitor transfers from the front
 desk to the gallery desk. A final transcript segment from the old desk
 arrives late. The new desk must not treat it as the visitor's current request.
 
+## Inspect both traces in a browser
+
+Open [fictional-evidence.html](fictional-evidence.html) locally. On GitHub,
+choose **Download raw file** first. The page puts the same last final
+line above both scoped results. Expand the shared final lines or either
+text-free CLI receipt (transport newlines normalized to LF). No Python or connection is needed to open it.
+
 Run both from the Jev checkout, with no API key or audio:
 
 ```sh
@@ -77,3 +84,16 @@ adapter or an evaluation of real conversations. Transfer-link metadata
 and transcript sequence metadata are established capabilities; see
 [Amazon Connect's transfer records](https://docs.aws.amazon.com/connect/latest/adminguide/identify-conferences-transfers.html)
 and [Twilio's transcription callbacks](https://www.twilio.com/docs/voice/twiml/transcription).
+
+## Rebuild the standalone page
+
+From the repo root:
+
+```sh
+python -B -S examples/transfer-continuity/build_evidence.py --check
+```
+
+Use `--write` to regenerate the checked-in page. The generator calls the
+actual CLI for the two fixed fictional inputs and uses its evidence
+references to display fixture quotes. It does not accept private input,
+reimplement the scoping policy, or run a model.

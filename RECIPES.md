@@ -841,4 +841,6 @@ download the raw file and open it locally; no Python or key is needed.
 In the [fictional museum replay](examples/transfer-continuity/README.md),
 two traces have identical flat final text but different active-leg
 evidence. Inspect the text-free scope receipt or prepare an opt-in
-local Jev Choice. Nothing is called or routed.
+local Jev Choice. Nothing is called or routed. To compare them in a
+browser, download the [standalone evidence page](examples/transfer-continuity/fictional-evidence.html)
+as a raw file and open it locally.

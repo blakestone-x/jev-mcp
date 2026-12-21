@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>The same transcript, two handoffs · Jev</title>
+<style>
+:root{color-scheme:light;--paper:#f9f5ec;--ink:#192b3d;--muted:#435b70;--edge:#879baa;--night:#132e46;--gold:#ebbf65;--accent:#174fac;font:1rem/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper)}
+main{max-width:73rem;margin:auto;padding:clamp(1rem,4vw,3.75rem)}
+header{background:var(--night);color:#fffaf0;border-radius:1rem;border-bottom:.4rem solid var(--gold);padding:clamp(1.1rem,4vw,2.55rem)}
+.eyebrow{letter-spacing:.11em;font-size:.75rem;font-weight:800;text-transform:uppercase;margin:0 0 .4rem}
+header .eyebrow{color:#f9da9a}
+h1,h2,h3,h4,p{margin:.25rem 0}
+h1{max-width:21ch;font-size:clamp(2rem,5.8vw,3.65rem);letter-spacing:-.045em;line-height:1.07;margin-bottom:.6rem}
+h2{font-size:clamp(1.3rem,3vw,1.8rem);line-height:1.18}
+h3{font-size:1.25rem;line-height:1.2;margin-bottom:1rem}
+h4{font-size:1rem}
+header p:last-child{max-width:57ch}
+.flattened{border:1px solid #987344;background:#fff0d4;border-radius:.85rem;padding:clamp(.9rem,3vw,1.4rem);margin:1rem 0 1.6rem}
+.flattened blockquote{font-size:1.12rem;margin:.4rem 0;font-weight:750}
+.flattened details{margin-top:.4rem}
+.comparison>p{margin:.35rem 0 .8rem;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.card{background:#fffdf9;border:1px solid var(--edge);border-radius:.85rem;min-width:0;padding:clamp(.9rem,3vw,1.4rem)}
+.current{background:#e7f3eb;border:1px solid #508067;border-left:.3rem solid #2d644c;padding:.625rem .75rem;border-radius:.5rem}
+.quotes,.transfers{list-style:none;padding:0;margin:.4rem 0 0}
+.quotes blockquote{margin:.1rem 0 .3rem;overflow-wrap:anywhere}
+.current blockquote{font-size:1.1rem;font-weight:750}
+.cite,.transfers span{display:block;font-size:.78rem;font-weight:760;color:#385269}
+.transfers{margin:.95rem 0}
+.transfers li{border-left:.3rem solid #a66e20;padding-left:.6rem;margin:.4rem 0}
+.prior{padding-bottom:.7rem;border-bottom:1px solid var(--edge)}
+.last{font-size:.9rem;color:var(--muted);margin:.75rem 0 .25rem}
+summary{cursor:pointer;color:#173f75;font-weight:720;min-height:2.75rem;padding:.56rem 0}
+summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:.25rem}
+pre{font-size:.78rem;background:#edf2f5;padding:.65rem;border-radius:.35rem;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+footer{margin:1rem 0;color:var(--muted);font-size:.92rem;max-width:76ch}
+@media(max-width:42rem){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">Jev · Fictional museum replay</p>
+  <h1>The same words, two different handoffs</h1>
+  <p>A visitor moves from the front desk to the gallery desk. A final transcript line arrives late from the old desk. Which line can the gallery desk actually use?</p>
+</header>
+<section class="flattened" aria-labelledby="flat-title">
+  <h2 id="flat-title">Flattened view · identical in both traces</h2>
+  <p>Taking the last final line gives the same line in both (offset 9):</p>
+  <blockquote>Where can I get a gallery map?</blockquote>
+  <details>
+    <summary>Show all final lines in their shared order</summary>
+    <ol><li>I have a question about my museum visit.</li><li>I have a question about my museum visit.</li><li>Do you have a cafe?</li><li>What time does the paper workshop start?</li><li>Where can I get a gallery map?</li></ol>
+  </details>
+</section>
+<section class="comparison" aria-labelledby="comparison-title">
+  <h2 id="comparison-title">Scoped view · different current evidence</h2>
+  <p>The final lines have different leg labels in the two traces. The CLI keeps prior evidence separate at the recorded cutover.</p>
+  <div class="grid">
+    <article class="card" aria-labelledby="case-A">
+      <p class="eyebrow">Trace A</p>
+      <h3 id="case-A">Original leg labels</h3>
+      <div class="current">
+        <h4>Current evidence</h4>
+        <ul class="quotes"><li><span class="cite">Gallery desk · offset 9</span><blockquote>Where can I get a gallery map?</blockquote></li></ul>
+      </div>
+      <ul class="transfers"><li><span>Cutover · offset 5</span><strong>Front desk to Gallery desk</strong></li></ul>
+      <div class="prior">
+        <h4>Prior evidence · kept separate</h4>
+        <ul class="quotes"><li><span class="cite">Front desk · offset 3</span><blockquote>I have a question about my museum visit.</blockquote></li></ul>
+      </div>
+      <p class="last">The last final line is labeled <strong>Gallery desk</strong> and is listed as current.</p>
+      <p class="last">Ignored: 1 late from a sealed leg,
+        1 tentative, 1 repeated final,
+        2 unrelated events.</p>
+      <details>
+        <summary>Read the text-free CLI receipt for Trace A</summary>
+        <pre id="receipt-A">{
+  "schema": "jev-transfer-continuity/v1",
+  "mode": "shadow_only",
+  "call": "amber",
+  "through_offset": 9,
+  "active_leg": "gallery",
+  "transfers": [
+    {
+      "offset": 5,
+      "from_leg": "front-desk",
+      "to_leg": "gallery"
+    }
+  ],
+  "prior_evidence": [
+    {
+      "leg": "front-desk",
+      "seq": 1,
+      "offset": 3
+    }
+  ],
+  "current_evidence": [
+    {
+      "leg": "gallery",
+      "seq": 1,
+      "offset": 9
+    }
+  ],
+  "ignored": {
+    "unrelated_events": 2,
+    "tentative_segments": 1,
+    "late_sealed_segments": 1,
+    "duplicate_finals": 1
+  },
+  "request_status": "ready"
+}
+</pre>
+      </details>
+    </article>
+    <article class="card" aria-labelledby="case-B">
+      <p class="eyebrow">Trace B</p>
+      <h3 id="case-B">Last two labels swapped</h3>
+      <div class="current">
+        <h4>Current evidence</h4>
+        <ul class="quotes"><li><span class="cite">Gallery desk · offset 8</span><blockquote>What time does the paper workshop start?</blockquote></li></ul>
+      </div>
+      <ul class="transfers"><li><span>Cutover · offset 5</span><strong>Front desk to Gallery desk</strong></li></ul>
+      <div class="prior">
+        <h4>Prior evidence · kept separate</h4>
+        <ul class="quotes"><li><span class="cite">Front desk · offset 3</span><blockquote>I have a question about my museum visit.</blockquote></li></ul>
+      </div>
+      <p class="last">The last final line is labeled <strong>Front desk</strong> and is not listed as current.</p>
+      <p class="last">Ignored: 1 late from a sealed leg,
+        1 tentative, 1 repeated final,
+        2 unrelated events.</p>
+      <details>
+        <summary>Read the text-free CLI receipt for Trace B</summary>
+        <pre id="receipt-B">{
+  "schema": "jev-transfer-continuity/v1",
+  "mode": "shadow_only",
+  "call": "amber",
+  "through_offset": 9,
+  "active_leg": "gallery",
+  "transfers": [
+    {
+      "offset": 5,
+      "from_leg": "front-desk",
+      "to_leg": "gallery"
+    }
+  ],
+  "prior_evidence": [
+    {
+      "leg": "front-desk",
+      "seq": 1,
+      "offset": 3
+    }
+  ],
+  "current_evidence": [
+    {
+      "leg": "gallery",
+      "seq": 1,
+      "offset": 8
+    }
+  ],
+  "ignored": {
+    "unrelated_events": 2,
+    "tentative_segments": 1,
+    "late_sealed_segments": 1,
+    "duplicate_finals": 1
+  },
+  "request_status": "ready"
+}
+</pre>
+      </details>
+    </article>
+  </div>
+</section>
+<footer>Evidence means an eligible input to a later advisory review, not proof of the visitor’s intent. Quotes are from the checked-in fictional fixtures. This page displays actual CLI receipts offline; it does not run Jev, infer a route, accept uploads, or perform a transfer.</footer>
+</main>
+</body>
+</html>

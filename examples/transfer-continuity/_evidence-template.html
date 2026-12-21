@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>The same transcript, two handoffs · Jev</title>
+<style>
+:root{color-scheme:light;--paper:#f9f5ec;--ink:#192b3d;--muted:#435b70;--edge:#879baa;--night:#132e46;--gold:#ebbf65;--accent:#174fac;font:1rem/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper)}
+main{max-width:73rem;margin:auto;padding:clamp(1rem,4vw,3.75rem)}
+header{background:var(--night);color:#fffaf0;border-radius:1rem;border-bottom:.4rem solid var(--gold);padding:clamp(1.1rem,4vw,2.55rem)}
+.eyebrow{letter-spacing:.11em;font-size:.75rem;font-weight:800;text-transform:uppercase;margin:0 0 .4rem}
+header .eyebrow{color:#f9da9a}
+h1,h2,h3,h4,p{margin:.25rem 0}
+h1{max-width:21ch;font-size:clamp(2rem,5.8vw,3.65rem);letter-spacing:-.045em;line-height:1.07;margin-bottom:.6rem}
+h2{font-size:clamp(1.3rem,3vw,1.8rem);line-height:1.18}
+h3{font-size:1.25rem;line-height:1.2;margin-bottom:1rem}
+h4{font-size:1rem}
+header p:last-child{max-width:57ch}
+.flattened{border:1px solid #987344;background:#fff0d4;border-radius:.85rem;padding:clamp(.9rem,3vw,1.4rem);margin:1rem 0 1.6rem}
+.flattened blockquote{font-size:1.12rem;margin:.4rem 0;font-weight:750}
+.flattened details{margin-top:.4rem}
+.comparison>p{margin:.35rem 0 .8rem;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.card{background:#fffdf9;border:1px solid var(--edge);border-radius:.85rem;min-width:0;padding:clamp(.9rem,3vw,1.4rem)}
+.current{background:#e7f3eb;border:1px solid #508067;border-left:.3rem solid #2d644c;padding:.625rem .75rem;border-radius:.5rem}
+.quotes,.transfers{list-style:none;padding:0;margin:.4rem 0 0}
+.quotes blockquote{margin:.1rem 0 .3rem;overflow-wrap:anywhere}
+.current blockquote{font-size:1.1rem;font-weight:750}
+.cite,.transfers span{display:block;font-size:.78rem;font-weight:760;color:#385269}
+.transfers{margin:.95rem 0}
+.transfers li{border-left:.3rem solid #a66e20;padding-left:.6rem;margin:.4rem 0}
+.prior{padding-bottom:.7rem;border-bottom:1px solid var(--edge)}
+.last{font-size:.9rem;color:var(--muted);margin:.75rem 0 .25rem}
+summary{cursor:pointer;color:#173f75;font-weight:720;min-height:2.75rem;padding:.56rem 0}
+summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:.25rem}
+pre{font-size:.78rem;background:#edf2f5;padding:.65rem;border-radius:.35rem;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+footer{margin:1rem 0;color:var(--muted);font-size:.92rem;max-width:76ch}
+@media(max-width:42rem){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="eyebrow">Jev · Fictional museum replay</p>
+  <h1>The same words, two different handoffs</h1>
+  <p>A visitor moves from the front desk to the gallery desk. A final transcript line arrives late from the old desk. Which line can the gallery desk actually use?</p>
+</header>
+<section class="flattened" aria-labelledby="flat-title">
+  <h2 id="flat-title">Flattened view · identical in both traces</h2>
+  <p>Taking the last final line gives the same line in both (offset $offset):</p>
+  <blockquote>$last_final</blockquote>
+  <details>
+    <summary>Show all final lines in their shared order</summary>
+    <ol>$flat_list</ol>
+  </details>
+</section>
+<section class="comparison" aria-labelledby="comparison-title">
+  <h2 id="comparison-title">Scoped view · different current evidence</h2>
+  <p>The final lines have different leg labels in the two traces. The CLI keeps prior evidence separate at the recorded cutover.</p>
+  <div class="grid">
+    $case_a
+    $case_b
+  </div>
+</section>
+<footer>Evidence means an eligible input to a later advisory review, not proof of the visitor’s intent. Quotes are from the checked-in fictional fixtures. This page displays actual CLI receipts offline; it does not run Jev, infer a route, accept uploads, or perform a transfer.</footer>
+</main>
+</body>
+</html>
