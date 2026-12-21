@@ -835,3 +835,10 @@ recorded Jev Choice can pick only a tied best question or abstain; an
 unknown answer keeps all eligible options, and nothing is released.
 Try both cases in the [standalone HTML lab](examples/lending-clarification/fictional-lab.html):
 download the raw file and open it locally; no Python or key is needed.
+
+## Keep finalized call evidence scoped after a transfer
+
+In the [fictional museum replay](examples/transfer-continuity/README.md),
+two traces have identical flat final text but different active-leg
+evidence. Inspect the text-free scope receipt or prepare an opt-in
+local Jev Choice. Nothing is called or routed.

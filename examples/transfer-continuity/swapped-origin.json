@@ -1,0 +1,80 @@
+{
+  "schema": "jev-fictional-transfer-trace/v1",
+  "focus_call": "amber",
+  "through_offset": 9,
+  "events": [
+    {
+      "offset": 1,
+      "kind": "start",
+      "call": "amber",
+      "leg": "front-desk"
+    },
+    {
+      "offset": 2,
+      "kind": "start",
+      "call": "violet",
+      "leg": "gallery"
+    },
+    {
+      "offset": 3,
+      "kind": "segment",
+      "call": "amber",
+      "leg": "front-desk",
+      "seq": 1,
+      "final": true,
+      "text": "I have a question about my museum visit."
+    },
+    {
+      "offset": 4,
+      "kind": "segment",
+      "call": "amber",
+      "leg": "front-desk",
+      "seq": 1,
+      "final": true,
+      "text": "I have a question about my museum visit."
+    },
+    {
+      "offset": 5,
+      "kind": "transfer",
+      "call": "amber",
+      "from_leg": "front-desk",
+      "to_leg": "gallery"
+    },
+    {
+      "offset": 6,
+      "kind": "segment",
+      "call": "violet",
+      "leg": "gallery",
+      "seq": 1,
+      "final": true,
+      "text": "Do you have a cafe?"
+    },
+    {
+      "offset": 7,
+      "kind": "segment",
+      "call": "amber",
+      "leg": "gallery",
+      "seq": 1,
+      "final": false,
+      "text": "I thought the cafe might..."
+    },
+    {
+      "offset": 8,
+      "kind": "segment",
+      "call": "amber",
+      "leg": "gallery",
+      "seq": 1,
+      "final": true,
+      "text": "What time does the paper workshop start?"
+    },
+    {
+      "offset": 9,
+      "kind": "segment",
+      "call": "amber",
+      "leg": "front-desk",
+      "seq": 2,
+      "final": true,
+      "text": "Where can I get a gallery map?"
+    }
+  ]
+}
