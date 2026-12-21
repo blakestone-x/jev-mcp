@@ -567,6 +567,36 @@ edited copies can pass; the tool cannot discover an undeclared shared
 speaker, verify permissions, or prove decoder usage or test accuracy.
 Small counts and fingerprints can still correlate datasets.
 
+### Rehearse the two-split workflow offline
+
+From the Jev checkout, run the whole held-out path once with fictional data:
+
+```sh
+python -B -S examples/pair-audio/replay_split.py --output held-out-report.json
+```
+
+The script builds separate dev and test inputs in a temporary directory,
+runs the real split preflight, then passes its exact nested test receipt
+to the real paired scorer. The scorer rechecks both test WAV directories,
+compares the two saved candidates per case, and produces the normal paired
+report. Only the two held-out cases are scored. The WAV bytes are not speech
+and the candidates are scripted; no decoder, model, API key, or recording
+is needed. All synthetic inputs are removed when the command exits normally.
+
+Both decoders' first picks total **1 edit / 4 reference words**: NeMo has
+fewer edits on the bell; Moonshine has fewer on the drum. Both saved lists
+contain the exact reference (oracle **0 / 4**). Open
+[the offline paired evidence viewer](examples/paired/evidence.html) and
+choose **Open local report** for `held-out-report.json`. Omitting
+`--output` emits that same report on stdout; the output option writes UTF-8
+to a new file without relying on shell redirection.
+
+Run the same command with `--reuse-dev-clip` and a new output name to see
+the split check refuse a renamed byte-identical dev clip in test. The
+scorer isn't run and no report is created. The split checks still cannot
+prove that real datasets are authorized, detect transformed duplicates,
+or measure decoder performance.
+
 ### Bind exact beam exports to that WAV cohort
 
 ```sh

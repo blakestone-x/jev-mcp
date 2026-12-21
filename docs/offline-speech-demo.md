@@ -93,6 +93,11 @@ reference files do not open here. The CLI did the comparison; the browser
 only checks and displays the report. Real reports can contain identifying
 IDs and source hashes even without transcripts. Keep them local.
 
+Want one command that starts with a clean dev/test split and ends at the
+same viewer? [Rehearse the two-split workflow offline](../RECIPES.md#rehearse-the-two-split-workflow-offline).
+It generates fictional inputs in a temporary directory, checks split
+separation, and scores only the held-out scripted candidates.
+
 ## Which file opens where?
 
 | Output | Where to read it |

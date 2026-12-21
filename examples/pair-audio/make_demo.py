@@ -20,9 +20,9 @@ def synthetic_wave(frames: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def make_demo(root: Path, *, with_exports: bool = False, with_comparison: bool = False) -> None:
+def write_paired_wavs(root: Path, data: dict[str, bytes]) -> None:
+    """Write two paired WAV directories and their manifests below a new root."""
     root.mkdir()  # Fail if it exists; do not overwrite a previous demo.
-    data = {"example-01": synthetic_wave(b"\0\0" * 80), "example-02": synthetic_wave(b"\1\0" * 120)}
     for arm in ("nemo", "moonshine"):
         directory = root / arm
         directory.mkdir()
@@ -31,6 +31,11 @@ def make_demo(root: Path, *, with_exports: bool = False, with_comparison: bool =
         ordered = data if arm == "nemo" else reversed(data)
         rows = [json.dumps({"utterance_id": key, "wav_sha256": sha256(data[key]).hexdigest()}) for key in ordered]
         (directory / "audio.jsonl").write_bytes(("\n".join(rows) + "\n").encode("ascii"))
+
+
+def make_demo(root: Path, *, with_exports: bool = False, with_comparison: bool = False) -> None:
+    data = {"example-01": synthetic_wave(b"\0\0" * 80), "example-02": synthetic_wave(b"\1\0" * 120)}
+    write_paired_wavs(root, data)
     if with_exports or with_comparison:
         nemo = []
         moonshine = []
