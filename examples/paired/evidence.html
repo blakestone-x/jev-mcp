@@ -36,6 +36,9 @@ tbody th{font-weight:650}caption{text-align:left;font-weight:750}select{max-widt
 details{border:1px solid var(--edge);border-radius:.65rem;padding:.56rem .75rem}summary{cursor:pointer;font-weight:710;min-height:2.1rem;padding:.21rem 0;overflow-wrap:anywhere}
 .case-desc{margin:.52rem 0}.tags{display:flex;gap:.43rem;flex-wrap:wrap;margin-top:.32rem}.tag{font-size:.81rem;font-weight:700;padding:.19rem .44rem;border-radius:.33rem;background:var(--teal-bg);color:var(--teal)}
 .tag.residual{background:var(--amber-bg);color:var(--amber)}code{font-size:.9em;overflow-wrap:anywhere}
+.slice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:.75rem;margin-top:.8rem}
+.slice-card{min-width:0;padding:.75rem;border:1px solid var(--edge);border-radius:.7rem}.slice-card h3{overflow-wrap:anywhere}
+.slice-card td{font-weight:550}.slice-card strong{display:block}
 .prov{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.65rem;margin-bottom:.25rem}.prov div{min-width:0}.prov dd{margin:0}.prov dt{font-weight:700}
 footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{display:none!important}
 @media(max-width:41rem){header.hero{padding:1.55rem 0 1.12rem}.arms{grid-template-columns:minmax(0,1fr)}}
@@ -49,13 +52,13 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 <p>Compare NeMo and Moonshine on one set of reviewed answers. See where each first pick missed and what its saved candidates could have recovered. No Jev run or live accuracy measurement.</p></header>
 <main class="stack">
 <section class="panel" aria-labelledby="load-title">
-<div class="loader"><div><h2 id="load-title">Open a paired report</h2><p id="file-hint" class="caption">Choose the counts-only JSON produced by <code>jev_mcp.decoder_compare</code>, not beam or reference files. Limit: 128 KiB.</p></div></div>
+<div class="loader"><div><h2 id="load-title">Open a paired report</h2><p id="file-hint" class="caption">Choose the JSON comparison or declared-slice report produced by <code>jev_mcp.decoder_compare</code>, not beam or reference files. Limit: 128 KiB.</p></div></div>
 <div class="controls"><label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label><button type="button" id="demo">Load fictional example</button>
-<button type="button" id="demo-rerun">Try fictional rerun</button><button type="button" id="clear-report" disabled>Clear report</button></div>
+<button type="button" id="demo-slices">Try fictional slices</button><button type="button" id="demo-rerun">Try fictional rerun</button><button type="button" id="clear-report" disabled>Clear report</button></div>
 <p id="notice" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
 <section class="receipt" aria-labelledby="receipt-title">
 <div class="receipt-head"><h3 id="receipt-title">Check a binding receipt</h3><span class="pill">Optional</span></div>
-<p id="receipt-hint" class="caption">Open the bound JSON from <code>jev_mcp.pair_audio</code> with both export flags. Limit: 8 KiB. The fictional example above is comparison-only.</p>
+<p id="receipt-hint" class="caption">Open the bound JSON from <code>jev_mcp.pair_audio</code> with both export flags. Limit: 8 KiB. A matching receipt does not verify slice membership or labels.</p>
 <div class="controls"><label class="picker"><input id="receipt-file" type="file" accept=".json,application/json" aria-describedby="receipt-hint">Open binding receipt</label><button type="button" id="clear-receipt" disabled>Clear receipt</button></div>
 <p id="receipt-status" class="receipt-status" role="status" aria-atomic="true">Not linked. No binding receipt loaded.</p>
 <p class="caption">This checks agreement between supplied reports. It does not verify the original files or references, authenticate a receipt, show which audio a decoder used, or prove a model ran.</p>
@@ -72,7 +75,13 @@ footer{padding:1rem 0 1.8rem;color:var(--quiet);font-size:.86rem}[hidden]{displa
 <table aria-describedby="pair-hint"><thead><tr><th scope="col">Comparison</th><th scope="col">NeMo fewer edits</th><th scope="col">Moonshine fewer edits</th><th scope="col">Tied</th></tr></thead><tbody id="pairs"></tbody></table>
 <p id="pair-hint" class="caption">Counts are utterances, not words. Tied means the same number of edits, not identical transcripts.</p>
 </section>
-<section class="panel" aria-labelledby="cases-title">
+<section class="panel" id="slice-panel" aria-labelledby="slice-title" hidden>
+<h2 id="slice-title">Compare declared slices</h2>
+<p class="caption">The overall totals can hide differences between slices. Each card shows the reported edits and reference words, plus paired utterance counts. Missing slices have no reported data, not zero errors. This is descriptive, not a decoder recommendation.</p>
+<div class="slice-grid" id="slices"></div>
+<p class="caption">This report has no individual utterance rows. Use a paired comparison without <code>--slice-manifest</code> to inspect cases or review a rerun.</p>
+</section>
+<section class="panel" id="case-panel" aria-labelledby="cases-title">
 <h2 id="cases-title">Inspect an utterance</h2>
 <p id="case-hint" class="caption">Switch which recorded counts lead each row. Filters change only this list, not the
 full-cohort totals above. Candidate counts may differ; utterance coverage cannot differ in a paired report.</p>
@@ -85,7 +94,7 @@ full-cohort totals above. Candidate counts may differ; utterance coverage cannot
 <option value="better">Better saved candidate available</option><option value="residual">Errors remain in best saved candidate</option></select></div>
 <p id="filter-status" class="caption" role="status"></p><ul id="rows" class="rows"></ul>
 </section>
-<section class="panel" aria-labelledby="rerun-title">
+<section class="panel" id="rerun-panel" aria-labelledby="rerun-title">
 <h2 id="rerun-title" tabindex="-1">Review a single-decoder rerun</h2>
 <p id="rerun-hint" class="caption">To compare this report with an earlier one, keep the same reference bytes and one decoder's saved export fixed. The other export must differ.</p>
 <div class="controls"><label class="picker"><input id="previous-file" type="file" accept=".json,application/json" aria-describedby="rerun-hint">Open earlier report</label><button type="button" id="clear-previous" disabled>Clear earlier report</button></div>
@@ -203,6 +212,140 @@ full-cohort totals above. Candidate counts may differ; utterance coverage cannot
   ]
 }
 </script>
+<script id="sample-slices" type="application/json">
+{
+  "schema": "jev-decoder-slices/v1",
+  "source": {
+    "nemo": {
+      "reader_contract": "nemo-v2.7.3-write_transcription",
+      "beams_sha256": "67bdda840f660d39e1dab7bc771d7f39652d1de71d605ffed2a70984646fb912"
+    },
+    "moonshine": {
+      "declared_transformers_version": "4.57.6",
+      "declared_model_id": "moonshine-ai/moonshine-base",
+      "declared_length_penalty": 1.0,
+      "export_sha256": "c5827c6d58210ea8cecc5114126b5c48ace28cc570c0e6b28322ebc602c6b491"
+    }
+  },
+  "references_sha256": "b634731f786a6e3e10cd310530d722af2436ed85b1b30a8c201ceaac358313a7",
+  "slice_manifest_sha256": "1fba227e0e3472af0ddc30f43234ddfbe0ca3948731c3636383035527ff9c13c",
+  "overall": {
+    "utterances": 3,
+    "nemo": {
+      "acoustic_top1": {
+        "edits": 2,
+        "reference_words": 6,
+        "wer": 0.3333333333333333
+      },
+      "closed_set_oracle": {
+        "edits": 0,
+        "reference_words": 6,
+        "wer": 0.0
+      }
+    },
+    "moonshine": {
+      "acoustic_top1": {
+        "edits": 2,
+        "reference_words": 6,
+        "wer": 0.3333333333333333
+      },
+      "closed_set_oracle": {
+        "edits": 1,
+        "reference_words": 6,
+        "wer": 0.16666666666666666
+      }
+    },
+    "top1_pairs": {
+      "nemo_fewer": 1,
+      "moonshine_fewer": 1,
+      "tied": 1
+    },
+    "oracle_pairs": {
+      "nemo_fewer": 1,
+      "moonshine_fewer": 0,
+      "tied": 2
+    }
+  },
+  "slices": [
+    {
+      "slice": "objects",
+      "utterances": 1,
+      "nemo": {
+        "acoustic_top1": {
+          "edits": 0,
+          "reference_words": 3,
+          "wer": 0.0
+        },
+        "closed_set_oracle": {
+          "edits": 0,
+          "reference_words": 3,
+          "wer": 0.0
+        }
+      },
+      "moonshine": {
+        "acoustic_top1": {
+          "edits": 1,
+          "reference_words": 3,
+          "wer": 0.3333333333333333
+        },
+        "closed_set_oracle": {
+          "edits": 1,
+          "reference_words": 3,
+          "wer": 0.3333333333333333
+        }
+      },
+      "top1_pairs": {
+        "nemo_fewer": 1,
+        "moonshine_fewer": 0,
+        "tied": 0
+      },
+      "oracle_pairs": {
+        "nemo_fewer": 1,
+        "moonshine_fewer": 0,
+        "tied": 0
+      }
+    },
+    {
+      "slice": "signals",
+      "utterances": 2,
+      "nemo": {
+        "acoustic_top1": {
+          "edits": 2,
+          "reference_words": 3,
+          "wer": 0.6666666666666666
+        },
+        "closed_set_oracle": {
+          "edits": 0,
+          "reference_words": 3,
+          "wer": 0.0
+        }
+      },
+      "moonshine": {
+        "acoustic_top1": {
+          "edits": 1,
+          "reference_words": 3,
+          "wer": 0.3333333333333333
+        },
+        "closed_set_oracle": {
+          "edits": 0,
+          "reference_words": 3,
+          "wer": 0.0
+        }
+      },
+      "top1_pairs": {
+        "nemo_fewer": 0,
+        "moonshine_fewer": 1,
+        "tied": 1
+      },
+      "oracle_pairs": {
+        "nemo_fewer": 0,
+        "moonshine_fewer": 0,
+        "tied": 2
+      }
+    }
+  ]
+}
+</script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -259,10 +402,7 @@ function readJSON(text) {
   return value;
 }
 
-function parseReport(text) {
-  const r = readJSON(text);
-  if (!exact(r,["schema","source","references_sha256","utterances",...arms,...pairKeys,"outcomes"]) ||
-      r.schema !== "jev-decoder-compare/v1") throw Error("Expected a counts-only jev-decoder-compare/v1 report.");
+function checkSource(r) {
   const source = r.source, n = source?.nemo, m = source?.moonshine;
   if (!exact(source,arms) || !exact(n,["reader_contract","beams_sha256"]) ||
       n.reader_contract !== "nemo-v2.7.3-write_transcription" || !digest(n.beams_sha256) ||
@@ -271,6 +411,11 @@ function parseReport(text) {
       !Number.isFinite(m.declared_length_penalty) || !digest(m.export_sha256) || !digest(r.references_sha256)) {
     throw Error("The report's source fields are missing or unsupported.");
   }
+}
+function parseComparison(r) {
+  if (!exact(r,["schema","source","references_sha256","utterances",...arms,...pairKeys,"outcomes"]) ||
+      r.schema !== "jev-decoder-compare/v1") throw Error("Expected a counts-only jev-decoder-compare/v1 report.");
+  checkSource(r);
   if (!count(r.utterances,1,128) || !Array.isArray(r.outcomes) || r.outcomes.length !== r.utterances) {
     throw Error("The utterance count must match 1–128 paired rows.");
   }
@@ -313,6 +458,77 @@ function parseReport(text) {
     }
   });
   return r;
+}
+
+function parseReport(text) {
+  return parseComparison(readJSON(text));
+}
+
+function checkSliceMetrics(row, extra = []) {
+  if (!exact(row,["utterances",...arms,...pairKeys,...extra]) || !count(row.utterances,1,128)) {
+    throw Error("Invalid slice metrics or utterance count.");
+  }
+  const words = row.nemo?.acoustic_top1?.reference_words;
+  if (!count(words,row.utterances,250 * row.utterances)) throw Error("Invalid slice reference-word denominator.");
+  for (const arm of arms) {
+    if (!exact(row[arm],metricKeys)) throw Error("Missing slice decoder metrics.");
+    for (const key of metricKeys) {
+      const metric = row[arm][key];
+      if (!exact(metric,["edits","reference_words","wer"]) || metric.reference_words !== words ||
+          !count(metric.edits,0,250 * row.utterances) || metric.wer !== metric.edits / words) {
+        throw Error("Slice decoder totals or WER disagree.");
+      }
+    }
+    if (row[arm].closed_set_oracle.edits > row[arm].acoustic_top1.edits) {
+      throw Error("Best-in-list edits cannot exceed first-pick edits.");
+    }
+  }
+  for (const [i,key] of pairKeys.entries()) {
+    const tally = row[key], metric = metricKeys[i];
+    if (!exact(tally,tallyKeys) || !tallyKeys.every(slot => count(tally[slot],0,row.utterances)) ||
+        tallyKeys.reduce((sum,slot) => sum + tally[slot],0) !== row.utterances) {
+      throw Error("Slice paired counts do not match its utterance count.");
+    }
+    const left = row.nemo[metric].edits, right = row.moonshine[metric].edits;
+    if (left < tally.moonshine_fewer || right < tally.nemo_fewer ||
+        (tally.moonshine_fewer === 0 && right - left < tally.nemo_fewer) ||
+        (tally.nemo_fewer === 0 && left - right < tally.moonshine_fewer)) {
+      throw Error("Slice paired counts disagree with edit totals.");
+    }
+  }
+}
+
+function parseSliceReport(r) {
+  if (!exact(r,["schema","source","references_sha256","slice_manifest_sha256","overall","slices"]) ||
+      !digest(r.slice_manifest_sha256) || !Array.isArray(r.slices) || !count(r.slices.length,1,16)) {
+    throw Error("Invalid jev-decoder-slices/v1 envelope or slice count.");
+  }
+  checkSource(r);
+  checkSliceMetrics(r.overall);
+  let last = "";
+  for (const row of r.slices) {
+    checkSliceMetrics(row,["slice"]);
+    if (typeof row.slice !== "string" || !/^[a-z0-9][a-z0-9_-]{0,31}$/u.test(row.slice) ||
+        /[^a-z0-9_-]/u.test(row.slice) || row.slice <= last) {
+      throw Error("Invalid or noncanonical slice labels.");
+    }
+    last = row.slice;
+  }
+  const same = fn => r.slices.reduce((sum,row) => sum + fn(row),0) === fn(r.overall);
+  if (!same(row => row.utterances) || !same(row => row.nemo.acoustic_top1.reference_words) ||
+      !arms.every(arm => metricKeys.every(key => same(row => row[arm][key].edits))) ||
+      !pairKeys.every(key => tallyKeys.every(slot => same(row => row[key][slot])))) {
+    throw Error("Slices do not add up to the overall counts.");
+  }
+  return {source:r.source,references_sha256:r.references_sha256,slice_manifest_sha256:r.slice_manifest_sha256,
+          ...r.overall,slices:r.slices};
+}
+
+function parseViewerReport(text) {
+  const r = readJSON(text);
+  if (r?.schema === "jev-decoder-slices/v1") return parseSliceReport(r);
+  if (r?.schema === "jev-decoder-compare/v1") return parseComparison(r);
+  throw Error("Expected a jev-decoder-compare/v1 or jev-decoder-slices/v1 report.");
 }
 
 async function parseReceipt(text) {
@@ -507,9 +723,44 @@ function showRerun(earlier, current) {
   $("rerun-result").hidden = false;
 }
 
+function sliceCard(row) {
+  const card = el("article",undefined,"slice-card"), table = el("table"), head = el("thead"), body = el("tbody");
+  card.append(el("h3",row.slice),el("p",units(row.utterances,"paired utterance"),"caption"));
+  const heading = el("tr");
+  for (const label of ["Saved-list result",...arms.map(arm => names[arm])]) {
+    const th = el("th",label); th.scope = "col"; heading.append(th);
+  }
+  head.append(heading);
+  metricKeys.forEach((key,i) => {
+    const label = i ? "Best in saved list" : "First pick", line = el("tr"), th = el("th",label);
+    th.scope = "row"; line.append(th);
+    for (const arm of arms) {
+      const {edits,reference_words:words,wer} = row[arm][key], td = el("td");
+      td.append(el("strong",int.format(edits) + " / " + units(words,"word")),el("span",pct.format(wer) + " WER","caption"));
+      line.append(td);
+    }
+    body.append(line);
+  });
+  table.append(head,body);
+  card.append(table);
+  for (const [i,key] of pairKeys.entries()) {
+    const {nemo_fewer,moonshine_fewer,tied} = row[key];
+    card.append(el("p",(i ? "Best in list" : "First pick") +
+      " paired: NeMo fewer " + int.format(nemo_fewer) + " · Moonshine fewer " + int.format(moonshine_fewer) +
+      " · tied " + int.format(tied),"caption"));
+  }
+  return card;
+}
+
 function show(r, kind, focus) {
   resetPrevious();
   active = r;
+  const sliced = Boolean(r.slices);
+  $("slice-panel").hidden = !sliced;
+  $("case-panel").hidden = sliced;
+  $("rerun-panel").hidden = sliced;
+  $("slices").replaceChildren(...(sliced ? r.slices.map(sliceCard) : []));
+  $("summary-title").textContent = sliced ? "Overall across declared slices" : "Same evaluation set";
   $("notice").textContent = "";
   $("filter").value = "all";
   $("basis").value = "first";
@@ -525,12 +776,14 @@ function show(r, kind, focus) {
     ["NeMo reader",r.source.nemo.reader_contract],["NeMo beams hash",r.source.nemo.beams_sha256],
     ["Moonshine declared model",r.source.moonshine.declared_model_id],["Moonshine export hash",r.source.moonshine.export_sha256],
     ["Moonshine declared Transformers",r.source.moonshine.declared_transformers_version],["Shared references hash",r.references_sha256],
+    ...(sliced ? [["Declared slice manifest hash",r.slice_manifest_sha256]] : []),
   ].map(([label,value]) => {
     const group = el("div"), dd = el("dd"); dd.append(el("code",value)); group.append(el("dt",label),dd); return group;
   }));
   $("report").hidden = false;
   $("clear-report").disabled = false;
-  renderRows();
+  if (sliced) $("rows").replaceChildren();
+  else renderRows();
   updateBinding();
   if (focus) $("summary-title").focus();
 }
@@ -541,11 +794,11 @@ function clearReport() {
   $("report").hidden = true;
   $("clear-report").disabled = true;
   updateBinding();
-  for (const id of ["denominator","kind","arms","pairs","rows","filter-status","provenance"]) $(id).replaceChildren();
+  for (const id of ["denominator","kind","arms","pairs","rows","filter-status","provenance","slices"]) $(id).replaceChildren();
 }
 function fail(error) {
   clearReport(); $("file-status").textContent = "";
-  $("notice").textContent = error.message + " Choose a paired report or load the fictional example.";
+  $("notice").textContent = error.message + " Choose a paired or slice report, or load a fictional example.";
 }
 function demo(focus, rerun = false) {
   revision++; $("report-file").value = ""; $("file-status").textContent = "";
@@ -563,6 +816,11 @@ function demo(focus, rerun = false) {
   } catch (error) { fail(error); }
 }
 $("demo").addEventListener("click",() => demo(true));
+$("demo-slices").addEventListener("click",() => {
+  revision++; $("report-file").value = ""; $("file-status").textContent = "";
+  try { show(parseViewerReport($("sample-slices").textContent),"Fictional slices",true); }
+  catch (error) { fail(error); }
+});
 $("demo-rerun").addEventListener("click",() => demo(true,true));
 $("clear-report").addEventListener("click",() => {
   revision++;
@@ -611,7 +869,7 @@ $("clear-previous").addEventListener("click",() => {
 });
 $("previous-file").addEventListener("change",async event => {
   const file = event.currentTarget.files[0], current = active;
-  if (!file || !current) return;
+  if (!file || !current || current.slices) return;
   resetPrevious();
   const request = previousRevision;
   $("clear-previous").disabled = false;
@@ -625,8 +883,8 @@ $("previous-file").addEventListener("change",async event => {
     $("rerun-notice").textContent = error.message;
   }
 });
-$("filter").addEventListener("change",() => { if (active) renderRows(); });
-$("basis").addEventListener("change",() => { if (active) renderRows(); });
+$("filter").addEventListener("change",() => { if (active?.outcomes) renderRows(); });
+$("basis").addEventListener("change",() => { if (active?.outcomes) renderRows(); });
 $("report-file").addEventListener("change", async event => {
   const input = event.currentTarget, file = input.files[0];
   input.value = "";
@@ -637,7 +895,8 @@ $("report-file").addEventListener("change", async event => {
   try {
     const text = await localText(file,131072,"The report exceeds 128 KiB.");
     if (request !== revision) return;
-    show(parseReport(text),"Local report",true);
+    const report = parseViewerReport(text);
+    show(report,report.slices ? "Local slice report" : "Local report",true);
     $("file-status").textContent = "Local report loaded.";
   } catch (error) {
     if (request === revision) fail(error);

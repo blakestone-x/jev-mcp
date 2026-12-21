@@ -63,6 +63,14 @@ def test_viewer_fictional_report_matches_the_paired_cli() -> None:
     assert json.loads(embedded) == json.loads(result.stdout)
 
 
+def test_viewer_fictional_slices_match_the_real_cli() -> None:
+    html = (FIXTURES / "evidence.html").read_text(encoding="utf-8")
+    embedded = html.split('<script id="sample-slices" type="application/json">\n', 1)[1].split("</script>", 1)[0]
+    result = run(slice_manifest=FIXTURES / "slices.jsonl")
+    assert result.returncode == 0, result.stderr
+    assert embedded == result.stdout
+
+
 def test_viewer_fictional_rerun_matches_real_cli_and_preserves_the_comparison() -> None:
     html = (FIXTURES / "evidence.html").read_text(encoding="utf-8")
     rendered = html.split('<script id="sample-rerun" type="application/json">\n', 1)[1].split("</script>", 1)[0]

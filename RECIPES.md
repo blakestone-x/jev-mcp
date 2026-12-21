@@ -326,8 +326,15 @@ report. It does not load any audio, run a provider, or drop an utterance.
 Use the same paired fixture, with a separately declared partition:
 
 ```sh
-python -B -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl --slice-manifest examples/paired/slices.jsonl
+python -B -S -m jev_mcp.decoder_compare --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl --slice-manifest examples/paired/slices.jsonl --output slices-report.json
 ```
+
+Open [the same paired evidence viewer](examples/paired/evidence.html) locally
+and choose **Open local report** to read `slices-report.json`, or select
+**Try fictional slices** to open the bundled CLI output. It shows the shared
+denominator, reported WER and paired counts for each nonempty slice; it does
+not score transcripts or verify slice labels or membership. The slice file
+has no individual cases; use the normal comparison for case or rerun review.
 
 The first picks tie overall at **2 edits / 6 reference words**. In the
 fictional `objects` slice, NeMo has **0/3** versus Moonshine **1/3**. In
