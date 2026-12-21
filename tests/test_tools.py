@@ -296,6 +296,13 @@ def test_score_and_raw_ask_return_sdk_answers(
     assert as_object(ask_answers["q"])["noul"] == pytest.approx(0.75)
 
 
+def screen_risk_answer(score: float, confidence: float = 0.8) -> dict[str, object]:
+    return {
+        **score_answer(score, confidence=confidence),
+        "legend": {str(index): label for index, label in enumerate(server.questions.SCREEN_RISK_LEVELS)},
+    }
+
+
 @pytest.mark.parametrize(
     ("risk", "noul_probability", "expected", "expected_basis"),
     [
@@ -319,7 +326,7 @@ def test_screen_gate_uses_risk_then_nouls(
         question_id: noul_answer(noul_probability if question_id == signal else 0.0)
         for question_id in server.questions.SCREEN_NOULS
     }
-    answers["risk"] = score_answer(risk, confidence=0.82)
+    answers["risk"] = screen_risk_answer(risk, confidence=0.82)
     install_gateway(answers)
 
     result = server.jev_screen("The library opens at nine.")
@@ -335,10 +342,10 @@ def test_screen_gate_uses_risk_then_nouls(
 @pytest.mark.parametrize(
     "risk",
     [
-        score_answer(-0.1),
-        score_answer(3.1),
-        {**score_answer(0.0), "legend": {"4": "outside"}},
-        {**score_answer(0.0), "probabilities": {"4": 1.0}},
+        screen_risk_answer(-0.1),
+        screen_risk_answer(3.1),
+        {**screen_risk_answer(0.0), "legend": {"4": "outside"}},
+        {**screen_risk_answer(0.0), "probabilities": {"4": 1.0}},
     ],
 )
 def test_screen_rejects_invalid_risk_before_deciding(

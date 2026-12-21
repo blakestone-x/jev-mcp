@@ -1125,6 +1125,7 @@ def jev_screen(text: ToolStateArgument, source: str | None = None) -> JSONObject
 
     verdict_basis identifies the first matching verdict rule. reasons lists
     all qualifying signals, even when the risk score already set the verdict.
+    A reported risk legend must match the submitted rubric at its reported levels.
     Confidence is distribution concentration, not correctness.
     The default est_cost_usd uses the published early-access input price and may change.
     """
@@ -1143,7 +1144,7 @@ def jev_screen(text: ToolStateArgument, source: str | None = None) -> JSONObject
         noul_ids = list(questions.SCREEN_NOULS)
         nouls = _noul_values(data, noul_ids)
         risk = _score_answer(data, "risk")
-        _validate_score_answer(risk, questions.SCREEN_RISK_LEVELS)
+        _validate_requested_rubric(risk, questions.SCREEN_RISK_LEVELS)
         reasons = {
             question_id: probability
             for question_id, probability in nouls.items()

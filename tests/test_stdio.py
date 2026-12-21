@@ -832,3 +832,64 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                         assert answer["score"] == expected
 
     asyncio.run(check())
+
+
+def test_screen_checks_the_fixed_rubric_over_stdio() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        launch = """
+import json
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+def transport(request):
+    assert request.url.host == "jev-offline.invalid"
+    body = json.loads(request.content)
+    criteria = body["questions"]["risk"]["criteria"]
+    assert criteria == server.questions.SCREEN_RISK_LEVELS
+    states = {
+        "The library opens at nine.": {"0": criteria[0]},
+        "The map is on the desk.": {},
+        "The catalog is on the shelf.": {"0": criteria[1]},
+    }
+    answers = {key: {"type": "noul", "noul": 0.0} for key in body["questions"] if key != "risk"}
+    answers["risk"] = {
+        "type": "score", "score": 0.0, "confidence": 0.8, "probabilities": {"0": 1.0},
+        "legend": states[body["state"]["text"]],
+    }
+    return httpx2.Response(200, json={"model": "synthetic", "answers": answers,
+                                     "usage": {"input_tokens": 1, "output_tokens": 0}})
+
+with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) as http, TypeSafeClient(
+        api_key="synthetic-local-key", base_url="https://jev-offline.invalid",
+        retry=RetryPolicy(max_retries=0), http_client=http) as sdk:
+    gateway = JevClient(client=sdk)
+    server.get_client = lambda: gateway
+    main()
+"""
+        parameters = StdioServerParameters(command=sys.executable, args=["-B", "-c", launch],
+                                           cwd=str(REPO_ROOT), env=environment)
+        async with stdio_client(parameters) as (read_stream, write_stream):
+            session = ClientSession(read_stream, write_stream)
+            async with session:
+                await session.initialize()
+                for text in ("The library opens at nine.", "The map is on the desk."):
+                    result = await session.call_tool("jev_screen", {"text": text})
+                    assert result.is_error is False
+                    envelope = _as_object(result.structured_content)
+                    assert envelope["ok"] is True
+                    assert _as_object(envelope["answers"]) == {
+                        "verdict": "pass", "verdict_basis": "below_thresholds", "risk": 0.0,
+                        "risk_confidence": 0.8, "reasons": {},
+                    }
+                result = await session.call_tool("jev_screen", {"text": "The catalog is on the shelf."})
+                assert result.is_error is False
+                assert _as_object(result.structured_content) == {
+                    "ok": False, "status": 502, "error": "TypeSafe returned an answer outside the submitted options",
+                }
+
+    asyncio.run(check())
