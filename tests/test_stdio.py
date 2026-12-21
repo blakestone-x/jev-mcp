@@ -758,3 +758,77 @@ with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) a
                 assert err.read().splitlines().count("mock request") == count
 
     asyncio.run(check())
+
+
+def test_score_rejects_complete_one_hot_contradiction_without_reconstructing_sparse_or_fractional() -> None:
+    async def check() -> None:
+        environment = dict(os.environ)
+        environment.pop("TYPESAFE_API_KEY", None)
+        launch = """
+import json
+import httpx2
+from typesafe_sdk import RetryPolicy, TypeSafeClient
+from jev_mcp import server
+from jev_mcp.__main__ import main
+from jev_mcp.client import JevClient
+
+def transport(request):
+    assert request.url.host == "jev-offline.invalid"
+    body = json.loads(request.content)
+    score, probabilities = {
+        "FICTIONAL_CASE_DONT_ECHO": (2.0, {"0": 1.0, "1": 0.0, "2": 0.0}),
+        "complete point mass": (1.0, {"0": 0.0, "1": 1.0, "2": 0.0}),
+        "sparse": (1.5, {"0": 1.0}),
+        "rounded": (1.006, {"0": 0.01, "1": 0.98, "2": 0.01}),
+    }[body["state"]]
+    answers = {
+        name: {"type": "score", "score": score, "confidence": 1.0,
+               "legend": dict(zip(map(str, range(3)), question["criteria"])),
+               "probabilities": probabilities}
+        for name, question in body["questions"].items()
+    }
+    return httpx2.Response(200, json={"model": "fictional", "answers": answers,
+                                     "usage": {"input_tokens": 1, "output_tokens": 0}})
+
+with httpx2.Client(transport=httpx2.MockTransport(transport), trust_env=False) as http, TypeSafeClient(
+        api_key="fictional-only", base_url="https://jev-offline.invalid",
+        retry=RetryPolicy(max_retries=0), http_client=http) as sdk:
+    gateway = JevClient(client=sdk)
+    server.get_client = lambda: gateway
+    main()
+"""
+        parameters = StdioServerParameters(command=sys.executable, args=["-B", "-c", launch],
+                                           cwd=str(REPO_ROOT), env=environment)
+        levels = ["shelf", "case", "desk"]
+        async with stdio_client(parameters) as (read_stream, write_stream):
+            session = ClientSession(read_stream, write_stream)
+            async with session:
+                await session.initialize()
+                for state, expected in (
+                    ("FICTIONAL_CASE_DONT_ECHO", None),
+                    ("complete point mass", 1.0),
+                    ("sparse", 1.5),
+                    ("rounded", 1.006),
+                ):
+                    routes: list[tuple[str, dict[str, object]]] = [
+                        ("jev_score", {"state": state, "levels": levels, "question": "Rate placement."}),
+                        ("jev_ask", {"state": state, "questions": {
+                            "placement": {"type": "score", "criteria": levels},
+                        }}),
+                    ]
+                    for name, arguments in routes:
+                        result = await session.call_tool(name, arguments)
+                        text = _text_result(result)
+                        assert result.is_error is False and "FICTIONAL_CASE_DONT_ECHO" not in text
+                        envelope = _as_object(result.structured_content)
+                        assert envelope == json.loads(text)
+                        if expected is None:
+                            assert envelope == {"ok": False, "status": 502, "error": "TypeSafe API response invalid"}
+                            continue
+                        assert envelope["ok"] is True
+                        answer = _as_object(envelope["answers"])
+                        if name == "jev_ask":
+                            answer = _as_object(answer["placement"])
+                        assert answer["score"] == expected
+
+    asyncio.run(check())

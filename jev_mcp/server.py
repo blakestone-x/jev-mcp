@@ -433,6 +433,13 @@ def _validate_score_answer(score: ScoreAnswerData, levels: Collection[object]) -
     allowed = {str(index) for index, _ in enumerate(levels)}
     if not set(score.legend).issubset(allowed) or not set(score.probabilities).issubset(allowed):
         raise InvalidToolResponseError()
+    # The SDK defines score as the probability-weighted level. Check the
+    # unambiguous complete point-mass case; do not infer or normalize missing
+    # mass, nor assume a tolerance for rounded probabilities.
+    if score.probabilities.keys() == allowed:
+        support = [level for level, probability in score.probabilities.items() if probability != 0.0]
+        if len(support) == 1 and score.probabilities[support[0]] == 1.0 and score.score != int(support[0]):
+            raise InvalidProviderAnswerError()
 
 
 def _same_criterion(expected: JSONValue, reported: JSONValue) -> bool:

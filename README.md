@@ -180,6 +180,9 @@ be empty when the score alone triggers review or block. Neither field proves the
 `jev_score` and the Score questions in `jev_ask` return 502 if a provider's legend describes a different
 rubric from the one requested. Sparse legends are allowed; each reported entry must match the criterion
 at that position. Structured criteria can reorder object keys without changing their meaning.
+A complete probability table assigning exactly 1 to one level and 0 to all others
+also returns 502 if the reported score differs from that level. Sparse or rounded
+tables are not used to reconstruct the provider score.
 
 ## Profiles and recipes
 
