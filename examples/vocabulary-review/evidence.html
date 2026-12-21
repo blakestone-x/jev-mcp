@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Vocabulary batch review · Jev evidence</title>
+<style>
+:root{color-scheme:light;--page:#f0ede5;--surface:#fffdf7;--ink:#182b2a;--quiet:#435955;--line:#c9d2c8;--deep:#163734;--mint:#bde6d4;--cool:#eaf3ed;--hold:#772f23;--warm:#f9e9e1;--focus:#a63c21}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+.wrap{width:min(68rem,calc(100% - 2rem));margin-inline:auto}.hero{background:var(--deep);color:#f3f5ed;padding:1.1rem 0 2.4rem}
+.mast{display:flex;justify-content:space-between;gap:.7rem;align-items:center;padding-bottom:1rem;border-bottom:1px solid #72968f}
+.kicker,.marker{font:700 .72rem/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em}.hero .kicker,.mast .marker{color:var(--mint)}
+h1,h2,h3,p,ol,ul,dl{margin:0}h1{font:600 clamp(2.35rem,7vw,5rem)/.99 Georgia,serif;letter-spacing:-.05em;margin:.6rem 0 .85rem;max-width:16ch}
+.intro{margin-top:1.35rem}.intro p:last-child{max-width:59ch;color:#e0ece4}
+main{display:grid;gap:1rem;padding-top:1.15rem;padding-bottom:1.9rem}
+.panel,.witness{border:1px solid var(--line);background:var(--surface);border-radius:.85rem;padding:clamp(.75rem,3vw,1.5rem);min-width:0}
+h2{font:650 clamp(1.4rem,3.2vw,2rem)/1.15 Georgia,serif;letter-spacing:-.025em}h3{font-size:1rem;line-height:1.35}
+.caption{font-size:.9rem;color:var(--quiet);margin-top:.42rem;max-width:78ch}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin-top:.7rem}
+button,.picker{min-height:2.75rem;border:1px solid var(--deep);border-radius:.46rem;background:var(--surface);color:var(--deep);padding:.5rem .72rem;font:700 .92rem/1.25 system-ui,sans-serif;cursor:pointer}
+button:disabled{color:#52615b;border-color:var(--line);cursor:default}.picker{display:inline-flex;align-items:center;background:var(--deep);color:#fffdf7}
+input[type=file]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible,.picker:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:3px}
+.stack,.witnesses{display:grid;gap:.85rem}.status{border-left:.39rem solid var(--deep)}.status[data-held=true]{border-left-color:var(--hold)}
+.status .kicker{color:var(--quiet);margin-bottom:.34rem}.status .caption{max-width:63ch}
+.notice{color:var(--hold);font-size:.93rem;font-weight:700}.notice:not(:empty){margin-top:.6rem}
+.badge{display:inline-block;padding:.18rem .52rem;border-radius:.3rem;background:var(--cool);color:var(--deep);font-size:.79rem;font-weight:750}
+.badge.held{background:var(--warm);color:var(--hold)}.badge.abstain{background:var(--page);color:var(--quiet)}
+.witnesses{margin-top:.75rem}.witness{padding:.85rem}.witness-title{display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline}
+.proof-label{margin:.78rem 0 .33rem;color:var(--quiet)}.chain{display:flex;flex-wrap:wrap;align-items:center;gap:.42rem;padding:0;list-style:none}
+.chain li{padding:.32rem .52rem;background:var(--cool);border-radius:.35rem;min-width:0}.chain .hop{background:transparent;color:var(--quiet);padding:.19rem .28rem;font-size:.84rem}
+.pair{color:var(--hold);background:var(--warm);border:1px solid #e9ccbe;border-radius:.4rem;padding:.5rem .64rem;display:flex;flex-wrap:wrap;gap:.33rem .7rem;align-items:baseline}.pair strong{font-size:.9rem}
+.identifier{font:650 .85rem ui-monospace,monospace;overflow-wrap:anywhere}.cards{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.65rem;margin-top:.75rem}
+.cards li{border:1px solid var(--line);border-radius:.6rem;padding:.73rem;min-width:0}.card-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.35rem}.endpoints{display:flex;flex-wrap:wrap;gap:.33rem;margin-top:.55rem}
+.only{padding-top:.35rem}footer{border-top:1px solid var(--line);padding:.9rem 0 1.65rem;color:var(--quiet);font-size:.85rem}
+[hidden]{display:none!important}
+@media(max-width:28rem){.wrap{width:calc(100% - 1.1rem)}.hero{padding-bottom:1.4rem}.controls{gap:.45rem}.chain{gap:.3rem}.marker{max-width:13ch;text-align:right}.picker{padding-inline:.58rem}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="mast"><span class="kicker">Jev / Vocabulary evidence</span><span class="marker">Offline report reader</span></div>
+  <div class="intro"><p class="kicker">Controlled vocabulary review</p><h1>What changes when links are taken together?</h1>
+  <p>Inspect an offline Jev batch report. A suggested exact match can look harmless on its own and still make a conflicting assertion when combined with another link.</p></div>
+</div></header>
+<main class="wrap">
+<section class="panel" aria-labelledby="open-title">
+  <h2 id="open-title">Open a review report</h2>
+  <p id="file-hint" class="caption">Choose the JSON produced by <code>jev_mcp.vocabulary_review --review</code>, up to 512 KiB. A case, request snapshot, or saved pairing is not a review report.</p>
+  <div class="controls">
+    <label class="picker"><input id="report-file" type="file" accept=".json,application/json" aria-describedby="file-hint">Open local report</label>
+    <button id="demo-held" type="button">Try held batch</button><button id="demo-close" type="button">Try close match instead</button>
+    <button id="clear" type="button" disabled>Clear report</button>
+  </div>
+  <p id="error" class="notice" role="alert"></p><p id="file-status" class="caption" role="status"></p>
+</section>
+<div id="report" class="stack" hidden>
+<section id="summary" class="panel status" aria-labelledby="result">
+  <p id="origin" class="kicker"></p><h2 id="result" tabindex="-1"></h2><p id="meaning" class="caption"></p>
+</section>
+<section class="panel" aria-labelledby="witness-title">
+  <h2 id="witness-title">Conflict evidence</h2>
+  <p class="caption">The exact-match chain below is the witness recorded by the CLI. The page lists those links in order; it doesn't search for other paths.</p>
+  <div id="witnesses" class="witnesses"></div>
+</section>
+<section class="panel" aria-labelledby="proposal-title">
+  <h2 id="proposal-title">Saved suggestions</h2>
+  <p class="caption">“Checked alone” refers to this rule with that one suggestion and the existing graph. Abstention means no relationship was suggested. Neither result is approval.</p>
+  <ul id="proposals" class="cards"></ul>
+</section>
+</div>
+</main>
+<footer class="wrap">Local files only. This page checks report shape and consistency, not the original graph, which request produced a reply, or whether any link is semantically right. It does not apply, save, or send anything.</footer>
+<script id="sample-held" type="application/json">
+{
+  "schema": "jev-fictional-vocabulary-review/v1",
+  "status": "held_proposed_conflict",
+  "proposals": [
+    {
+      "id": "candidate-a",
+      "left": "handbell",
+      "right": "bell",
+      "choice": "exact",
+      "conflicts_alone": false
+    },
+    {
+      "id": "candidate-b",
+      "left": "bell",
+      "right": "percussion",
+      "choice": "exact",
+      "conflicts_alone": false
+    },
+    {
+      "id": "candidate-c",
+      "left": "frame-drum",
+      "right": "skin-drum",
+      "choice": "abstain",
+      "conflicts_alone": null
+    }
+  ],
+  "baseline_conflicts": [],
+  "new_batch_conflicts": [
+    {
+      "mapping_id": "known-category",
+      "relation": "broad",
+      "left": "handbell",
+      "right": "percussion",
+      "exact_chain": [
+        "candidate-a",
+        "candidate-b"
+      ]
+    }
+  ]
+}
+</script>
+<script id="sample-close" type="application/json">
+{
+  "schema": "jev-fictional-vocabulary-review/v1",
+  "status": "no_listed_conflict",
+  "proposals": [
+    {
+      "id": "candidate-a",
+      "left": "handbell",
+      "right": "bell",
+      "choice": "exact",
+      "conflicts_alone": false
+    },
+    {
+      "id": "candidate-b",
+      "left": "bell",
+      "right": "percussion",
+      "choice": "close",
+      "conflicts_alone": false
+    },
+    {
+      "id": "candidate-c",
+      "left": "frame-drum",
+      "right": "skin-drum",
+      "choice": "abstain",
+      "conflicts_alone": null
+    }
+  ],
+  "baseline_conflicts": [],
+  "new_batch_conflicts": []
+}
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const schema = "jev-fictional-vocabulary-review/v1";
+const outcomes = {
+  held_existing_conflict:["Held: existing vocabulary conflict","The CLI recorded a conflict in the existing graph. This is not a recommendation to apply any suggestions."],
+  held_proposed_conflict:["Held: proposed batch adds a conflict","The hypothetical batch adds at least one conflict. Nothing is approved or applied."],
+  no_listed_conflict:["No listed conflict","The CLI found no conflict under this one rule. This does not validate the vocabulary or approve the suggestions."],
+  no_suggestion:["No relationship suggested","Every recorded answer abstained. Nothing is approved or applied."]
+};
+const choices = {exact:"Exact match",close:"Close match",broad:"Broader match",narrow:"Narrower match",related:"Related match",abstain:"Abstained"};
+const clashing = ["broad","narrow","related"];
+const id = x => typeof x === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/u.test(x) && !/[^a-z0-9_-]/u.test(x);
+const keys = (x,list) => x !== null && typeof x === "object" && !Array.isArray(x) &&
+  Object.keys(x).length === list.length && list.every(key => Object.hasOwn(x,key));
+const list = (value,min,max) => Array.isArray(value) && value.length >= min && value.length <= max;
+const el = (tag,text,classes) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (classes) node.className = classes;
+  return node;
+};
+let revision = 0;
+
+function readJSON(text) {
+  let value;
+  try { value = JSON.parse(text); } catch { throw Error("The file is not valid JSON."); }
+  // JSON.parse checks syntax, then decoded keys catch duplicate/escaped aliases.
+  const tokens = /"(?:[^"\\]|\\.)*"|[{}\[\]]/gs, colon = /\s*:/y, stack = [];
+  for (const match of text.matchAll(tokens)) {
+    const token = match[0];
+    if (token === "{") stack.push(new Set());
+    else if (token === "[") stack.push(null);
+    else if (token === "}" || token === "]") stack.pop();
+    else if (stack.at(-1)) {
+      colon.lastIndex = match.index + token.length;
+      if (!colon.test(text)) continue;
+      const key = JSON.parse(token), frame = stack.at(-1);
+      if (frame.has(key)) throw Error("The report has a duplicate JSON key.");
+      frame.add(key);
+    }
+  }
+  return value;
+}
+
+function parse(text) {
+  const value = readJSON(text);
+  if (!keys(value,["schema","status","proposals","baseline_conflicts","new_batch_conflicts"]) ||
+      value.schema !== schema || typeof value.status !== "string" || !Object.hasOwn(outcomes,value.status) ||
+      !list(value.proposals,1,24) || !list(value.baseline_conflicts,0,128) ||
+      !list(value.new_batch_conflicts,0,152) || value.baseline_conflicts.length + value.new_batch_conflicts.length > 152) {
+    throw Error("Expected a bounded vocabulary review report, not a case or pairing.");
+  }
+  const known = new Map(), endpoints = new Set(), concepts = new Set();
+  let last = "";
+  for (const row of value.proposals) {
+    if (!keys(row,["id","left","right","choice","conflicts_alone"]) || !id(row.id) || row.id <= last ||
+        !id(row.left) || !id(row.right) || row.left === row.right || typeof row.choice !== "string" ||
+        !Object.hasOwn(choices,row.choice) ||
+        (row.choice === "abstain" ? row.conflicts_alone !== null : typeof row.conflicts_alone !== "boolean")) {
+      throw Error("Invalid saved suggestion or abstention.");
+    }
+    const pair = [row.left,row.right].sort().join("/");
+    if (endpoints.has(pair)) throw Error("Duplicate proposal endpoints.");
+    concepts.add(row.left); concepts.add(row.right);
+    endpoints.add(pair); known.set(row.id,row); last = row.id;
+  }
+  const mappings = new Set();
+  for (const [existing, conflicts] of [[true,value.baseline_conflicts],[false,value.new_batch_conflicts]]) {
+    let previous = "";
+    for (const row of conflicts) {
+      if (!keys(row,["mapping_id","relation","left","right","exact_chain"]) || !id(row.mapping_id) ||
+          row.mapping_id <= previous || mappings.has(row.mapping_id) || !id(row.left) || !id(row.right) ||
+          row.left === row.right || !clashing.includes(row.relation) || !list(row.exact_chain,1,63) ||
+          !row.exact_chain.every(id) || new Set(row.exact_chain).size !== row.exact_chain.length ||
+          row.exact_chain.includes(row.mapping_id)) throw Error("Invalid conflict witness.");
+      const mapped = known.get(row.mapping_id);
+      if ((existing && mapped) || (mapped && (mapped.choice !== row.relation || mapped.left !== row.left ||
+          mapped.right !== row.right))) throw Error("Witness and reported suggestion disagree.");
+      if (row.exact_chain.some(edge => known.has(edge) && (existing || known.get(edge).choice !== "exact")) ||
+          (!existing && !mapped && !row.exact_chain.some(edge => known.has(edge)))) {
+        throw Error("A witness contains inconsistent proposal links.");
+      }
+      const path = reportedPath(row,known);
+      if (path === false) throw Error("The reported exact links are not a chain.");
+      concepts.add(row.left); concepts.add(row.right);
+      previous = row.mapping_id; mappings.add(row.mapping_id);
+    }
+  }
+  const status = value.baseline_conflicts.length ? "held_existing_conflict" :
+    value.new_batch_conflicts.length ? "held_proposed_conflict" :
+    value.proposals.some(row => row.choice !== "abstain") ? "no_listed_conflict" : "no_suggestion";
+  if (value.status !== status || concepts.size > 64 ||
+      (!value.new_batch_conflicts.length && value.proposals.some(row => row.conflicts_alone === true))) {
+    throw Error("The report status and recorded evidence disagree.");
+  }
+  return {value,known};
+}
+
+function reportedPath(row,known) {
+  // Follow only the exact sequence already recorded by the producer. If an
+  // existing link has no endpoints in the report, display IDs without guessing.
+  let current = row.left;
+  const concepts = [current];
+  for (const edge of row.exact_chain) {
+    const proposal = known.get(edge);
+    if (!proposal) return null;
+    if (proposal.left === current) current = proposal.right;
+    else if (proposal.right === current) current = proposal.left;
+    else return false;
+    if (concepts.includes(current)) return false;
+    concepts.push(current);
+  }
+  return current === row.right ? concepts : false;
+}
+
+function witnessCard(row,known,existing) {
+  const card = el("article",undefined,"witness");
+  const heading = el("div",undefined,"witness-title");
+  heading.append(el("h3",row.mapping_id,"identifier"),el("span",existing ? "Existing conflict" : "New conflict","badge held"));
+  const proof = el("ol",undefined,"chain"), nodes = reportedPath(row,known);
+  proof.setAttribute("aria-label","Recorded exact-match witness, in order");
+  if (nodes) {
+    proof.append(el("li",nodes[0],"identifier"));
+    nodes.slice(1).forEach((node,i) => {
+      proof.append(el("li","exact via " + row.exact_chain[i],"hop identifier"),el("li",node,"identifier"));
+    });
+  } else {
+    row.exact_chain.forEach((edge,i) => proof.append(el("li",(i+1) + ". " + edge,"identifier")));
+  }
+  const clash = el("div",undefined,"pair"), text = {broad:"is narrower than",narrow:"is broader than",related:"is related to"};
+  clash.append(el("code",row.left,"identifier"),el("strong",text[row.relation]),el("code",row.right,"identifier"));
+  card.append(heading,el("p",nodes ? "Exact-match path" : "Exact links in order (not all endpoints were reported)","kicker proof-label"),
+    proof,el("p","Conflicting recorded relation","kicker proof-label"),clash);
+  return card;
+}
+
+function proposalCard(row) {
+  const card = el("li"), title = el("div",undefined,"card-head"), pair = el("p",undefined,"endpoints");
+  title.append(el("h3",row.id,"identifier"),
+    el("span",choices[row.choice],row.choice === "abstain" ? "badge abstain" : "badge"));
+  pair.append(el("code",row.left,"identifier"),el("span","to"),el("code",row.right,"identifier"));
+  const note = row.conflicts_alone === null ? "No relation suggested." :
+    row.conflicts_alone ? "Checked alone: conflict found." : "Checked alone: no listed conflict.";
+  card.append(title,pair,el("p",note,"caption only"));
+  return card;
+}
+
+function reset() {
+  $("report").hidden = true; $("clear").disabled = true;
+  for (const key of ["origin","result","meaning","witnesses","proposals","error","file-status"]) $(key).replaceChildren();
+}
+function show(parsed,label,focus = true) {
+  const {value,known} = parsed;
+  $("summary").dataset.held = String(value.status.startsWith("held_"));
+  $("origin").textContent = label;
+  [$("result").textContent,$("meaning").textContent] = outcomes[value.status];
+  const cards = [...value.baseline_conflicts.map(row => witnessCard(row,known,true)),
+                 ...value.new_batch_conflicts.map(row => witnessCard(row,known,false))];
+  $("witnesses").replaceChildren(...(cards.length ? cards :
+    [el("p","No conflict witness was reported. This is not a recommendation to apply links.","caption")]));
+  $("proposals").replaceChildren(...value.proposals.map(proposalCard));
+  $("report").hidden = false; $("clear").disabled = false;
+  if (focus) $("result").focus();
+}
+function fail(error) {
+  reset(); $("error").textContent = error.message;
+}
+function openDemo(id,label,focus) {
+  revision++; $("report-file").value = ""; reset();
+  try { show(parse($(id).textContent),label,focus); }
+  catch(error) { fail(error); }
+}
+$("demo-held").addEventListener("click",() => openDemo("sample-held","Fictional batch / two exact suggestions",true));
+$("demo-close").addEventListener("click",() => openDemo("sample-close","Fictional alternate / one suggestion changed to close",true));
+$("clear").addEventListener("click",() => {
+  revision++; $("report-file").value = ""; reset();
+  $("file-status").textContent = "Report cleared.";
+  $("report-file").focus();
+});
+$("report-file").addEventListener("change",async event => {
+  const input = event.currentTarget, file = input.files[0]; input.value = "";
+  if (!file) return;
+  const request = ++revision; reset(); $("clear").disabled = false;
+  $("file-status").textContent = "Opening local report.";
+  try {
+    if (file.size > 512 * 1024) throw Error("The report exceeds 512 KiB.");
+    let bytes;
+    try { bytes = await file.arrayBuffer(); } catch { throw Error("The file could not be read."); }
+    if (request !== revision) return;
+    let text;
+    try { text = new TextDecoder("utf-8",{fatal:true}).decode(bytes); } catch { throw Error("Expected a UTF-8 report."); }
+    show(parse(text),"Local review report");
+    $("file-status").textContent = "Local report loaded.";
+  } catch (error) { if (request === revision) fail(error); }
+});
+openDemo("sample-held","Fictional batch / two exact suggestions",false);
+</script>
+</body>
+</html>

@@ -79,6 +79,23 @@ def test_actual_cli_holds_batch_that_is_only_jointly_inconsistent(tmp_path: Path
     assert "fictional-script" not in pairing.read_text(encoding="utf-8")
 
 
+def test_viewer_embeds_actual_held_and_changed_cli_outputs(tmp_path: Path) -> None:
+    html = (DEMO / "evidence.html").read_text(encoding="utf-8")
+    held = review(CASE, REPLY, tmp_path / "held")
+    changed = load(REPLY)
+    changed["answers"]["candidate-b"]["choice"] = "close"
+    close = review(CASE, write(tmp_path / "close.json", changed), tmp_path / "alternate")
+    for name, result, status in (
+        ("held", held, "held_proposed_conflict"),
+        ("close", close, "no_listed_conflict"),
+    ):
+        marker = f'<script id="sample-{name}" type="application/json">\n'
+        embedded = html.split(marker, 1)[1].split("</script>", 1)[0]
+        assert (result.returncode, result.stderr) == (0, "")
+        assert embedded == result.stdout
+        assert json.loads(embedded)["status"] == status
+
+
 def test_equal_length_exact_witness_uses_stable_neighbor_order(tmp_path: Path) -> None:
     case = load(CASE)
     case["concepts"].append({"id": "alternate-bell", "scheme": "archive", "description": "Bell entry."})

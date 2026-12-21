@@ -48,6 +48,24 @@ chosen subset, approval, triples, or updated vocabulary are emitted.
 Exit **0** means a report was produced, not that any link is valid;
 invalid input exits **2** with no report.
 
+## Inspect the same report offline
+
+Open [`evidence.html`](evidence.html) from your local checkout. On GitHub,
+choose **Download raw file** and open the saved HTML. **Try held batch** shows
+the actual CLI witness: the two exact links lead from `handbell` through
+`bell` to `percussion`, while the recorded broader link says `percussion`
+is broader. **Try close match instead** changes only the second scripted
+choice; the CLI reports no listed conflict, not approval. Both examples
+come from the same backend.
+
+To inspect your own local report, rerun the final command above with
+`--output vocab-report.json`, then choose **Open local report**. The page
+accepts only final review reports up to 512 KiB; case and pairing files
+contain context and are not accepted. It renders the recorded witness
+rather than evaluating the graph. If existing links in a witness lack
+endpoint details in the report, the page shows their IDs in order.
+Nothing is sent, stored by the page, or applied.
+
 The deterministic check is a narrow projection of
 [SKOS §10, especially S46 and exactMatch symmetry/transitivity](https://www.w3.org/TR/skos-reference/#mapping).
 It follows only exact-match chains. An explicit broad, narrow, or related
