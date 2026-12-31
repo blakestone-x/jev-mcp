@@ -5,8 +5,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pickup import simulate
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 QUESTION = "ask-usb-c"
@@ -43,10 +41,21 @@ def shortlist() -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) > 2 or (len(sys.argv) == 2 and sys.argv[1].startswith("-")):
-        print("usage: replay_pickup.py [scenario.json]", file=sys.stderr)
+    args = sys.argv[1:]
+    retry_mode = args[:1] == ["--retry"]
+    if retry_mode:
+        args = args[1:]
+    if len(args) > 1 or (args and args[0].startswith("-")):
+        print("usage: replay_pickup.py [--retry] [scenario.json]", file=sys.stderr)
         return 2
-    path = Path(sys.argv[1]) if len(sys.argv) == 2 else HERE / "pickup-worlds.json"
+
+    if retry_mode:
+        from retry import simulate
+    else:
+        from pickup import simulate
+
+    default = "retry-worlds.json" if retry_mode else "pickup-worlds.json"
+    path = Path(args[0]) if args else HERE / default
     # Use the same bounded, duplicate-rejecting reader as the clarification CLI.
     sys.path.insert(0, str(ROOT))
     from jev_mcp.lending_clarification import read

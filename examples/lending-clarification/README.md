@@ -94,6 +94,41 @@ with distinct IDs. Eligibility cannot change without a newer version.
 Related work: [Section 8 of arXiv:2612.45789](https://arxiv.org/html/2612.45789v1)
 assumes no change after the read. This example varies that assumption.
 
+## Is it still the same reservation?
+
+In `rebooked`, pickup code `desk-4` still points to an eligible USB-C kit,
+but the reservation changed from `loan-a` to `loan-b`. Replay the same
+scripted clarification offline, this time allowing one retry:
+
+```sh
+python -B -S examples/lending-clarification/replay_pickup.py --retry
+```
+
+All three policies atomically check the slot version at pickup. On conflict,
+`versioned` stops. The others read again: `by_code` accepts any eligible
+reservation at that code; `by_id` also requires the original reservation.
+A retry checks the newly read version atomically. Another conflict ends
+the attempt (`exhausted`).
+
+| World | `versioned` | `by_code` | `by_id` |
+| --- | --- | --- | --- |
+| unchanged | completed | completed | completed |
+| withdrawn | conflict | ineligible | ineligible |
+| renewed | conflict | completed | completed |
+| rebooked | conflict | incorrect | replaced |
+| changed-again | conflict | exhausted | exhausted |
+| recovered | conflict | completed | completed |
+
+Both retry policies complete three correct pickups. Only `by_code` also
+releases the wrong reservation. The simulation scores each release against
+eligibility and the original reservation **at the moment of pickup**.
+
+To change the scenario, pass a copy of [retry-worlds.json](retry-worlds.json)
+after `--retry`. In `jev-pickup-retry/v1`, each world starts at the shared
+`lookup`, then supplies `first`, `recheck` and `final` snapshots. The slot
+version never decreases and must advance whenever eligibility or reservation
+changes. A replaced reservation ID cannot return in that world.
+
 ## Rebuild the lab
 
 From the repository root, run:

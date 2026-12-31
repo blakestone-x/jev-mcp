@@ -1,0 +1,44 @@
+{
+  "schema": "jev-pickup-retry/v1",
+  "kit": "usb-c-kit",
+  "code": "desk-4",
+  "lookup": {"reservation": "loan-a", "version": 7, "eligible": true},
+  "worlds": [
+    {
+      "id": "unchanged",
+      "first": {"reservation": "loan-a", "version": 7, "eligible": true},
+      "recheck": {"reservation": "loan-a", "version": 7, "eligible": true},
+      "final": {"reservation": "loan-a", "version": 7, "eligible": true}
+    },
+    {
+      "id": "withdrawn",
+      "first": {"reservation": "loan-a", "version": 8, "eligible": false},
+      "recheck": {"reservation": "loan-a", "version": 8, "eligible": false},
+      "final": {"reservation": "loan-a", "version": 8, "eligible": false}
+    },
+    {
+      "id": "renewed",
+      "first": {"reservation": "loan-a", "version": 8, "eligible": true},
+      "recheck": {"reservation": "loan-a", "version": 8, "eligible": true},
+      "final": {"reservation": "loan-a", "version": 8, "eligible": true}
+    },
+    {
+      "id": "rebooked",
+      "first": {"reservation": "loan-b", "version": 8, "eligible": true},
+      "recheck": {"reservation": "loan-b", "version": 8, "eligible": true},
+      "final": {"reservation": "loan-b", "version": 8, "eligible": true}
+    },
+    {
+      "id": "changed-again",
+      "first": {"reservation": "loan-a", "version": 8, "eligible": true},
+      "recheck": {"reservation": "loan-a", "version": 8, "eligible": true},
+      "final": {"reservation": "loan-b", "version": 9, "eligible": true}
+    },
+    {
+      "id": "recovered",
+      "first": {"reservation": "loan-a", "version": 8, "eligible": false},
+      "recheck": {"reservation": "loan-a", "version": 9, "eligible": true},
+      "final": {"reservation": "loan-a", "version": 9, "eligible": true}
+    }
+  ]
+}
