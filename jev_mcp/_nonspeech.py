@@ -9,6 +9,7 @@ from ._rank_baseline import MAX_LINE_BYTES, MAX_ROWS, read_jsonl, utterance_id
 from .choice_capture import read_capture_input
 from .nbest_eval import words
 from .nemo_beams import parse_manifest
+from .pair_audio import verify_reviewed_wavs
 
 
 def _reviewed_ids(path: Path) -> set[str]:
@@ -27,10 +28,27 @@ def _reviewed_ids(path: Path) -> set[str]:
     return found
 
 
-def _score(path: Path, reviewed: set[str]) -> tuple[dict[str, int], dict[str, str]]:
+def _score(
+    path: Path,
+    reviewed: set[str],
+    verified: dict[str, str] | None,
+) -> tuple[dict[str, int], dict[str, str]]:
     rows, _ = read_jsonl(path)
+    fields = {"utterance_id", "pred_text", "beams"}
+    if verified is not None:
+        fields.update(("audio_filepath", "wav_sha256"))
     for _, row in rows:
-        exact_object(row, {"utterance_id", "pred_text", "beams"}, "non-speech manifest row")
+        exact_object(row, fields, "non-speech manifest row")
+        if verified is not None:
+            # This is a literal declaration, never a path to open.
+            ident = row["utterance_id"]
+            if (
+                not isinstance(ident, str)
+                or ident not in verified
+                or row["audio_filepath"] != f"{ident}.wav"
+                or row["wav_sha256"] != verified[ident]
+            ):
+                raise ValueError("export does not match the reviewed WAV files")
 
     labels: dict[str, str] = {}
     inserted = 0
@@ -48,17 +66,24 @@ def compare(
     reviewed: Path,
     baseline: Path,
     candidate: Path,
+    *,
+    reviewed_audio: Path | None = None,
 ) -> tuple[dict[str, object], list[dict[str, str]]]:
     """Return counts separately from the optional identity-bearing Decision Delta rows."""
     ids = _reviewed_ids(reviewed)
-    before, a = _score(baseline, ids)
-    after, b = _score(candidate, ids)
+    verified = verify_reviewed_wavs(reviewed_audio, ids) if reviewed_audio is not None else None
+    before, a = _score(baseline, ids, verified)
+    after, b = _score(candidate, ids, verified)
     pairs = [{"id": key, "baseline": a[key], "candidate": b[key]} for key in sorted(ids)]
-    return {
+    report: dict[str, object] = {
         "schema": "jev-nonspeech/v1",
         "clips": len(ids),
         "baseline": before,
         "candidate": after,
         "quiet_to_text": sum(a[key] == "quiet" and b[key] == "text" for key in ids),
         "text_to_quiet": sum(a[key] == "text" and b[key] == "quiet" for key in ids),
-    }, pairs
+    }
+    if verified is not None:
+        report["schema"] = "jev-nonspeech-audio/v1"
+        report["verified_wav_files"] = len(verified)
+    return report, pairs

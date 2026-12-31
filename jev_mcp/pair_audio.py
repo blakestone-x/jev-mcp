@@ -229,6 +229,18 @@ def _detail(error: Exception) -> str:
     return str(error) if type(error) is ValueError else "unreadable or missing local input"
 
 
+def verify_reviewed_wavs(directory: Path, reviewed_ids: Set[str]) -> dict[str, str]:
+    """Return verified digests for one reviewed directory, independent of decoder exports."""
+    with open_arm(directory) as arm:
+        records, _ = _manifest(arm)
+        if records.keys() != reviewed_ids:
+            raise ValueError("audio manifest must match the reviewed IDs exactly")
+        remaining = MAX_ARM_BYTES
+        for ident, digest in records.items():
+            remaining -= _wav(arm, ident, digest, remaining)
+    return records
+
+
 def _verify_audio(
     nemo_dir: Path, moonshine_dir: Path, *, reference_ids: Set[str] | None = None,
 ) -> tuple[Receipt, dict[str, str]]:

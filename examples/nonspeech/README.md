@@ -5,6 +5,9 @@ each. But `clip-02` goes from blank to “all clear” while `clip-03` goes
 from “stand by” to blank. Would you accept the new text just because the
 totals stayed flat?
 
+Matching clip IDs can also hide a changed recording.
+[Try the offline WAV check](#check-the-recordings).
+
 ## Compare saved outputs
 
 From the Jev repository root with Python 3.10+ (no install, audio, model
@@ -56,9 +59,51 @@ invalid input.
   audio segment for each ID and completed successfully. The comparison cannot
   check this. Never just strip failure or status information or substitute
   blank predictions for missing results.
-- Supply **strict three-field extracts**, not arbitrary raw NeMo output.
+- By default, supply **strict three-field extracts**, not raw NeMo output.
   Each row needs exactly `utterance_id`, `pred_text` and `beams` (1–32
   `[text, score]` pairs). Extra fields such as `audio_filepath`, `duration`
   or `status` are rejected. The prediction must match the first beam exactly.
   Both UTF-8 JSONL files must cover the reviewed IDs exactly once, in any
   order. Limit each file to 256 KiB and each line to 16 KiB.
+
+## Check the recordings
+
+From the repository root, try the check with temporary synthetic WAVs:
+
+```sh
+python -B -S examples/nonspeech/audio_demo.py
+```
+
+All four files verify. Then the demo changes one byte of `clip-02.wav`
+without changing its ID or file size. The comparison exits **2** with no
+paired output. The demo itself exits **0** when both checks work. It uses
+fictional predictions and never runs a decoder.
+
+For your own runs, freeze the recordings **before decoding**:
+
+1. Cut each reviewed segment into its own `<id>.wav` (16 MiB per file,
+   128 MiB total). Keep the independent
+   `--reviewed-nonspeech` ID list. In the WAV directory, freeze an
+   `audio.jsonl` with one row per reviewed ID and exactly two fields:
+   `utterance_id` and `wav_sha256` (64 lowercase hex digits for the whole file).
+2. **`audio.jsonl` is the review record, not the decoder input.** Before
+   decoding, a separate input manifest beside the pre-cut WAVs can carry
+   `utterance_id`, `audio_filepath` and `wav_sha256`.
+3. Check both completed exports. Jev requires a bounded five-field extract,
+   not the default output of the [pinned NeMo writer](https://github.com/NVIDIA-NeMo/Speech/blob/1d4ee423806d461f9146ae982f9da8eb32495ae7/nemo/collections/asr/parts/utils/transcribe_utils.py#L474-L499):
+   `utterance_id`, `pred_text`,
+   `beams`, `audio_filepath` (literally `<id>.wav`) and `wav_sha256`.
+   No directory prefixes, segment, offset or status fields. Never attach
+   today's hashes to old predictions.
+4. Supply the frozen directory and both five-field exports. Replace the
+   paths below with yours; the three-field examples above won't work here.
+
+```sh
+python -B -S -m jev_mcp.nonspeech --reviewed-nonspeech reviewed.json --reviewed-audio wavs --baseline baseline.jsonl --candidate candidate.jsonl
+```
+
+The `jev-nonspeech-audio/v1` report adds `verified_wav_files`, the number
+of files checked. `--decision-delta-pair` still emits the same ID and label
+rows. The check verifies the RIFF/WAVE header, declared size and file bytes,
+not decoded samples. It cannot establish reviewer approval, segment choice,
+which audio a decoder consumed or whether it finished.
