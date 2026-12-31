@@ -836,6 +836,9 @@ unknown answer keeps all eligible options, and nothing is released.
 Try both cases in the [standalone HTML lab](examples/lending-clarification/fictional-lab.html):
 download the raw file and open it locally; no Python or key is needed.
 
+[Replay pickup after an eligibility change](examples/lending-clarification/README.md#what-if-eligibility-changes-before-pickup)
+to see why a version check blocks both a withdrawal and a valid renewal.
+
 ## Keep finalized call evidence scoped after a transfer
 
 In the [fictional museum replay](examples/transfer-continuity/README.md),

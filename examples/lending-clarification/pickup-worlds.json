@@ -1,0 +1,9 @@
+{
+  "schema": "jev-pickup-worlds/v1",
+  "lookup": {"kit": "usb-c-kit", "version": 7, "eligible": true},
+  "worlds": [
+    {"id": "unchanged", "version": 7, "eligible": true},
+    {"id": "withdrawn", "version": 8, "eligible": false},
+    {"id": "renewed", "version": 8, "eligible": true}
+  ]
+}

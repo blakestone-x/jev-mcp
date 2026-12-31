@@ -64,6 +64,36 @@ This demonstrates the familiar idea of
 using worst-case remaining *option counts* rather than a trained decision
 tree, entropy, or an assumption of uniform probabilities.
 
+## What if eligibility changes before pickup?
+
+From the repository root, replay the scripted USB-C question and **yes**:
+
+```sh
+python -B -S examples/lending-clarification/replay_pickup.py
+```
+
+The planner shortlists `usb-c-kit`. A separate fictional authorization
+lookup says the kit is eligible at version 7. Each policy faces the same
+proposal in three alternative futures, not three successive attempts:
+unchanged (v7), withdrawn (v8, ineligible) or renewed (v8, eligible).
+
+| Pickup policy | Completed | Incorrect | Held | Rejected |
+| --- | ---: | ---: | ---: | ---: |
+| Trust the earlier lookup | 2 | 1 | 0 | 0 |
+| Always hold | 0 | 0 | 3 | 0 |
+| Check the version atomically at pickup | 1 | 0 | 0 | 2 |
+
+The version check blocks the withdrawn kit but also misses a valid pickup
+after renewal. Neither rejection counts as a completion. This simulation
+makes no live calls or loans and does not measure model accuracy.
+
+To try other futures, pass a copy of [pickup-worlds.json](pickup-worlds.json)
+as the script's only argument. Keep `jev-pickup-worlds/v1` and 1–48 worlds
+with distinct IDs. Eligibility cannot change without a newer version.
+
+Related work: [Section 8 of arXiv:2612.45789](https://arxiv.org/html/2612.45789v1)
+assumes no change after the read. This example varies that assumption.
+
 ## Rebuild the lab
 
 From the repository root, run:
