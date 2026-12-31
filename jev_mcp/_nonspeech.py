@@ -1,11 +1,11 @@
-"""Compare recorded top picks on a caller-reviewed non-speech cohort, not the audio itself."""
+"""Compare recorded top picks on caller-reviewed speech and non-speech cohorts, not the audio itself."""
 
 import json
 from pathlib import Path
 from typing import cast
 
 from ._nbest_io import exact_object
-from ._rank_baseline import MAX_LINE_BYTES, MAX_ROWS, read_jsonl, utterance_id
+from ._rank_baseline import MAX_LINE_BYTES, MAX_ROWS, parse_references, read_jsonl, score, utterance_id
 from .choice_capture import read_capture_input
 from .nbest_eval import words
 from .nemo_beams import parse_manifest
@@ -28,17 +28,17 @@ def _reviewed_ids(path: Path) -> set[str]:
     return found
 
 
-def _score(
+def _top_picks(
     path: Path,
     reviewed: set[str],
     verified: dict[str, str] | None,
-) -> tuple[dict[str, int], dict[str, str]]:
+) -> dict[str, str]:
     rows, _ = read_jsonl(path)
     fields = {"utterance_id", "pred_text", "beams"}
     if verified is not None:
         fields.update(("audio_filepath", "wav_sha256"))
     for _, row in rows:
-        exact_object(row, fields, "non-speech manifest row")
+        exact_object(row, fields, "NeMo manifest row")
         if verified is not None:
             # This is a literal declaration, never a path to open.
             ident = row["utterance_id"]
@@ -50,16 +50,49 @@ def _score(
             ):
                 raise ValueError("export does not match the reviewed WAV files")
 
-    labels: dict[str, str] = {}
-    inserted = 0
-    for clip in parse_manifest(rows):
-        # The NeMo reader checks pred_text against rank 1 and validates all other beams.
-        text = clip["beams"][0]["text"]
-        labels[clip["utterance_id"]] = "text" if text.strip() else "quiet"
-        inserted += len(words(text))
-    if labels.keys() != reviewed:
-        raise ValueError("manifest must match the reviewed non-speech cohort exactly")
-    return {"text_clips": sum(label == "text" for label in labels.values()), "inserted_words": inserted}, labels
+    # NeMo validates all beams and checks pred_text against rank 1.
+    picks = {clip["utterance_id"]: clip["beams"][0]["text"] for clip in parse_manifest(rows)}
+    if picks.keys() != reviewed:
+        raise ValueError("manifest must match the reviewed cohort exactly")
+    return picks
+
+
+def _read_pair(
+    ids: set[str],
+    baseline: Path,
+    candidate: Path,
+    reviewed_audio: Path | None,
+) -> tuple[dict[str, str], dict[str, str]]:
+    verified = verify_reviewed_wavs(reviewed_audio, ids) if reviewed_audio is not None else None
+    return _top_picks(baseline, ids, verified), _top_picks(candidate, ids, verified)
+
+
+def _nonspeech(
+    ids: set[str],
+    before: dict[str, str],
+    after: dict[str, str],
+) -> tuple[dict[str, object], list[dict[str, str]]]:
+    def metrics(picks: dict[str, str]) -> dict[str, int]:
+        return {
+            "text_clips": sum(bool(picks[key].strip()) for key in ids),
+            "inserted_words": sum(len(words(picks[key])) for key in ids),
+        }
+
+    pairs = [
+        {
+            "id": key,
+            "baseline": "text" if before[key].strip() else "quiet",
+            "candidate": "text" if after[key].strip() else "quiet",
+        }
+        for key in sorted(ids)
+    ]
+    return {
+        "clips": len(ids),
+        "baseline": metrics(before),
+        "candidate": metrics(after),
+        "quiet_to_text": sum(row["baseline"] == "quiet" and row["candidate"] == "text" for row in pairs),
+        "text_to_quiet": sum(row["baseline"] == "text" and row["candidate"] == "quiet" for row in pairs),
+    }, pairs
 
 
 def compare(
@@ -71,19 +104,49 @@ def compare(
 ) -> tuple[dict[str, object], list[dict[str, str]]]:
     """Return counts separately from the optional identity-bearing Decision Delta rows."""
     ids = _reviewed_ids(reviewed)
-    verified = verify_reviewed_wavs(reviewed_audio, ids) if reviewed_audio is not None else None
-    before, a = _score(baseline, ids, verified)
-    after, b = _score(candidate, ids, verified)
-    pairs = [{"id": key, "baseline": a[key], "candidate": b[key]} for key in sorted(ids)]
-    report: dict[str, object] = {
-        "schema": "jev-nonspeech/v1",
-        "clips": len(ids),
-        "baseline": before,
-        "candidate": after,
-        "quiet_to_text": sum(a[key] == "quiet" and b[key] == "text" for key in ids),
-        "text_to_quiet": sum(a[key] == "text" and b[key] == "quiet" for key in ids),
-    }
-    if verified is not None:
+    metrics, pairs = _nonspeech(ids, *_read_pair(ids, baseline, candidate, reviewed_audio))
+    report = {"schema": "jev-nonspeech/v1", **metrics}
+    if reviewed_audio is not None:
         report["schema"] = "jev-nonspeech-audio/v1"
-        report["verified_wav_files"] = len(verified)
+        report["verified_wav_files"] = len(ids)
     return report, pairs
+
+
+def compare_mixed(
+    reviewed: Path,
+    references: Path,
+    baseline: Path,
+    candidate: Path,
+    *,
+    reviewed_audio: Path | None = None,
+) -> dict[str, object]:
+    """Keep non-speech insertions out of the speech reference-word denominator."""
+    nonspeech = _reviewed_ids(reviewed)
+    refs = parse_references(read_jsonl(references)[0])
+    if not nonspeech.isdisjoint(refs):
+        raise ValueError("speech and non-speech IDs must be disjoint")
+    ids = nonspeech | refs.keys()
+    before, after = _read_pair(ids, baseline, candidate, reviewed_audio)
+    noise, _ = _nonspeech(nonspeech, before, after)
+
+    def speech(picks: dict[str, str]) -> tuple[dict[str, object], set[str]]:
+        blanks = {key for key in refs if not picks[key].strip()}
+        top, _, _ = score([(key, [picks[key]]) for key in refs], refs)
+        return {"blank_clips": len(blanks), **top}, blanks
+
+    a, old_blanks = speech(before)
+    b, new_blanks = speech(after)
+    report: dict[str, object] = {
+        "schema": "jev-mixed-speech/v1",
+        "nonspeech": noise,
+        "speech": {
+            "clips": len(refs),
+            "baseline": a,
+            "candidate": b,
+            "text_to_blank": len(new_blanks - old_blanks),
+            "blank_to_text": len(old_blanks - new_blanks),
+        },
+    }
+    if reviewed_audio is not None:
+        report["verified_wav_files"] = len(ids)
+    return report

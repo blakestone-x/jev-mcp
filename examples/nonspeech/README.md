@@ -23,6 +23,36 @@ tone” is a lower-ranked alternative, so `clip-01` stays quiet. Any nonblank
 top pick counts as text, even punctuation alone. Words are case-folded
 whitespace tokens with punctuation retained.
 
+## What did the quieter run lose?
+
+The candidate stops inventing “all clear” on a non-speech clip. Would you
+notice if it also stopped transcribing every spoken word? Try this separate
+fictional example from the repository root:
+
+```sh
+python -B -S -m jev_mcp.mixed_speech --reviewed-nonspeech examples/nonspeech/mixed/reviewed.json --references examples/nonspeech/mixed/references.jsonl --baseline examples/nonspeech/mixed/baseline.jsonl --candidate examples/nonspeech/mixed/candidate.jsonl
+```
+
+| First choice | Baseline | Candidate |
+| --- | ---: | ---: |
+| Non-speech clips with text | 1 of 2 | 0 of 2 |
+| Speech clips left blank | 0 of 2 | 2 of 2 |
+| Speech word errors | 0 of 5 | 5 of 5 |
+
+Look at [the candidate beams](mixed/candidate.jsonl). “Doors closing” and
+“mind the gap” both survive in second place, behind blank first choices.
+The report keeps the two groups separate: no combined score, automatic
+verdict or estimate of real-world accuracy.
+
+For your own comparison, supply a nonempty [non-speech ID list](mixed/reviewed.json)
+and separate [speech references](mixed/references.jsonl) with at least one
+clip and no shared IDs. Both exports must cover every ID exactly once,
+with **128 IDs maximum across both groups combined**.
+
+The mixed report is counts-only; it does not support `--decision-delta-pair`.
+Optional [`--reviewed-audio DIR`](#check-the-recordings) checks the WAVs and
+five-field exports across both groups and adds `verified_wav_files` to the report.
+
 ## Block new text with Decision Delta
 
 Use a trusted sibling checkout of [Decision Delta](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1).

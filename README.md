@@ -20,6 +20,10 @@ one fictional change helps, one hurts, and one ties, even though the total
 error count is unchanged. The CLI examples use Python alone and the report
 viewers open locally. No API key, model, audio or provider calls are needed.
 
+[Did fewer false transcripts cost you real speech?](examples/nonspeech/README.md#what-did-the-quieter-run-lose)
+One offline command shows how a fictional run eliminates a false “all clear”
+but also drops both station announcements.
+
 [Which non-speech clip started producing text?](examples/nonspeech/README.md)
 Both runs emit four words across two clips, but one newly quiet clip hides
 a regression on another. Catch the change offline with Decision Delta.
