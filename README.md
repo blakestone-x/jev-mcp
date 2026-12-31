@@ -27,6 +27,10 @@ for the same recorded abstentions.
 All eight actions match, but one case changes picks and two swap reasons for holding.
 Run the three checks offline with Python and a local copy of Decision Delta.
 
+[Three accepted picks each, only one case in common](examples/glossary/review-outcomes.md).
+Compared with taking the first candidate, Choice corrected two wrong picks.
+On two previously accepted cases, it chose a wrong option once and held once.
+
 [Review the same eight cases yourself](examples/glossary/choice-review.html).
 On GitHub, choose **Download raw file**, open the saved HTML locally and
 select **Try eight examples**. [Score two reviews with the offline CLI](examples/glossary/choice-review.md)

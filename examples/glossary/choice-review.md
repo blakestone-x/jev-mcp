@@ -59,6 +59,13 @@ the case unresolved. **A missing case is invalid**, not an abstention.
 
 ## Score two reviews
 
+[Read the paired outcomes](review-outcomes.md). The first candidate and
+recorded Choice each earned three accepted picks, but both were acceptable
+on **only one case**. Choice corrected two wrong picks. Of the other two
+cases where the first candidate was acceptable, Choice picked a wrong
+option once and held once. These are judgments about the supplied text,
+not an accuracy estimate.
+
 For the counts below, use [left](review-left.json) and [right](review-right.json)
 as supplied. For your own results, replace the paths after `--left` and
 `--right` with the two downloads and use the matching candidates, references
@@ -84,6 +91,14 @@ blame. **Case-08** has no usable reply, not a successful abstention.
 The separate `choice_hold_reasons` counts explain the four non-picks;
 do not add them to the eight outcomes. A disputed case stays unresolved
 even if the reply was unavailable. Neither reviewer is a tie-breaker.
+
+To regenerate the paired report, add `--markdown` to the scoring command.
+Use a new output path. Both formats omit IDs and transcripts, but small
+counts can still reveal individual outcomes. Keep real reports private.
+
+```sh
+python -B -S -m jev_mcp.choice_review --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --left examples/glossary/review-left.json --right examples/glossary/review-right.json --replays examples/glossary/recorded-choice-replays.jsonl --markdown > review-outcomes.md
+```
 
 If scoring exits with status 2, check for missing flags, repeated labels,
 missing or duplicate IDs, edited options, or a stale packet. The `basis`
