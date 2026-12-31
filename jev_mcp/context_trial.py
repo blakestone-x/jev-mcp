@@ -24,12 +24,28 @@ def main() -> int:
         ("prior", "completed-case manifest using each planned prior_context"),
     ):
         parser.add_argument(f"--{name}", type=Path, action="append", required=True, metavar="FILE", help=description)
+    parser.add_argument(
+        "--receipt",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="require a matching receipt from context_prepare",
+    )
     args = parser.parse_args()
-    if any(len(paths) != 1 for paths in (args.moonshine, args.plan, args.references, args.neutral, args.prior)):
+    inputs = (args.moonshine, args.plan, args.references, args.neutral, args.prior)
+    if any(len(paths) != 1 for paths in inputs) or len(args.receipt) > 1:
         parser.error("repeated argument")
 
     try:
-        report = compare(args.moonshine[0], args.plan[0], args.references[0], args.neutral[0], args.prior[0])
+        report = compare(
+            args.moonshine[0],
+            args.plan[0],
+            args.references[0],
+            args.neutral[0],
+            args.prior[0],
+            receipt=args.receipt[0] if args.receipt else None,
+        )
         print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, ValueError, RuntimeError):
         print("jev-context-trial: invalid input or mismatched trial cases", file=sys.stderr)
