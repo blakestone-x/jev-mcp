@@ -92,6 +92,17 @@ authenticate a caller, a provider, the original pairing, or real-world
 freshness, and does not execute advice.
 The review file is limited to 256 KiB.
 
+## Check transfer isolation
+
+```sh
+python -B -S examples/transfer-continuity/check_isolation.py
+```
+
+The [nine fictional cases](ISOLATION.md) count evidence-scope checks,
+unchanged arguments when excluded speech changes, scripted suggestions,
+recorded abstentions, and refusals when no Choice was offered. Replies
+are supplied by the fixtures, so these counts do not measure model accuracy.
+
 ## Declared ledger contract
 
 The fictional JSON document has a version, one focus call, a declared
