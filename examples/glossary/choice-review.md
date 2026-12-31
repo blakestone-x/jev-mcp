@@ -108,12 +108,32 @@ options look identical. Check the replay context separately.
 
 ## Did every reviewed case reach the report?
 
+A missing test changes the report. A changed experiment can leave it
+**byte-for-byte identical**. Try both offline from the Jev repository root
+with a trusted sibling checkout of [Test Receipt](https://github.com/blakestone-x/test-receipt/tree/649505deee18b133505597352793ff4b781dbd29).
+The demo runs that local script.
+
+```sh
+python -B -S examples/glossary/coverage_demo.py --test-receipt ../test-receipt/test_receipt.py
+```
+
+| Fictional run | Present | What to look for |
+| --- | ---: | --- |
+| Original | 8/8 | 4 passed, 2 failures, 1 error, 1 skipped. |
+| Remove one failing case from the XML before creating a fresh receipt | 7/8 | Only 1 failure, but the frozen inventory exposes 1 missing case. |
+| Change only the replay context | 8/8 | The XML is identical and the original receipt still verifies. `choice_ab` accepts the original paired with itself but rejects this comparison. |
+
+All three checks return `verified_block`. Exit **0** means the demo
+reproduced those results, not that the tests passed. An unexpected result
+exits **2**.
+
+### Create and verify a receipt yourself
+
 Freeze the expected cases **before** scoring. `--inventory` uses both
 reviews and refuses `--replays`. Review and retain this list separately;
 never derive it from the XML or regenerate it to fit a run.
 
-From the Jev repository root, use a POSIX shell with a trusted sibling
-checkout of [Test Receipt](https://github.com/blakestone-x/test-receipt/tree/649505deee18b133505597352793ff4b781dbd29).
+Use the same checkouts and a POSIX shell from the Jev repository root.
 The revision below is fictional. For real runs, record the full tested
 revision and actual runner exit. At verification, obtain the target revision
 independently, never from the receipt.

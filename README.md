@@ -35,8 +35,11 @@ On two previously accepted cases, it chose a wrong option once and held once.
 On GitHub, choose **Download raw file**, open the saved HTML locally and
 select **Try eight examples**. [Score two reviews with the offline CLI](examples/glossary/choice-review.md)
 to see when Choice should hold.
-[Verify all eight cases with Test Receipt](examples/glossary/choice-review.md#did-every-reviewed-case-reach-the-report)
-and see why a complete report can still block.
+
+[Run the one-command Test Receipt demo](examples/glossary/choice-review.md#did-every-reviewed-case-reach-the-report).
+Dropping a failing case lowers the failure count but leaves a gap. Changing
+only the replay context produces **identical XML**, yet `choice_ab` refuses
+the comparison.
 
 [Inspect the fictional photo-retake comparison](examples/photo-retake/fictional-comparison.html):
 on GitHub, choose **Download raw file**, open the HTML locally, then choose **Inspect event 6**.
