@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rollout claims | Handoff review</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #faf9f5; color: #192c39; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere }
+main { max-width: 62rem; margin: auto; padding: 2rem min(5%, 3rem) 4rem }
+h1, h2 { font: bold clamp(2rem, 5vw, 3.4rem)/1.1 Georgia, serif; letter-spacing: -.035em; margin: .3em 0 }
+h2 { font-size: 2rem; margin-top: 1.3em }
+h3, p { margin: 0 }
+small, .label { color: #495d69; font-size: .875rem }
+.label { font-weight: bold; text-transform: uppercase; letter-spacing: .09em }
+a { color: #164f82; text-underline-offset: .2em }
+a:focus-visible { outline: 3px solid #164f82; outline-offset: 2px }
+.claims { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 1rem }
+article { background: white; padding: 1rem; border: 1px solid #d3dadb; border-top: 4px solid currentColor }
+article h2 { font: bold 1.17rem/1.5 system-ui, sans-serif; letter-spacing: normal; margin: 0 }
+article h2, article small { color: #192c39 }
+article strong { display: block; font-size: 1.5rem; margin-bottom: .4rem; text-transform: capitalize }
+article a { display: inline-block; min-width: 2rem; line-height: 2rem; text-align: center }
+.confirmed { color: #006650 }
+.disputed { color: #a03623 }
+.approved { color: #245985 }
+.superseded, .unsupported { color: #52616a }
+aside { padding: .8rem 1rem; background: #f8edce; margin-top: 1rem }
+ol { list-style: decimal-leading-zero; padding-left: 2.3rem; margin-bottom: 2rem }
+li { border-top: 1px solid #bdc9cd; padding: 1.1rem 0; scroll-margin-top: 1rem }
+li::marker { font: bold 1rem monospace }
+li:target { background: #f8edce; outline: .4rem solid #f8edce }
+.step { display: grid; grid-template-columns: 32% 1fr; gap: .5rem 1rem }
+code { font-size: .94rem }
+.refs { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin-top: .45rem; color: #435865; font-size: .9rem }
+@media (max-width: 42rem) { .step { display: block } .label { display: block; margin-top: .4rem } }
+@media print {
+  body { background: white; font-size: 10pt }
+  main { padding: 0 }
+  article, li, aside { break-inside: avoid }
+  h1, h2 { break-after: avoid }
+  li:target { outline: none }
+}
+</style>
+</head>
+<body>
+<main id="results">
+<header class="label">Handoff review · Offline replay</header>
+<h1>Rollout claims</h1>
+<div class="claims">
+<article class="superseded">
+<h2>Production 10%</h2>
+<strong>superseded</strong>
+<small>Events <a href="#step-1" aria-label="Event 1: suggest-prod">1</a> <a href="#step-2" aria-label="Event 2: approve-prod">2</a> <a href="#step-3" aria-label="Event 3: approve-stage">3</a></small>
+</article>
+<article class="confirmed">
+<h2>Staging 5%</h2>
+<strong>confirmed</strong>
+<small>Events <a href="#step-3" aria-label="Event 3: approve-stage">3</a> <a href="#step-4" aria-label="Event 4: renew-stage">4</a> <a href="#step-5" aria-label="Event 5: receipt-stage">5</a> <a href="#step-6" aria-label="Event 6: receipt-current">6</a></small>
+</article>
+<article class="disputed">
+<h2>Production 5%</h2>
+<strong>disputed</strong>
+<small>Events <a href="#step-7" aria-label="Event 7: summary-one">7</a> <a href="#step-8" aria-label="Event 8: summary-two">8</a> <a href="#step-9" aria-label="Event 9: operator-dispute">9</a></small>
+</article>
+</div>
+<aside><b>Advisory only · Draft match: Production 5%.</b> The reply labels the draft. It cannot change a verdict.</aside>
+<h2>Evidence timeline</h2>
+<p>Each step shows the claim before and after the event. Only a receipt for the current
+approval, scope and percentage can confirm it.</p>
+<ol>
+<li id="step-1" tabindex="-1"><div class="step">
+<div><h3>Production 10%</h3>
+<code>suggest-prod</code></div>
+<div><span class="label">suggest</span>
+<p>No prior claim → <b class="unsupported">unsupported</b></p>
+<p>A suggestion neither approves nor confirms a rollout.</p>
+<div class="refs"><span>Current release approval: <code>No active approval</code></span></div></div>
+</div></li>
+<li id="step-2" tabindex="-1"><div class="step">
+<div><h3>Production 10%</h3>
+<code>approve-prod</code></div>
+<div><span class="label">approve</span>
+<p>unsupported → <b class="approved">approved</b></p>
+<p>First approval. A matching receipt is still needed.</p>
+<div class="refs"><span>Current release approval: <code>approve-prod</code></span></div></div>
+</div></li>
+<li id="step-3" tabindex="-1"><div class="step">
+<div><h3>Staging 5%</h3>
+<code>approve-stage</code></div>
+<div><span class="label">approve</span>
+<p>No prior claim → <b class="approved">approved</b></p>
+<p>This approval supersedes the previous one and needs its own receipt.</p>
+<div class="refs"><span>Replaces: <code>approve-prod</code></span> <span>Current release approval: <code>approve-stage</code></span></div></div>
+</div></li>
+<li id="step-4" tabindex="-1"><div class="step">
+<div><h3>Staging 5%</h3>
+<code>renew-stage</code></div>
+<div><span class="label">approve</span>
+<p>approved → <b class="approved">approved</b></p>
+<p>Same scope and percentage, new approval. It needs its own receipt.</p>
+<div class="refs"><span>Replaces: <code>approve-stage</code></span> <span>Current release approval: <code>renew-stage</code></span></div></div>
+</div></li>
+<li id="step-5" tabindex="-1"><div class="step">
+<div><h3>Staging 5%</h3>
+<code>receipt-stage</code></div>
+<div><span class="label">receipt</span>
+<p>approved → <b class="approved">approved</b></p>
+<p>The receipt names a superseded approval. Only a receipt naming the current approval can count.</p>
+<div class="refs"><span>Named approval: <code>approve-stage</code></span> <span>Current release approval: <code>renew-stage</code></span></div></div>
+</div></li>
+<li id="step-6" tabindex="-1"><div class="step">
+<div><h3>Staging 5%</h3>
+<code>receipt-current</code></div>
+<div><span class="label">receipt</span>
+<p>approved → <b class="confirmed">confirmed</b></p>
+<p>The receipt matches the current approval, scope and percentage.</p>
+<div class="refs"><span>Named approval: <code>renew-stage</code></span> <span>Current release approval: <code>renew-stage</code></span></div></div>
+</div></li>
+<li id="step-7" tabindex="-1"><div class="step">
+<div><h3>Production 5%</h3>
+<code>summary-one</code></div>
+<div><span class="label">summary</span>
+<p>No prior claim → <b class="unsupported">unsupported</b></p>
+<p>Repeating a claim in a summary adds no proof.</p>
+<div class="refs"><span>Current release approval: <code>renew-stage</code></span></div></div>
+</div></li>
+<li id="step-8" tabindex="-1"><div class="step">
+<div><h3>Production 5%</h3>
+<code>summary-two</code></div>
+<div><span class="label">summary</span>
+<p>unsupported → <b class="unsupported">unsupported</b></p>
+<p>Repeating a claim in a summary adds no proof.</p>
+<div class="refs"><span>Current release approval: <code>renew-stage</code></span></div></div>
+</div></li>
+<li id="step-9" tabindex="-1"><div class="step">
+<div><h3>Production 5%</h3>
+<code>operator-dispute</code></div>
+<div><span class="label">dispute</span>
+<p>unsupported → <b class="disputed">disputed</b></p>
+<p>The dispute takes precedence over approvals and receipts.</p>
+<div class="refs"><span>Current release approval: <code>renew-stage</code></span></div></div>
+</div></li>
+</ol>
+<footer><a href="#results">Back to claims</a> · Supplied events only. No live system checked.</footer>
+</main>
+</body>
+</html>

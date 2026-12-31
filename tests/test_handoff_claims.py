@@ -5,6 +5,7 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = Path("examples/handoff-claims")
@@ -126,3 +127,53 @@ def test_rejects_stale_request_or_unoffered_choice(tmp_path: Path) -> None:
         path.write_text(json.dumps(recording), encoding="utf-8")
         result = invoke(DEMO / "fictional.json", "--reply", str(path))
         assert (result.returncode, result.stdout) == (2, b"")
+
+
+def test_trace_explains_receipts_without_changing_rows() -> None:
+    events = json.loads((ROOT / DEMO / "renewal.json").read_bytes())["events"]
+    trace: list[dict[str, Any]] = []
+    expected = audit(events)
+    assert audit(events, trace=trace) == expected
+    assert [step["event"] for step in trace] == events
+    assert trace[0]["before"] is None and trace[0]["current"] is None
+    delayed, fresh = [step for step in trace if step["event"]["kind"] == "receipt"]
+    assert delayed["current"] == fresh["current"] == "renew-stage"
+    assert delayed["before"] == delayed["after"] == fresh["before"] == "approved"
+    assert fresh["after"] == "confirmed"
+    assert "superseded" in delayed["reason"] and "matches" in fresh["reason"]
+
+
+def test_timeline_reproduces_reviewed_html_without_source_text(tmp_path: Path) -> None:
+    source, reply = DEMO / "renewal.json", DEMO / "scripted.json"
+    result = invoke(source, "--reply", str(reply), "--html")
+    assert (result.returncode, result.stderr) == (0, b"")
+    reviewed = (ROOT / DEMO / "fictional-timeline.html").read_text(encoding="utf-8")
+    assert result.stdout.decode("utf-8").replace("\r\n", "\n") == reviewed
+
+    case = json.loads((ROOT / source).read_bytes())
+    recording = json.loads((ROOT / reply).read_bytes())
+    case["draft"] = recording["request"]["state"] = "DRAFT-MARKER"
+    recording["reply"]["model"] = "MODEL-MARKER"
+    answer = recording["reply"]["answers"]["draft_claim"]
+    answer["confidence"] = 0.8
+    answer["probabilities"].update(production_5=0.8, abstain=0.15)
+    altered, saved = tmp_path / "case.json", tmp_path / "reply.json"
+    altered.write_text(json.dumps(case), encoding="utf-8")
+    saved.write_text(json.dumps(recording), encoding="utf-8")
+    replay = invoke(altered, "--reply", str(saved), "--html")
+    assert (replay.returncode, replay.stderr, replay.stdout) == (0, b"", result.stdout)
+    plain = invoke(altered, "--html")
+    assert plain.returncode == 0 and b"receipt-current" in plain.stdout and b"DRAFT-MARKER" not in plain.stdout
+
+
+def test_invalid_timeline_never_emits_partial_html(tmp_path: Path) -> None:
+    source = DEMO / "renewal.json"
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text(json.dumps({"draft": "Draft", "events": [APPROVAL, APPROVAL]}), encoding="utf-8")
+    for result in (
+        invoke(invalid, "--html"),
+        invoke(source, "--html", "--reply", str(invalid)),
+        invoke(source, "--html", "--request"),
+    ):
+        assert (result.returncode, result.stdout) == (2, b"")
+        assert result.stderr and b"Traceback" not in result.stderr

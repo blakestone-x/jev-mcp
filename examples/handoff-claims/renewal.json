@@ -1,0 +1,14 @@
+{
+  "draft": "The rollout is live for 5% of production traffic.",
+  "events": [
+    {"id": "suggest-prod", "kind": "suggest", "scope": "production", "percent": 10},
+    {"id": "approve-prod", "kind": "approve", "scope": "production", "percent": 10},
+    {"id": "approve-stage", "kind": "approve", "scope": "staging", "percent": 5, "replaces": "approve-prod"},
+    {"id": "renew-stage", "kind": "approve", "scope": "staging", "percent": 5, "replaces": "approve-stage"},
+    {"id": "receipt-stage", "kind": "receipt", "scope": "staging", "percent": 5, "approval": "approve-stage"},
+    {"id": "receipt-current", "kind": "receipt", "scope": "staging", "percent": 5, "approval": "renew-stage"},
+    {"id": "summary-one", "kind": "summary", "scope": "production", "percent": 5},
+    {"id": "summary-two", "kind": "summary", "scope": "production", "percent": 5},
+    {"id": "operator-dispute", "kind": "dispute", "scope": "production", "percent": 5}
+  ]
+}

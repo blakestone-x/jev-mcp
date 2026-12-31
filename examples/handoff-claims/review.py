@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from claims import audit
@@ -95,7 +96,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--request", action="store_true", help="print jev_ask arguments without sending them")
     mode.add_argument("--reply", type=Path, help="label the draft with a saved Choice reply")
+    parser.add_argument(
+        "--html",
+        action="store_true",
+        help="print an evidence report without draft text (up to 256 events, 128 characters per ID; no --request)",
+    )
     args = parser.parse_args()
+    if args.html and args.request:
+        parser.error("--html cannot be combined with --request")
     try:
         case = read(args.case)
         fields(case, "events", "draft")
@@ -103,7 +111,15 @@ def main():
         if not isinstance(draft, str) or not draft.strip():
             raise ValueError("expected nonblank draft text")
         draft.encode("utf-8")
-        rows = audit(case["events"])
+        events = case["events"]
+        if args.html:
+            trace = []
+            rows = audit(events, trace=trace)
+            # A long active approval ID can recur throughout the trace.
+            if len(events) > 256 or any(len(event["id"]) > 128 for event in events):
+                raise ValueError("HTML supports up to 256 events and IDs up to 128 characters")
+        else:
+            rows = audit(events)
         if not rows:
             raise ValueError("expected at least one event")
         if args.request:
@@ -112,6 +128,11 @@ def main():
             advisory = "not_supplied"
             if args.reply is not None:
                 advisory = replay(read(args.reply), request(draft, rows))
+            if args.html:
+                from report import render
+
+                sys.stdout.buffer.write(render(rows, trace, advisory).encode("utf-8"))
+                return
             result = {"rows": rows, "advisory": advisory}
         print(json.dumps(result, indent=2, allow_nan=False))
     except (ValueError, OSError, RecursionError) as error:

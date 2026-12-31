@@ -28,6 +28,30 @@ execution. Neither production row changes. Remove the final dispute too
 (and the preceding comma) and production 5% becomes `unsupported`, even
 with both summaries.
 
+## Why did only the second receipt count?
+
+Use **Download raw file** on the [fictional timeline](fictional-timeline.html)
+and open it locally. Under **Staging 5%**, follow events **5** and **6**.
+Both receipts match the percentage and scope. Event 5 names the old
+`approve-stage` after `renew-stage` took over, so staging stays `approved`.
+Event 6 names `renew-stage`, changing staging to `confirmed`.
+
+To regenerate the page from [renewal.json](renewal.json), run from the
+repository root with a new output filename:
+
+```sh
+python -B -S examples/handoff-claims/review.py examples/handoff-claims/renewal.json --reply examples/handoff-claims/scripted.json --html > timeline.html
+```
+
+Try deleting the `receipt-current` line in a copy and rerun with that
+path. Staging now ends at `approved`; the draft match stays production 5%.
+
+Only HTML mode limits the case to 256 events and IDs to 128 characters.
+It cannot be combined with `--request`. The page omits draft text and
+raw replies but shows event IDs, references, scopes, percentages, verdicts
+and the advisory. Review those details before sharing. The timeline shows
+how the supplied events were interpreted, not proof of deployment.
+
 ## What the Choice can tell you
 
 `--request` prints the proposed `jev_ask` arguments, including the draft
