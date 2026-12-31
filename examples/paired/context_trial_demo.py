@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -21,8 +22,8 @@ def run(module: str, *args: str | Path) -> bytes:
     ).stdout
 
 
-def fixtures(directory: Path) -> None:
-    """Build both completed manifests in a fresh directory without consulting references."""
+def prepare(directory: Path) -> Path:
+    """Prepare private packets without consulting references."""
     directory = directory.resolve()
     plan = directory / "plan.jsonl"
     with plan.open("x", encoding="utf-8") as stream:
@@ -36,6 +37,31 @@ def fixtures(directory: Path) -> None:
                   "--requests", packets, "--allow-raw-text")
     (directory / "receipt.json").write_bytes(receipt)
 
+    return packets
+
+
+def scripted_reply(key: str, arm: str) -> dict[str, object]:
+    answer: dict[str, object] = {"type": "choice", "choice": "abstain"}
+    if arm == "prior" and key in ("wind-03", "bell-01"):
+        answer = {"type": "choice", "choice": "h2", "confidence": 0.90,
+                  "probabilities": {"h1": 0.05, "h2": 0.90, "abstain": 0.05}}
+    return {"ok": True, "answers": {"context_fit": answer}}
+
+
+def write_replies(packets: Path, replies: Path) -> None:
+    # Read in binary mode: the packet digest includes the original trailing LF.
+    with packets.open("rb") as source, replies.open("xb") as output:
+        for line in source:
+            packet = json.loads(line)
+            key, arm = packet["utterance_id"], packet["arm"]
+            row = {"utterance_id": key, "arm": arm, "packet_sha256": sha256(line).hexdigest(),
+                   "choice_response": scripted_reply(key, arm)}
+            output.write(json.dumps(row).encode("utf-8") + b"\n")
+
+
+def fixtures(directory: Path) -> None:
+    """Build equivalent completed-case manifests for the separate-file replay tests."""
+    packets = prepare(directory)
     arms: dict[str, list[dict[str, str]]] = {"neutral": [], "prior": []}
     for line in packets.read_bytes().splitlines():
         packet = json.loads(line)
@@ -43,11 +69,7 @@ def fixtures(directory: Path) -> None:
         obs, request, reply = (directory / f"{arm}-{key}-{role}.json" for role in ("obs", "request", "reply"))
         obs.write_text(json.dumps(packet["observation"]), encoding="utf-8")
         request.write_text(json.dumps(packet["prepared_request"]), encoding="utf-8")
-        answer = {"type": "choice", "choice": "abstain"}
-        if arm == "prior" and key in ("wind-03", "bell-01"):
-            answer = {"type": "choice", "choice": "h2", "confidence": 0.90,
-                      "probabilities": {"h1": 0.05, "h2": 0.90, "abstain": 0.05}}
-        reply.write_text(json.dumps({"ok": True, "answers": {"context_fit": answer}}), encoding="utf-8")
+        reply.write_text(json.dumps(scripted_reply(key, arm)), encoding="utf-8")
         arms[arm].append({"utterance_id": key, "observation": obs.name, "prepared_request": request.name,
                           "choice_response": reply.name})
     for arm, cases in arms.items():
@@ -59,10 +81,11 @@ def main() -> None:
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
-            fixtures(directory)
+            replies = directory / "replies.jsonl"
+            write_replies(prepare(directory), replies)
             report = run("context_trial", "--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
-                         "--references", HERE / "references.jsonl", "--neutral", directory / "neutral.json",
-                         "--prior", directory / "prior.json", "--receipt", directory / "receipt.json")
+                         "--references", HERE / "references.jsonl", "--replies", replies,
+                         "--receipt", directory / "receipt.json")
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         sys.exit("Could not replay the fictional context trial.")
     sys.stdout.buffer.write(report)

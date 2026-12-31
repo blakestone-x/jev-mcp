@@ -93,23 +93,71 @@ def prepare(moonshine: Path, plan: Path) -> tuple[dict[str, object], _Packets]:
     return _prepare(ranked, source["export_sha256"], *_plan(plan))
 
 
+def _verified_packets(
+    receipt: Path, ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan, plan_digest: str,
+) -> _Packets:
+    saved = parse_document(read_capture_input(receipt, "receipt"), "receipt")
+    expected, packets = _prepare(ranked, export_digest, planned, plan_digest)
+    if _canonical(saved) != _canonical(expected):
+        raise ValueError("context plan receipt mismatch")
+    return packets
+
+
+def compare_replies(
+    moonshine: Path, plan: Path, references: Path, replies: Path, *, receipt: Path,
+) -> dict[str, object]:
+    """Join completed replies to the frozen packet lines without writing replay archives."""
+    ranked, source = read_saved("moonshine", moonshine)
+    planned, plan_digest = _plan(plan)
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
+    pending = {(packet["utterance_id"], packet["arm"]): packet for packet in packets}
+    raw = read_capture_input(replies, "replies", limit=2 * MAX_BYTES)
+    if len(raw) > 2 * MAX_BYTES:
+        raise ValueError("replies exceed 512 KiB")
+    lines = raw.removesuffix(b"\n").split(b"\n", len(pending))
+    if len(lines) != len(pending):
+        raise ValueError("expected one reply per case and arm")
+
+    arms = {"neutral": bytearray(), "prior": bytearray()}
+    for line in lines:
+        row = exact_object(parse_document(line, "reply"), {"utterance_id", "arm", "packet_sha256", "choice_response"},
+                           "context reply")
+        key, arm = row["utterance_id"], row["arm"]
+        if not isinstance(key, str) or not isinstance(arm, str):
+            raise ValueError("invalid reply identifiers")
+        packet = pending.pop((key, arm), None)
+        if packet is None or row["packet_sha256"] != sha256(encode_packets([packet])).hexdigest():
+            raise ValueError("unknown, repeated or mismatched context packet")
+        response = json.dumps(row["choice_response"], ensure_ascii=False, separators=(",", ":"),
+                              allow_nan=False).encode("utf-8")
+        packed = pack_replay(key, _canonical(packet["observation"]), response, allow_raw_text=True,
+                             prepared_request_json=_canonical(packet["prepared_request"]))
+        if len(arms[arm]) + len(packed) > MAX_BYTES:
+            raise ValueError("completed replay exceeds 256 KiB for one arm")
+        arms[arm].extend(packed)
+    return _score(ranked, planned, references, bytes(arms["neutral"]), bytes(arms["prior"]))
+
+
 def compare(
     moonshine: Path, plan: Path, references: Path, neutral: Path, prior: Path, *, receipt: Path | None = None,
 ) -> dict[str, object]:
     ranked, source = read_saved("moonshine", moonshine)
     planned, plan_digest = _plan(plan)
     if receipt is not None:
-        saved = parse_document(read_capture_input(receipt, "receipt"), "receipt")
-        expected, _ = _prepare(ranked, source["export_sha256"], planned, plan_digest)
-        if _canonical(saved) != _canonical(expected):
-            raise ValueError("context plan receipt mismatch")
+        _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
+    return _score(ranked, planned, references, neutral, prior)
+
+
+def _score(
+    ranked: list[tuple[str, list[str]]], planned: _Plan, references: Path, neutral: Path | bytes, prior: Path | bytes,
+) -> dict[str, object]:
     refs, _ = read_reviewed_references(references)
     top1, _, baseline = score(ranked, refs)
     if planned.keys() != refs.keys():
         raise ValueError("plan must cover the exact Moonshine cohort")
 
-    def arm(manifest: Path, *, use_prior: bool) -> tuple[dict[str, object], list[int]]:
-        packet = read_completed_cases(manifest)
+    def arm(source: Path | bytes, *, use_prior: bool) -> tuple[dict[str, object], list[int]]:
+        packet = source if isinstance(source, bytes) else read_completed_cases(source)
         replay = read_replay_evidence(packet, ranked)
         # The replay reader checks IDs, ranks and candidate text. Check the two
         # remaining observation fields against the plan on the same in-memory bytes.

@@ -8,8 +8,9 @@ Python 3.10+. No install, decoder, audio or service call is needed.
 python -B -S examples/paired/context_trial_demo.py
 ```
 
-The demo prepares both sets of requests in a temporary directory, saves
-a receipt, then checks it when scoring the scripted replies.
+The [demo](context_trial_demo.py) prepares both sets of requests, saves
+a receipt and scores **one file of scripted replies**. No per-clip files
+or manifests are needed.
 
 The neutral replies abstain on all three clips. With prior context, two
 replies switch to the second candidate. Both runs use the first candidate
@@ -59,31 +60,54 @@ receipt goes to stdout: `cases` and SHA-256 digests of the exact export,
 plan and generated request JSONL bytes (`export_sha256`, `plan_sha256`,
 `requests_sha256`). Omit both request flags for the receipt alone.
 
-The private JSONL contains raw text. Each clip has two rows with
-`utterance_id`, `arm` (`neutral` or `prior`), `observation` and
-`prepared_request`. Keep those original observations and requests with
-their respective replies. Build one [completed-case manifest](../../docs/choice-capture-batch.md#review-completed-cases-without-writing-replay-archives)
-per arm, not one manifest for both.
+### Save both runs in one replies file
 
-Keep the receipt private too. Use small batches: preparation checks the
-minimum replay size per arm, but actual replies can still push a replay
-past 16 KiB per row or 256 KiB per arm. The compact manifest check budgets
-distinct filenames with two-character stems for each role. Longer names
-or extra formatting can still exceed the 16 KiB limit per manifest.
+Keep the receipt, request packets and replies private. For every line in
+`requests.jsonl`, record one UTF-8 JSONL row in `replies.jsonl`. Rows can
+arrive in any order. Include each clip exactly once per arm (`neutral` and
+`prior`). Use the original Jev response object, not just the chosen label.
+
+This helper builds the four required fields. Read packet lines in binary
+mode (`open(path, "rb")`): hash the exact line **including its final LF**,
+not the whole file or reserialized JSON. Use lowercase hexadecimal.
+
+```python
+import hashlib
+import json
+
+def reply_row(line, response):
+    packet = json.loads(line)
+    return json.dumps({
+        "utterance_id": packet["utterance_id"],
+        "arm": packet["arm"],
+        "packet_sha256": hashlib.sha256(line).hexdigest(),
+        "choice_response": response,
+    }) + "\n"
+```
+
+Keep batches small: 16 KiB per reply line, 512 KiB for both arms together.
+After joining observations and replies, the replay must also fit 16 KiB
+per row and 256 KiB per arm.
 
 ### Check the receipt when scoring
 
 ```sh
 python -B -S -m jev_mcp.context_trial --moonshine DIR/moonshine.jsonl --plan DIR/plan.jsonl \
-  --references DIR/references.jsonl --neutral DIR/neutral.json --prior DIR/prior.json \
-  --receipt KEEP/receipt.json
+  --references DIR/references.jsonl --replies DIR/replies.jsonl --receipt KEEP/receipt.json
 ```
 
-`--receipt` regenerates the planned packets in memory and checks the
-original receipt. A match leaves the counts-only report unchanged. Even
-a whitespace edit to the plan can cause a mismatch (exit 2, no report).
-Do not replace the receipt after seeing replies.
+`--replies` requires the original receipt. Scoring regenerates the packets
+in memory. A changed plan, missing row or mismatched packet digest exits
+2 without a report. Do not replace the receipt after seeing replies.
 
-Use `choice_ab` for identical observations; it still rejects changed context.
-The receipt does not cover references or replies, authenticate the requests
-sent, prove when the plan was written or rule out reference leakage.
+The digest checks that the clip and arm labels match the planned packet.
+It cannot detect a swap of just the `choice_response` objects. Neither
+digest nor receipt authenticates replies, proves when the plan was written
+or rules out reference leakage. Use `choice_ab` for identical observations;
+it still rejects changed context.
+
+**Already have [completed-case manifests](../../docs/choice-capture-batch.md#review-completed-cases-without-writing-replay-archives)?**
+Replace `--replies DIR/replies.jsonl` with
+`--neutral DIR/neutral.json --prior DIR/prior.json`. The receipt is optional
+in this mode. Each manifest must fit 16 KiB; longer filenames and formatting
+can push it beyond preparation’s estimate.
