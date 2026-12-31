@@ -31,26 +31,50 @@ def _paired(totals: Paired, a: int, b: int) -> None:
     totals["a_fewer" if a < b else "b_fewer" if a > b else "tied"] += 1
 
 
+Action = Literal["hold", "keep_acoustic", "override_acoustic"]
+PairMode = Literal["action", "candidate", "reason"]
+
+
 class DeltaRow(TypedDict):
     id: str
-    label: Literal["hold", "keep_acoustic", "override_acoustic"]
+    label: Action
+
+
+class DeltaPair(TypedDict):
+    id: str
+    baseline: str
+    candidate: str
+
+
+def _action(decision: Decision) -> Action:
+    selected = decision["selected_id"]
+    if selected is None:
+        return "hold"
+    return "keep_acoustic" if selected == decision["acoustic_top_id"] else "override_acoustic"
 
 
 def _delta_rows(decisions: dict[str, Decision]) -> list[DeltaRow]:
-    rows: list[DeltaRow] = []
-    for key, decision in sorted(decisions.items()):
-        selected = decision["selected_id"]
-        label = ("hold" if selected is None else
-                 "keep_acoustic" if selected == decision["acoustic_top_id"] else "override_acoustic")
-        rows.append({"id": key, "label": label})
-    return rows
+    return [{"id": key, "label": _action(decision)} for key, decision in sorted(decisions.items())]
+
+
+def _delta_pairs(a: dict[str, Decision], b: dict[str, Decision], mode: PairMode) -> list[DeltaPair]:
+    def label(decision: Decision) -> str:
+        if mode == "action":
+            return _action(decision)
+        if mode == "reason":
+            return decision["reason"]
+        # Both arms were checked against the same canonical h1..h8 candidate order.
+        return decision["selected_id"] or "hold"
+
+    return [{"id": key, "baseline": label(a[key]), "candidate": label(b[key])} for key in sorted(a)]
 
 
 def _compare(
     adapter: Adapter, export: Path, references: Path, glossary: Path,
     a_replay: Path | bytes, b_replay: Path | bytes, *,
     delta_arm: Literal["a", "b"] | None = None, reply_coverage: bool = False,
-) -> tuple[dict[str, object], list[DeltaRow]]:
+    delta_pair: PairMode | None = None,
+) -> tuple[dict[str, object], list[DeltaRow] | list[DeltaPair]]:
     ranked, source = read_saved(adapter, export)
     refs, refs_digest = read_reviewed_references(references)
     try:
@@ -118,6 +142,8 @@ def _compare(
             "comparison": report,
             "reply_coverage": {"a": a_coverage, "b": b_coverage},
         }
+    if delta_pair is not None:
+        return report, _delta_pairs(a, b, delta_pair)
     return report, _delta_rows(a if delta_arm == "a" else b) if delta_arm is not None else []
 
 
@@ -159,6 +185,8 @@ def main() -> int:
                          help="distinguish saved failures, legacy no-reply, and policy abstention counts")
     reports.add_argument("--decision-delta-arm", choices=("a", "b"),
                         help="emit this arm's IDs and decision labels as JSONL instead of the aggregate report")
+    reports.add_argument("--decision-delta-pair", choices=("action", "candidate", "reason"),
+                         help="emit paired A/B JSONL: actions, candidate IDs (hold if none), or decision reasons")
     args = parser.parse_args()
     adapter: Adapter = "nemo" if args.nemo is not None else "moonshine"
     try:
@@ -166,11 +194,12 @@ def main() -> int:
         b_replay = _replay_input(args.b_replays, args.b_completed_cases, "B")
         report, rows = _compare(adapter, args.nemo if args.nemo is not None else args.moonshine,
                                 args.references, args.glossary, a_replay, b_replay,
-                                delta_arm=args.decision_delta_arm, reply_coverage=args.reply_coverage)
+                                delta_arm=args.decision_delta_arm, delta_pair=args.decision_delta_pair,
+                                reply_coverage=args.reply_coverage)
     except ValueError as exc:
         print(f"jev-choice-ab: {exc}", file=sys.stderr)
         return 2
-    if args.decision_delta_arm is None:
+    if args.decision_delta_arm is None and args.decision_delta_pair is None:
         print(json.dumps(report, indent=2, allow_nan=False))
     else:
         sys.stdout.write("".join(json.dumps(row, allow_nan=False) + "\n" for row in rows))

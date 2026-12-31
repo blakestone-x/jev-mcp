@@ -33,12 +33,14 @@ def _read(path: Path) -> list[dict[str, object]]:
     return [cast(dict[str, object], json.loads(line)) for line in path.read_bytes().splitlines()]
 
 
-def _choice(label: str, weak: bool = False) -> dict[str, object]:
+def _choice(label: str, weak: bool = False, *, third: bool = False) -> dict[str, object]:
     if label == "invalid":
         return {"ok": False, "error": "SECRET_UNSHARED_GATEWAY"}
     if label == "abstain":
         return {"ok": True, "answers": {"context_fit": {"type": "choice", "choice": label}}}
     probs = {"h1": 0.06, "h2": 0.06, "abstain": 0.04}
+    if third:
+        probs = {"h1": 0.03, "h2": 0.03, "h3": 0.03, "abstain": 0.04}
     probs[label] = 0.9
     return {"ok": True, "answers": {"context_fit": {
         "type": "choice", "choice": label, "confidence": 0.7 if weak else 0.9, "probabilities": probs,
@@ -497,3 +499,62 @@ def test_ab_reply_coverage_never_counts_malformed_rich_failure(tmp_path: Path) -
     result = run_ab("nemo", files, b, "--reply-coverage")
     assert (result.returncode, result.stdout) == (2, "")
     assert "nonblank application error" in result.stderr
+
+
+def test_delta_pair_distinguishes_two_overrides_without_exporting_text(tmp_path: Path) -> None:
+    files = make(tmp_path, "nemo")
+    export, _, _, original = files
+    second = tmp_path / "b.jsonl"
+    beams = _read(export)
+    cast(list[object], beams[0]["beams"]).append(["Third transcript.", -12])
+    export.write_bytes(_dump(beams))
+
+    rows = _read(original)
+    help_case = next(row for row in rows if row["utterance_id"] == "help")
+    observation = cast(dict[str, object], help_case["observation"])
+    third = {"id": "h3", "text": "Third transcript.", "acoustic_score": 8650}
+    cast(list[object], observation["candidates"]).append(third)
+    help_case["choice_response"] = _choice("h2", third=True)
+    original.write_bytes(_dump(rows))
+    help_case["choice_response"] = _choice("h3", third=True)
+    next(row for row in rows if row["utterance_id"] == "abstain")["choice_response"] = {"ok": False}
+    next(row for row in rows if row["utterance_id"] == "harm")["choice_response"] = _choice("abstain")
+    second.write_bytes(_dump(list(reversed(rows))))
+
+    def labels(*args: str) -> list[dict[str, str]]:
+        result = run_ab("nemo", files, second, *args)
+        assert (result.returncode, result.stderr) == (0, "")
+        assert not any(text in result.stdout for text in ("SECRET", "Third transcript", "Ursa Major"))
+        return [json.loads(line) for line in result.stdout.splitlines()]
+
+    candidates = labels("--decision-delta-pair", "candidate")
+    assert candidates == [
+        {"id": key, "baseline": a, "candidate": b} for key, a, b in (
+            ("absent", "hold", "hold"), ("abstain", "hold", "hold"), ("choice-only", "h2", "h2"),
+            ("guard", "hold", "hold"), ("harm", "h2", "hold"), ("help", "h2", "h3"),
+            ("keep", "h1", "h1"), ("weak", "hold", "hold"),
+        )
+    ]
+    actions = labels("--decision-delta-pair", "action")
+    assert all(set(row) == {"id", "baseline", "candidate"} for row in actions)
+    for arm, column in (("a", "baseline"), ("b", "candidate")):
+        assert [{"id": row["id"], "label": row[column]} for row in actions] == labels("--decision-delta-arm", arm)
+    assert {"id": "help", "baseline": "override_acoustic", "candidate": "override_acoustic"} in actions
+    assert {"id": "abstain", "baseline": "hold", "candidate": "hold"} in actions
+    reasons = labels("--decision-delta-pair", "reason")
+    assert {"id": "abstain", "baseline": "context_abstains", "candidate": "invalid_choice"} in reasons
+
+
+def test_delta_pair_rejects_mixed_exports_and_drift(tmp_path: Path) -> None:
+    files = make(tmp_path, "moonshine")
+    second = tmp_path / "b.jsonl"
+    for extra in (("--reply-coverage",), ("--decision-delta-arm", "a")):
+        result = run_ab("moonshine", files, files[-1], "--decision-delta-pair", "action", *extra)
+        assert (result.returncode, result.stdout) == (2, "")
+    rows = _read(files[-1])
+    cast(dict[str, object], rows[-1]["observation"])["context"] = "SECRET_CHANGED_CONTEXT"
+    second.write_bytes(_dump(rows))
+    for mode in ("action", "candidate", "reason"):
+        result = run_ab("moonshine", files, second, "--decision-delta-pair", mode)
+        assert (result.returncode, result.stdout) == (2, "")
+        assert "identical observations" in result.stderr and "SECRET" not in result.stderr

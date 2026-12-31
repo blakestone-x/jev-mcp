@@ -284,3 +284,64 @@ cases. Swapping the last command's two input files exits **0**: the same
 rule permits moving from override to hold. This checks directional policy,
 not whether a changed transcript is correct or whether observed results
 would generalize. Neither CLI runs a model or approves a release.
+
+### Catch a different pick behind the same override
+
+For a single comparison, use `--decision-delta-pair` instead of exporting
+each arm separately. One invocation validates both arms and writes one
+JSONL row per case: `id`, `baseline` (A) and `candidate` (B). Pick the
+label you want to gate:
+
+- `action`: the same `keep_acoustic`, `override_acoustic` or `hold` as
+  `--decision-delta-arm`.
+- `candidate`: the selected rank ID (`h1` through `h8`) or `hold`.
+- `reason`: the local decision reason. Where action and candidate both
+  say `hold`, this can distinguish `context_abstains` from `invalid_choice`.
+  A legacy missing reply and a completed application failure both yield
+  `invalid_choice`; use `--reply-coverage` separately for their counts.
+
+From the Jev repo root with [Decision Delta](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1)
+checked out at `../decision-delta`, try the first two modes in Bash. Keep the
+inputs fixed across runs. This creates a temporary B with only case-01's
+recorded pick and its two probabilities swapped.
+
+```bash
+(
+  set -eu
+  g=examples/glossary
+  out="$(mktemp -d)"
+  python -B -S - "$g/recorded-choice-replays.jsonl" "$out/b.jsonl" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source, open(sys.argv[2], "x", encoding="utf-8") as target:
+    for line in source:
+        row = json.loads(line)
+        if row["utterance_id"] == "case-01":
+            answer = row["choice_response"]["answers"]["context_fit"]
+            answer["choice"] = "h3"
+            p = answer["probabilities"]
+            p["h2"], p["h3"] = p["h3"], p["h2"]
+            line = json.dumps(row) + "\n"
+        target.write(line)
+PY
+  for mode in action candidate; do
+    python -B -S -m jev_mcp.choice_ab --nemo "$g/counterfactual-nemo.jsonl" \
+      --references "$g/counterfactual-references.jsonl" --glossary "$g/counterfactual-matched.json" \
+      --a-replays "$g/recorded-choice-replays.jsonl" --b-replays "$out/b.jsonl" \
+      --decision-delta-pair "$mode" > "$out/$mode.jsonl"
+    python -B -S ../decision-delta/decision_delta.py --paired "$out/$mode.jsonl" \
+      --max-changed 0 --counts-only --json
+  done
+)
+```
+
+**Action passes (exit 0):** all eight labels match because case-01 still
+overrides the acoustic pick. **Candidate fails (exit 1, intentional):**
+`h2` → `h3` exceeds the zero-change budget. Seven labels match.
+
+Ranks refer to the fixed candidate list, not transcript identity or
+correctness. The two sides share
+IDs by construction; use an independently reviewed `--cases` list in
+Decision Delta to catch shared omissions. Paired files contain IDs even
+with counts-only reporting. Keep them private. Neither gate releases work.
