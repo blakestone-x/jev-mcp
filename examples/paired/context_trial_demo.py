@@ -24,8 +24,8 @@ def run(module: str, *args: str | Path) -> bytes:
     ).stdout
 
 
-def prepare(directory: Path) -> Path:
-    """Prepare private packets without consulting references."""
+def freeze(directory: Path, *options: str | Path) -> None:
+    """Freeze the fictional plan without consulting references."""
     directory = directory.resolve()
     plan = directory / "plan.jsonl"
     with plan.open("x", encoding="utf-8") as stream:
@@ -34,20 +34,28 @@ def prepare(directory: Path) -> Path:
             row = {"utterance_id": key, "prior_context": prior, "acoustic_scores": [8000, 7800]}
             print(json.dumps(row), file=stream)
 
-    packets = directory / "requests.jsonl"
-    receipt = run("context_prepare", "--moonshine", HERE / "moonshine.jsonl", "--plan", plan,
-                  "--requests", packets, "--allow-raw-text")
+    receipt = run("context_prepare", "--moonshine", HERE / "moonshine.jsonl", "--plan", plan, *options)
     (directory / "receipt.json").write_bytes(receipt)
 
+
+def prepare(directory: Path) -> Path:
+    """Export raw packets only for the separate replay tests."""
+    packets = directory.resolve() / "requests.jsonl"
+    freeze(directory, "--requests", packets, "--allow-raw-text")
     return packets
 
 
-def scripted_reply(key: str, arm: str) -> dict[str, object]:
+def scripted_ask(request: dict[str, object]) -> bytes:
+    """Pick h2 for weather or ringing cues; abstain otherwise. Not a model."""
+    state = request["state"]
+    if not isinstance(state, dict):
+        raise ValueError("missing context")
+    context = state["recent_context"]
     answer: dict[str, object] = {"type": "choice", "choice": "abstain"}
-    if arm == "prior" and key in ("wind-03", "bell-01"):
+    if "weather" in context or "ringing" in context:
         answer = {"type": "choice", "choice": "h2", "confidence": 0.90,
                   "probabilities": {"h1": 0.05, "h2": 0.90, "abstain": 0.05}}
-    return {"ok": True, "answers": {"context_fit": answer}}
+    return json.dumps({"ok": True, "answers": {"context_fit": answer}}).encode("utf-8")
 
 
 def write_replies(packets: Path, replies: Path, *, limit: int | None = None) -> None:
@@ -57,7 +65,7 @@ def write_replies(packets: Path, replies: Path, *, limit: int | None = None) -> 
             packet = json.loads(line)
             key, arm = packet["utterance_id"], packet["arm"]
             row = {"utterance_id": key, "arm": arm, "packet_sha256": sha256(line).hexdigest(),
-                   "choice_response": scripted_reply(key, arm)}
+                   "choice_response": json.loads(scripted_ask(packet["prepared_request"]))}
             output.write(json.dumps(row).encode("utf-8") + b"\n")
 
 
@@ -71,7 +79,7 @@ def fixtures(directory: Path) -> None:
         obs, request, reply = (directory / f"{arm}-{key}-{role}.json" for role in ("obs", "request", "reply"))
         obs.write_text(json.dumps(packet["observation"]), encoding="utf-8")
         request.write_text(json.dumps(packet["prepared_request"]), encoding="utf-8")
-        reply.write_text(json.dumps(scripted_reply(key, arm)), encoding="utf-8")
+        reply.write_bytes(scripted_ask(packet["prepared_request"]))
         arms[arm].append({"utterance_id": key, "observation": obs.name, "prepared_request": request.name,
                           "choice_response": reply.name})
     for arm, cases in arms.items():
@@ -83,22 +91,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--resume", action="store_true", help="stop after three replies, then finish the missing ones")
     args = parser.parse_args()
+    # Running this script from a checkout with -S does not install the package.
+    sys.path.insert(0, str(HERE.parents[1]))
+    from jev_mcp.context_capture import iter_replies
+
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
             replies = directory / "replies.jsonl"
-            packets = prepare(directory)
-            trial = ("--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
-                     "--receipt", directory / "receipt.json")
+            freeze(directory)
+            moonshine, plan, receipt = HERE / "moonshine.jsonl", directory / "plan.jsonl", directory / "receipt.json"
+            trial = ("--moonshine", moonshine, "--plan", plan, "--receipt", receipt)
+            replies.touch()
+
+            def capture(limit: int | None = None) -> None:
+                rows = iter_replies(moonshine, plan, replies, receipt=receipt, ask=scripted_ask, allow_raw_text=True)
+                with replies.open("ab") as stream:
+                    for line in islice(rows, limit):
+                        stream.write(line)
+                        stream.flush()
+
             if args.resume:
-                # Each case has two consecutive packets: one pair done, one half done, one untouched.
-                partial, missing, rest = (directory / f"{name}.jsonl" for name in ("partial", "missing", "rest"))
-                write_replies(packets, partial, limit=3)
-                counts = run("context_resume", *trial, "--replies", partial, "--missing", missing, "--allow-raw-text")
-                write_replies(missing, rest)
-                replies.write_bytes(partial.read_bytes() + rest.read_bytes())
-            else:
-                write_replies(packets, replies)
+                # Stop with one pair done, one half done, and one untouched.
+                capture(3)
+                counts = run("context_resume", *trial, "--replies", replies)
+            capture()
             report = run("context_trial", *trial, "--references", HERE / "references.jsonl", "--replies", replies)
             if args.resume:
                 print(json.dumps({"resume": json.loads(counts), "trial": json.loads(report)}, indent=2))

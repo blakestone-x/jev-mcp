@@ -51,39 +51,56 @@ in both commands. This POSIX shell example avoids overwriting existing files:
 (
   set -C
   python -B -S -m jev_mcp.context_prepare --moonshine DIR/moonshine.jsonl --plan DIR/plan.jsonl \
-    --requests DIR/requests.jsonl --allow-raw-text > KEEP/receipt.json
+    > KEEP/receipt.json
 )
 ```
 
 Preparation reads no references or replies. Only the `jev-context-plan/v1`
 receipt goes to stdout: `cases` and SHA-256 digests of the exact export,
 plan and generated request JSONL bytes (`export_sha256`, `plan_sha256`,
-`requests_sha256`). Omit both request flags for the receipt alone.
+`requests_sha256`). Keep the receipt private. No packet export is needed.
 
 ### Save both runs in one replies file
 
-Keep the receipt, request packets and replies private. For every line in
-`requests.jsonl`, record one UTF-8 JSONL row in `replies.jsonl`. Rows can
-arrive in any order. Include each clip exactly once per arm (`neutral` and
-`prior`). Use the original Jev response object, not just the chosen label.
+Use `iter_replies` in your caller. Your synchronous `ask` receives only the
+`prepared_request` dictionary. Leave it unchanged and return the complete
+Jev response as UTF-8 JSON **bytes**, not a label. Set `allow_raw_text=True`
+only if the callback may see the transcript candidates and context.
 
-This helper builds the four required fields. Read packet lines in binary
-mode (`open(path, "rb")`): hash the exact line **including its final LF**,
-not the whole file or reserialized JSON. Use lowercase hexadecimal.
+Start with an empty `DIR/partial.jsonl` or your latest validated partial
+file. Save new rows separately in a private directory, one at a time:
 
 ```python
-import hashlib
-import json
+import os
+from pathlib import Path
+from jev_mcp.context_capture import iter_replies
 
-def reply_row(line, response):
-    packet = json.loads(line)
-    return json.dumps({
-        "utterance_id": packet["utterance_id"],
-        "arm": packet["arm"],
-        "packet_sha256": hashlib.sha256(line).hexdigest(),
-        "choice_response": response,
-    }) + "\n"
+def capture(ask):
+    work = Path("DIR")
+    rows = iter_replies(
+        work / "moonshine.jsonl", work / "plan.jsonl", work / "partial.jsonl",
+        receipt=Path("KEEP/receipt.json"), ask=ask, allow_raw_text=True,
+    )
+    with (work / "rest.jsonl").open("xb") as out:
+        for row in rows:
+            out.write(row)
+            out.flush()
+            os.fsync(out.fileno())
 ```
+
+Call `capture(ask)` once. Each missing packet yields one LF-terminated
+row. A completed application failure counts as a reply. If transport
+breaks, raise rather than inventing a response. The adapter stops without
+retrying. It reads a snapshot: never run concurrent collectors or restart
+from stale files. Reconcile any uncertain sends and [combine saved rows](#resume-an-interrupted-trial)
+before restarting with the updated recording and a new output path.
+
+**Manual format.** To export the original packets, add
+`--requests DIR/requests.jsonl --allow-raw-text` to preparation. Write one
+reply row per clip and arm (`neutral` and `prior`), in any order, with
+exactly `utterance_id`, `arm`, `packet_sha256` and `choice_response` (the
+response object). Use lowercase SHA-256 hex of the exact corresponding
+packet line, **including its final LF**, not reserialized JSON.
 
 Keep batches small: 16 KiB per reply line, 512 KiB for both arms together.
 After joining observations and replies, the replay must also fit 16 KiB
@@ -98,7 +115,7 @@ replies, one has just one, and one has neither.
 python -B -S examples/paired/context_trial_demo.py --resume
 ```
 
-The demo prints `resume` counts (three missing), then the full `trial`
+The demo uses the same adapter. It prints `resume` counts (three missing), then the full `trial`
 after filling the gaps with scripted replies. To check your own partial
 file offline without references, scoring or sending requests:
 

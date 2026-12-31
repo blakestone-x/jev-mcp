@@ -1,6 +1,7 @@
 """Compare completed Choice replies under two planned contexts on one Moonshine export."""
 
 import json
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import cast
@@ -104,13 +105,29 @@ def _verified_packets(
     return packets
 
 
-def _check_room(raw: bytes, arms: dict[str, bytearray], missing: _Packets) -> None:
+@dataclass
+class ReplyBudget:
+    """Spare bytes after reserving one minimum response for every missing packet."""
+
+    combined: int
+    per_arm: dict[str, int]
+
+    def charge(self, arm: str, compact_response: bytes) -> None:
+        # The same compact UTF-8 object replaces the placeholder in both envelopes.
+        extra = len(compact_response) - len(_canonical(_MIN_FAILURE))
+        if extra > min(self.combined, self.per_arm[arm]):
+            raise ValueError("reply exceeds remaining capture budget")
+        self.combined -= extra
+        self.per_arm[arm] -= extra
+
+
+def _check_room(raw: bytes, arms: dict[str, bytearray], missing: _Packets) -> ReplyBudget:
     """Reject impossible appends. Real replies may need more space than these lower bounds."""
     sizes = {arm: len(data) for arm, data in arms.items()}
     # Separate adjacent rows, including a previously unterminated last row.
     # The final appended reply does not itself need a trailing LF.
-    total = len(raw) + len(missing) - 1
-    if raw and not raw.endswith(b"\n"):
+    total = len(raw) + max(0, len(missing) - 1)
+    if missing and raw and not raw.endswith(b"\n"):
         total += 1
     for packet in missing:
         key, arm = cast(str, packet["utterance_id"]), cast(str, packet["arm"])
@@ -120,9 +137,10 @@ def _check_room(raw: bytes, arms: dict[str, bytearray], missing: _Packets) -> No
                                       allow_raw_text=True))
     if total > 2 * MAX_BYTES or max(sizes.values()) > MAX_BYTES:
         raise ValueError("not enough room to complete the reply file or replay arm")
+    return ReplyBudget(2 * MAX_BYTES - total, {arm: MAX_BYTES - size for arm, size in sizes.items()})
 
 
-def _join_replies(packets: _Packets, replies: Path) -> tuple[dict[str, bytearray], _Packets, int]:
+def _join_replies(packets: _Packets, replies: Path) -> tuple[dict[str, bytearray], _Packets, int, ReplyBudget]:
     """Validate every recorded reply and retain unmatched packets in preparation order."""
     pending = {(packet["utterance_id"], packet["arm"]): packet for packet in packets}
     raw = read_capture_input(replies, "replies", limit=2 * MAX_BYTES)
@@ -154,9 +172,19 @@ def _join_replies(packets: _Packets, replies: Path) -> tuple[dict[str, bytearray
         if cast(dict[str, object], row["choice_response"])["ok"] is False:
             failures += 1
     missing = list(pending.values())
+    return arms, missing, failures, _check_room(raw, arms, missing)
+
+
+def capture_inputs(moonshine: Path, plan: Path, recorded: Path, receipt: Path) -> tuple[_Packets, ReplyBudget]:
+    """Use resume's snapshot checks, reserving the final LF emitted by capture too."""
+    ranked, source = read_saved("moonshine", moonshine)
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], *_plan(plan))
+    _, missing, _, budget = _join_replies(packets, recorded)
     if missing:
-        _check_room(raw, arms, missing)
-    return arms, missing, failures
+        if not budget.combined:
+            raise ValueError("no room for the final reply separator")
+        budget.combined -= 1
+    return missing, budget
 
 
 def resume(
@@ -165,7 +193,7 @@ def resume(
     """Recover only unrecorded packets, without consulting references or scoring."""
     ranked, source = read_saved("moonshine", moonshine)
     packets = _verified_packets(receipt, ranked, source["export_sha256"], *_plan(plan))
-    _, missing, failures = _join_replies(packets, replies)
+    _, missing, failures, _ = _join_replies(packets, replies)
     return {
         "schema": "jev-context-resume/v1",
         "cases": len(ranked),
@@ -185,7 +213,7 @@ def compare_replies(
     ranked, source = read_saved("moonshine", moonshine)
     planned, plan_digest = _plan(plan)
     packets = _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
-    arms, missing, _ = _join_replies(packets, replies)
+    arms, missing, _, _ = _join_replies(packets, replies)
     if missing:
         raise ValueError("expected one reply per case and arm")
     return _score(ranked, planned, references, bytes(arms["neutral"]), bytes(arms["prior"]))
