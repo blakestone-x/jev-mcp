@@ -5,17 +5,38 @@ say “dull,” “cedar,” or “marble.” Both fictional reviewers say none 
 acceptable. Choice abstains; taking the first candidate would be unsafe
 under that rule.
 
-Try all eight cases from the repository root with Python 3.10+. The examples
-use fictional files only. No install, audio, API key, or network is needed.
+## Review offline
 
-## Inspect the blank review
+On GitHub, open [choice-review.html](choice-review.html), choose **Download raw file**,
+then open the saved HTML locally. Select **Try eight examples** for the
+fictional cases or **Open blank packet** for a file generated below.
+
+Give two reviewers the same blank packet to complete independently:
+
+1. Enter a distinct alias under **Reviewer label** (1–32 ASCII letters, digits,
+   dots, underscores or hyphens).
+2. Check all acceptable options, choose **Must hold** if none work, or
+   **Unresolved** if unsure. Skipping a case leaves it unanswered.
+3. After every case has a decision, choose **Download review JSON**. Keep
+   the two files under different names and verify both before closing.
+
+Downloads get distinct filenames without your alias. Check the file before
+leaving: the browser may still warn about unsaved work because the editor
+cannot verify downloads. It only opens blank packets, not completed or
+partial reviews.
+
+## Generate a blank packet
+
+Run from the repository root with Python 3.10+. No packages or API key needed.
+Every candidate must be nonblank for Choice replay.
+Use a new filename in a private location: `>` overwrites existing files.
 
 **The required `--allow-raw-text` flag prints IDs and transcript text to
-standard output.** Keep real inputs, packets, replay context and terminal
-logs private. To see counts only, skip to the next command.
+standard output.** Keep inputs, packets, replay context, terminal
+logs and downloads private. To see counts only, skip to the next command.
 
 ```sh
-python -B -S -m jev_mcp.choice_review --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --allow-raw-text
+python -B -S -m jev_mcp.choice_review --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --allow-raw-text > blank-review.json
 ```
 
 The packet shows the reference (case-folded with whitespace normalized)
@@ -23,26 +44,26 @@ and distinct options sorted by text. It hides
 candidate ranks, scores, replay context and replies. Reviewers can see the
 reference, so this tests text acceptability, not blinded listening or ASR accuracy.
 
-For your own review, give two reviewers separate copies of the same packet.
-Each fills in a distinct nonblank `reviewer` label and edits only these
-fields in every case:
+The editor records each decision as follows:
 
 | `verdict` | `acceptable` |
 | --- | --- |
 | `accept` | One or more distinct exact option strings, e.g. `["find amber valve"]` |
 | `must_hold` | `[]` — no option is acceptable |
-| `unresolved` | `[]` — cannot decide (the default) |
+| `unresolved` | `[]` — cannot decide (choose explicitly) |
 
 Labels are compared ignoring case and surrounding whitespace. They do not
 prove identity or independence. Both reviewers must agree on the same set
 of texts or both require a hold. Any disagreement or unresolved vote makes
 the case unresolved. **A missing case is invalid**, not an abstention.
 
-## Score the supplied reviews
+## Score two reviews
 
-Use [left](review-left.json) and [right](review-right.json) as supplied.
-Scoring adds both reviews and the recorded replies. It forbids `--allow-raw-text`. It prints
-counts only. Each completed packet must be UTF-8 JSON, at most 4 MiB.
+For the counts below, use [left](review-left.json) and [right](review-right.json)
+as supplied. For your own results, replace the paths after `--left` and
+`--right` with the two downloads and use the matching candidates, references
+and replays. Each review must be UTF-8 JSON, at most 4 MiB. Scoring prints
+counts only and forbids `--allow-raw-text`.
 
 ```sh
 python -B -S -m jev_mcp.choice_review --nemo examples/glossary/counterfactual-nemo.jsonl --references examples/glossary/counterfactual-references.jsonl --left examples/glossary/review-left.json --right examples/glossary/review-right.json --replays examples/glossary/recorded-choice-replays.jsonl

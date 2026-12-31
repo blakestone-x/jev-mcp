@@ -1,6 +1,8 @@
 """A review must describe this exact cohort, not just plausible choices."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import cast
 
@@ -21,6 +23,25 @@ def _save(tmp: Path, packet: Packet, reviewer: str) -> Path:
     path = tmp / reviewer
     path.write_text(json.dumps(dict(packet, reviewer=reviewer)), encoding="utf-8")
     return path
+
+
+@pytest.mark.parametrize("text", ["", "   ", " Blue bell "])
+def test_review_refuses_blank_beams_without_trimming_valid_text(tmp_path: Path, text: str) -> None:
+    nemo, refs = tmp_path / "nemo", tmp_path / "refs"
+    refs.write_text('{"utterance_id":"case-01","reference":"red bell"}', encoding="utf-8")
+    row = {"utterance_id": "case-01", "pred_text": "Red bell", "beams": [["Red bell", -1], [text, -2]]}
+    nemo.write_text(json.dumps(row), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-BS", "-m", "jev_mcp.choice_review", "--allow-raw-text",
+         "--nemo", nemo, "--references", refs],
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=10,
+    )
+    if text.strip():
+        assert result.returncode == 0
+        assert json.loads(result.stdout)["cases"][0]["options"] == [text, "Red bell"]
+    else:
+        assert (result.returncode, result.stdout) == (2, b"")
+        assert b"Red bell" not in result.stderr
 
 
 def test_hidden_rank_change_invalidates_both_reviews(tmp_path: Path) -> None:

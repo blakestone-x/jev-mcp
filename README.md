@@ -27,9 +27,10 @@ for the same recorded abstentions.
 All eight actions match, but one case changes picks and two swap reasons for holding.
 Run the three checks offline with Python and a local copy of Decision Delta.
 
-[Score the same eight cases against two fictional reviews](examples/glossary/choice-review.md).
-The first-ranked candidate and recorded Choice each make three accepted picks.
-See why one hold was required, one missed an acceptable answer, and one reply was unavailable.
+[Review the same eight cases yourself](examples/glossary/choice-review.html).
+On GitHub, choose **Download raw file**, open the saved HTML locally and
+select **Try eight examples**. [Score two reviews with the offline CLI](examples/glossary/choice-review.md)
+to see when Choice should hold.
 
 [Inspect the fictional photo-retake comparison](examples/photo-retake/fictional-comparison.html):
 on GitHub, choose **Download raw file**, open the HTML locally, then choose **Inspect event 6**.

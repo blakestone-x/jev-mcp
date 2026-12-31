@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Choice review · Jev speech evidence</title>
+<style>
+:root{--ink:#212a33;--muted:#505a63;--edge:#cbd0d0;--paper:#fffdfa;--navy:#273e7c;--blue:#eaf0fc;--teal:#12554a;--mint:#e3f1eb}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:auto;width:min(65rem,calc(100% - 2rem));background:#f4f2ea;color:var(--ink);font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p,fieldset{margin:0}h1{font:600 clamp(2.6rem,7vw,4.5rem)/1 Georgia,serif;letter-spacing:-.05em;margin:.55rem 0 .8rem}
+h2,legend{font-size:1.13rem;font-weight:700}fieldset,legend{padding:0;border:0;min-width:0}
+.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap}
+.row{justify-content:start}.meta{font:700 .78rem/1.5 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--navy)}
+.mast{padding:1rem 0;border-bottom:1px solid var(--edge)}header{padding:1.5rem 0}
+header p{max-width:48rem}header .row{margin-top:1rem}
+.panel{min-width:0;padding:clamp(1rem,3vw,1.6rem);border:1px solid var(--edge);border-radius:1rem;background:var(--paper)}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(15rem,1fr);align-items:start;gap:1rem}
+#guide{grid-template-columns:repeat(3,1fr)}#guide .meta,aside h2{margin-bottom:.6rem}
+.note,footer{font-size:.92rem;color:var(--muted)}footer{padding:1.3rem 0}
+button,.picker,select,#reviewer{font:650 .95rem system-ui,sans-serif;color:var(--navy);background:var(--paper);border:1px solid var(--navy);border-radius:.5rem;min-height:2.8rem;padding:.58rem .85rem;max-width:100%}
+button,.picker,select,label{cursor:pointer}.picker,.primary{background:var(--navy);color:white}
+button:disabled{color:#626974;background:#f2f3f4;border-color:var(--edge);cursor:default}
+button:enabled:hover,.picker:hover{box-shadow:0 0 0 2px var(--navy)}
+#open{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+:focus-visible,.picker:focus-within{outline:3px solid #9a5612;outline-offset:3px}
+#reference{font:600 clamp(1.35rem,4vw,2rem)/1.24 Georgia,serif;margin:.4rem 0 1.4rem}
+#reference,bdi{white-space:pre-wrap;unicode-bidi:isolate}
+#options{display:grid;gap:.5rem;margin:.8rem 0}
+#options label{display:flex;gap:.7rem;align-items:center;padding:.73rem;border:1px solid var(--edge);border-radius:.5rem}
+#options input{flex:none;width:1.15rem;height:1.15rem;margin:0;accent-color:var(--teal)}
+#options label:has(:checked),[aria-pressed=true],#state{background:var(--mint);color:var(--teal);border-color:var(--teal)}
+#state{padding:.25rem .65rem;border-radius:2rem;font-size:.88rem;font-weight:700}
+#state.pending{background:var(--blue);color:var(--navy)}
+nav{padding-top:1rem;margin-top:1.25rem;border-top:1px solid var(--edge)}
+aside label{display:block;font-weight:650;margin-top:1rem}
+select,#reviewer,#save,progress{display:block;width:100%;margin:.4rem 0}
+progress{accent-color:var(--teal)}#save{margin-top:1.1rem}#caseTitle{scroll-margin-top:1rem}
+#alert:not(:empty){color:#853b29;font-weight:650;margin-bottom:1rem}
+@media(max-width:46rem){.grid,#guide{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="mast bar meta"><span>Jev · Speech evidence</span><span>Offline editor</span></div>
+<header>
+<h1>Which wording works?</h1>
+<p>Compare each option with the reference. Mark every acceptable wording, require a hold, or leave the decision unresolved. You won’t see ranks or model picks.</p>
+<div class="row">
+<label class="picker">Open blank packet<input id="open" type="file" accept=".json,application/json"></label>
+<button id="demo">Try eight examples</button>
+<span class="note">Local JSON · 4 MiB maximum</span>
+</div>
+</header>
+<main>
+<p id="alert" role="alert"></p>
+<noscript>Enable JavaScript to review a local packet.</noscript>
+<section class="grid" id="guide" aria-label="How to review">
+<div class="panel"><h2 class="meta">01 · Compare</h2><p>Use your review rules to judge the text. More than one option can satisfy the same request.</p></div>
+<div class="panel"><h2 class="meta">02 · Decide</h2><p>Require a hold if no option works. Choose unresolved if you can’t tell. Skipping a case does neither.</p></div>
+<div class="panel"><h2 class="meta">03 · Download</h2><p>Review every case independently. Give the second reviewer the same blank packet, not your answers.</p></div>
+</section>
+<div class="grid" id="workspace" hidden>
+<section class="panel" aria-labelledby="caseTitle">
+<div class="bar"><h2 id="caseTitle" tabindex="-1"></h2><span id="state" role="status"></span></div>
+<p class="meta" style="margin-top:1rem">Reference</p>
+<p id="reference" dir="auto"></p>
+<fieldset>
+<legend>Choose all acceptable options</legend>
+<div id="options"></div>
+</fieldset>
+<div class="row">
+<button id="hold" aria-pressed="false">Must hold</button>
+<button id="unresolved" aria-pressed="false">Unresolved</button>
+</div>
+<p class="note" style="margin-top:.6rem">Must hold means no option works. Unresolved means you can’t decide.</p>
+<nav class="bar" aria-label="Cases"><button id="previous">Previous</button><button class="primary" id="next">Next</button></nav>
+</section>
+<aside class="panel">
+<h2 id="source"></h2>
+<p id="count" aria-live="polite"></p>
+<progress id="progress" aria-labelledby="count"></progress>
+<label for="jump">Jump to a case</label>
+<select id="jump"></select>
+<label for="reviewer">Reviewer label</label>
+<input id="reviewer" autocomplete="off" spellcheck="false" required pattern="[A-Za-z0-9._\-]{1,32}" aria-describedby="hint" placeholder="e.g. reviewer-a">
+<p class="note" id="hint">Use 1–32 letters (A–Z, a–z), digits, dots, underscores or hyphens. Use an alias, not a real name. Labels must differ even ignoring case.</p>
+<button id="save" class="primary" disabled>Download review JSON</button>
+<p class="note" id="status" role="status"></p>
+</aside>
+</div>
+</main>
+<footer>Packets and downloads include transcript text. Keep both private. This page sends nothing and does not autosave. Only the command-line scorer compares the two reviews.</footer>
+<script id="example" type="application/json">
+{
+  "schema": "jev-choice-review/v1",
+  "basis": "b06aa9c1797ae2de4c82780cc63a466447760fe45126f04ec720ede1789ea55e",
+  "reviewer": "",
+  "cases": [
+    {
+      "id": "case-01",
+      "reference": "find amber valve",
+      "options": [
+        "find amber valve",
+        "find marble flag",
+        "find quiet valve"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-02",
+      "reference": "check plain gear",
+      "options": [
+        "bury amber valve",
+        "check plain gear"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-03",
+      "reference": "mark juniper vent",
+      "options": [
+        "mark juniper vent",
+        "mark old vent"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-04",
+      "reference": "listen empty floor",
+      "options": [
+        "listen attic floor",
+        "listen empty floor"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-05",
+      "reference": "record silver flag",
+      "options": [
+        "record cedar flag",
+        "record dull flag",
+        "record marble flag"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-06",
+      "reference": "check amber valve",
+      "options": [
+        "check amber valve",
+        "rotate marble flag"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-07",
+      "reference": "find cedar flag",
+      "options": [
+        "find amber valve",
+        "find cedar flag",
+        "find clear flag"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    },
+    {
+      "id": "case-08",
+      "reference": "say juniper vent",
+      "options": [
+        "amber valve cedar flag",
+        "say juniper vent",
+        "say normal vent"
+      ],
+      "verdict": "unresolved",
+      "acceptable": []
+    }
+  ]
+}
+</script>
+<script id="review-contract">
+function reviewCheck(ok) {
+  if (!ok) throw new Error("Invalid or incomplete review.");
+}
+
+function reviewFields(value, keys) {
+  reviewCheck(value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)));
+}
+
+function reviewSize(text) {
+  const limit = 4 * 1024 * 1024;
+  reviewCheck(typeof text === "string" && text.length <= limit && new TextEncoder().encode(text).length <= limit);
+}
+
+// Python sorts by Unicode code point, not by UTF-16 code unit or locale.
+function reviewBefore(a, b) {
+  const left = [...a], right = [...b];
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i].codePointAt(0) < right[i].codePointAt(0);
+  }
+  return left.length < right.length;
+}
+
+function reviewBlank(packet) {
+  reviewFields(packet, ["schema", "basis", "reviewer", "cases"]);
+  reviewCheck(packet.schema === "jev-choice-review/v1" && packet.reviewer === "" &&
+    typeof packet.basis === "string" && /^[0-9a-f]{64}$/.test(packet.basis));
+  reviewCheck(Array.isArray(packet.cases) && packet.cases.length >= 1 && packet.cases.length <= 128);
+  let previous = "";
+  for (const row of packet.cases) {
+    reviewFields(row, ["id", "reference", "options", "verdict", "acceptable"]);
+    reviewCheck(typeof row.id === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(row.id) && row.id > previous);
+    previous = row.id;
+    reviewCheck(row.verdict === "unresolved" && Array.isArray(row.acceptable) && row.acceptable.length === 0);
+    // A 500-character reference can expand during case folding. Choice replay needs nonblank options.
+    reviewCheck(typeof row.reference === "string" && [...row.reference].length <= 1500 &&
+      /^[^\p{C}\p{Z}]+(?: [^\p{C}\p{Z}]+)*$/u.test(row.reference));
+    reviewCheck(Array.isArray(row.options) && row.options.length >= 1 && row.options.length <= 8);
+    for (const [i, text] of row.options.entries()) {
+      reviewCheck(typeof text === "string" && text.trim() && [...text].length <= 240 && /^[ \p{L}\p{M}\p{N}\p{P}\p{S}]*$/u.test(text));
+      if (i) reviewCheck(reviewBefore(row.options[i - 1], text));
+    }
+  }
+}
+
+function parseBlank(text) {
+  reviewSize(text);
+  let packet;
+  try { packet = JSON.parse(text); }
+  catch { throw new Error("Invalid review JSON."); }
+  reviewBlank(packet);
+  // Once the exact shape is known, any extra member separator means JSON.parse
+  // dropped a duplicate key. Ignore colons in strings, including escaped quotes.
+  let fields = 0, quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    if (quoted && text[i] === "\\") i++;
+    else if (text[i] === '"') quoted = !quoted;
+    else if (!quoted && text[i] === ":") fields++;
+  }
+  reviewCheck(fields === 4 + 5 * packet.cases.length);
+  return packet;
+}
+
+function exportReview(packet, reviewer, votes) {
+  reviewBlank(packet);
+  reviewCheck(typeof reviewer === "string" && /^[A-Za-z0-9._-]{1,32}$/.test(reviewer));
+  reviewCheck(Array.isArray(votes) && votes.length === packet.cases.length);
+  const cases = packet.cases.map((row, i) => {
+    reviewFields(votes[i], ["verdict", "acceptable"]);
+    const {verdict, acceptable} = votes[i];
+    reviewCheck(Array.isArray(acceptable) && acceptable.length <= row.options.length);
+    if (verdict === "accept") {
+      reviewCheck(acceptable.length > 0 && new Set(acceptable).size === acceptable.length);
+      for (const text of acceptable) reviewCheck(row.options.includes(text));
+    } else {
+      reviewCheck((verdict === "must_hold" || verdict === "unresolved") && acceptable.length === 0);
+    }
+    return {...row, verdict, acceptable};
+  });
+  const result = JSON.stringify({...packet, reviewer, cases}, null, 2) + "\n";
+  reviewSize(result);
+  return result;
+}
+</script>
+<script>
+"use strict";
+(() => {
+  const el = id => document.getElementById(id);
+  const reviewer = el("reviewer"), jump = el("jump"), options = el("options");
+  let packet, votes, index, dirty = false;
+
+  function label(vote) {
+    if (!vote) return "Untouched";
+    if (vote.verdict === "accept") return vote.acceptable.length + " accepted";
+    return vote.verdict === "must_hold" ? "Must hold" : "Unresolved";
+  }
+
+  function progress() {
+    const done = votes.filter(Boolean).length;
+    el("progress").value = done;
+    el("count").textContent = done + " of " + votes.length + " reviewed";
+    const remaining = done !== votes.length;
+    el("save").disabled = remaining || !reviewer.validity.valid;
+    el("status").textContent = remaining ? "Review each untouched case before downloading." :
+      !reviewer.validity.valid ? "Enter a valid reviewer label to finish." : "Ready to download.";
+  }
+
+  function refresh() {
+    const vote = votes[index];
+    el("state").textContent = label(vote);
+    el("state").classList.toggle("pending", !vote);
+    jump.options[index].textContent = packet.cases[index].id + " · " + label(vote);
+    el("hold").setAttribute("aria-pressed", String(vote?.verdict === "must_hold"));
+    el("unresolved").setAttribute("aria-pressed", String(vote?.verdict === "unresolved"));
+    [...options.querySelectorAll("input")].forEach((box, i) => {
+      box.checked = !!vote?.acceptable.includes(packet.cases[index].options[i]);
+    });
+  }
+
+  function show(i) {
+    index = jump.selectedIndex = i;
+    const row = packet.cases[i];
+    el("caseTitle").textContent = (i + 1) + " / " + votes.length + " · " + row.id;
+    el("reference").textContent = row.reference;
+    options.replaceChildren();
+    for (const text of row.options) {
+      const item = document.createElement("label"), box = document.createElement("input");
+      box.type = "checkbox";
+      const wording = document.createElement("bdi");
+      wording.textContent = text;
+      item.append(box, wording);
+      if (text.trim() !== text || text.includes("  ")) {
+        const hint = document.createElement("span");
+        hint.className = "note";
+        hint.textContent = "Spaces marked: " + text.replaceAll(" ", "·");
+        item.append(hint);
+      }
+      options.append(item);
+    }
+    el("previous").disabled = i === 0;
+    el("next").disabled = i === votes.length - 1;
+    refresh();
+    progress();
+    el("caseTitle").focus();
+  }
+
+  function edit() {
+    dirty = true;
+    el("alert").textContent = "";
+  }
+
+  function vote(verdict, acceptable = []) {
+    votes[index] = verdict ? {verdict, acceptable} : null;
+    edit();
+    refresh();
+    progress();
+  }
+  options.onchange = () => {
+    const boxes = options.querySelectorAll("input");
+    const accepted = packet.cases[index].options.filter((_, i) => boxes[i].checked);
+    vote(accepted.length ? "accept" : null, accepted);
+  };
+  el("hold").onclick = () => vote("must_hold");
+  el("unresolved").onclick = () => vote("unresolved");
+  reviewer.oninput = () => { edit(); progress(); };
+  jump.onchange = () => show(jump.selectedIndex);
+  el("previous").onclick = () => show(index - 1);
+  el("next").onclick = () => show(index + 1);
+
+  function load(text, source) {
+    const nextPacket = parseBlank(text);
+    if (dirty && !confirm("Replace this review? Check any requested download first. Unsaved edits will be lost.")) return;
+    packet = nextPacket;
+    dirty = false;
+    votes = Array(packet.cases.length).fill(null);
+    reviewer.value = "";
+    el("alert").textContent = "";
+    el("source").textContent = source;
+    el("progress").max = votes.length;
+    jump.replaceChildren(...packet.cases.map(row => new Option(row.id + " · Untouched")));
+    el("guide").hidden = true;
+    el("workspace").hidden = false;
+    show(0);
+  }
+  el("demo").onclick = () => load(el("example").textContent, "Fictional examples");
+  el("open").onchange = async event => {
+    const input = event.target, file = input.files[0];
+    if (!file) return;
+    input.value = "";
+    input.disabled = el("demo").disabled = true;
+    try {
+      if (file.size > 4 * 1024 * 1024) throw new Error();
+      load(new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer()), "Local packet");
+    } catch {
+      el("alert").textContent = "Could not open the packet. Choose an unedited blank UTF-8 JSON packet up to 4 MiB.";
+    } finally {
+      input.disabled = el("demo").disabled = false;
+    }
+  };
+  window.addEventListener("beforeunload", event => {
+    if (dirty) { event.preventDefault(); event.returnValue = true; }
+  });
+  el("save").onclick = () => {
+    try {
+      const json = exportReview(packet, reviewer.value, votes);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([json], {type:"application/json"}));
+      // Avoid naming a reviewer or overwriting the other copy in a shared folder.
+      link.download = "choice-review-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      // A request is not a receipt. Keep the discard warning active.
+      el("alert").textContent = "";
+      el("status").textContent = "Download requested. Check your file before closing this page.";
+    } catch {
+      el("status").textContent = "Could not export. Check your reviewer label and the 4 MiB packet limit.";
+    }
+  };
+})();
+</script>
+</body>
+</html>

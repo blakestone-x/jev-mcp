@@ -20,6 +20,8 @@ def make_packet(ranked: list[tuple[str, list[str]]], refs: dict[str, tuple[str, 
         raise ValueError("review requires the exact reference cohort with unique IDs")
     if any(not 2 <= len(texts) <= 8 for _, texts in ranked):
         raise ValueError("review requires 2 to 8 saved candidates per case")
+    if any(not text.strip() for _, texts in ranked for text in texts):
+        raise ValueError("review requires nonblank Choice candidates")
     if not all(refs.values()):
         raise ValueError("review requires nonempty references")
 
