@@ -20,6 +20,10 @@ one fictional change helps, one hurts, and one ties, even though the total
 error count is unchanged. The CLI examples use Python alone and the report
 viewers open locally. No API key, model, audio or provider calls are needed.
 
+[Which non-speech clip started producing text?](examples/nonspeech/README.md)
+Both runs emit four words across two clips, but one newly quiet clip hides
+a regression on another. Catch the change offline with Decision Delta.
+
 [Compare two explicit fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention)
 for the same recorded abstentions.
 
