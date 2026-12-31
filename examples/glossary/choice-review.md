@@ -69,7 +69,7 @@ not an accuracy estimate.
 For the counts below, use [left](review-left.json) and [right](review-right.json)
 as supplied. For your own results, replace the paths after `--left` and
 `--right` with the two downloads and use the matching candidates, references
-and replays. Each review must be UTF-8 JSON, at most 4 MiB. Scoring prints
+and replays. Each review must be UTF-8 JSON, at most 4 MiB. Default scoring prints
 counts only and forbids `--allow-raw-text`.
 
 ```sh
@@ -105,3 +105,61 @@ missing or duplicate IDs, edited options, or a stale packet. The `basis`
 binds case IDs, ordered candidate texts and normalized references, **not**
 scores, replies or replay context. If ranks change, regenerate both reviews even if the sorted
 options look identical. Check the replay context separately.
+
+## Did every reviewed case reach the report?
+
+Freeze the expected cases **before** scoring. `--inventory` uses both
+reviews and refuses `--replays`. Review and retain this list separately;
+never derive it from the XML or regenerate it to fit a run.
+
+From the Jev repository root, use a POSIX shell with a trusted sibling
+checkout of [Test Receipt](https://github.com/blakestone-x/test-receipt/tree/649505deee18b133505597352793ff4b781dbd29).
+The revision below is fictional. For real runs, record the full tested
+revision and actual runner exit. At verification, obtain the target revision
+independently, never from the receipt.
+
+```sh
+(
+  set -e
+  d=examples/glossary
+  out=$(mktemp -d)
+  echo "Private files: $out"
+  review() {
+    python -B -S -m jev_mcp.choice_review --nemo "$d/counterfactual-nemo.jsonl" \
+      --references "$d/counterfactual-references.jsonl" \
+      --left "$d/review-left.json" --right "$d/review-right.json" "$@"
+  }
+  review --inventory > "$out/expected.json"
+
+  runner=0
+  review --junit --replays "$d/recorded-choice-replays.jsonl" > "$out/report.xml" || runner=$?
+  [ "$runner" -le 1 ] || exit "$runner"
+  receipt() {
+    python -B -S ../test-receipt/test_receipt.py "$@" "$out/receipt.json" "$out/report.xml" \
+      --expected "$out/expected.json" --runner-exit "$runner"
+  }
+  created=0
+  receipt create --revision aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa || created=$?
+  [ "$created" -le 1 ] || exit "$created"
+  receipt verify --json --revision aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+```
+
+Expect `BLOCK` on creation and `verified_block` on verification (both exit 1).
+A verification mismatch also exits 1 but prints no JSON. All eight cases
+are present in the example, but only four pass.
+`--junit` scores recorded Choice, not rank 1. Accepted picks and required
+holds pass. Wrong, unsafe and missed picks fail. An unavailable reply is
+an error; an unresolved review is skipped. Any non-pass exits **1**, all
+passes exit **0**, and invalid input exits **2** without a report.
+
+The `jev-choice` suite numbers slots in sorted case-ID order. Its
+`review-<digest>` class binds the packet basis and reconciled verdicts.
+The inventory and XML omit raw labels and transcripts but are not anonymous:
+slots can be linked back to cases. Keep both private. The digest does not
+authenticate the inputs.
+
+**Coverage is not comparability.** Changed replay context or scores can
+still match the same inventory. For like-for-like reply comparisons, use
+[`choice_ab`](counterfactual.md#compare-two-recorded-reply-sets). If the
+reviewers’ agreed verdicts change, freeze a new inventory.

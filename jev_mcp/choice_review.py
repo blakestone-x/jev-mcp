@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Literal, get_args
 
+from . import _review_junit
 from ._choice_review import MAX_REVIEW_BYTES, make_packet, reconcile
 from .choice_capture import PrivateArguments, require_raw_approval
 from .choice_compare import read_replay_evidence
@@ -31,6 +32,13 @@ def _outcome(acceptable: tuple[str, ...] | None, pick: str | None, *, unavailabl
     return "accepted_pick" if pick in acceptable else "wrong_pick"
 
 
+def _choice_outcome(acceptable: tuple[str, ...] | None, candidates: list[str], decision: Decision) -> Outcome:
+    # Replay validation binds canonical h1..h8 IDs to this exact candidate order.
+    selected = decision["selected_id"]
+    pick = candidates[int(selected[1:]) - 1] if selected is not None else None
+    return _outcome(acceptable, pick, unavailable=decision["reason"] == "invalid_choice")
+
+
 def _report(
     ranked: list[tuple[str, list[str]]],
     reviews: dict[str, tuple[str, ...] | None],
@@ -46,12 +54,9 @@ def _report(
         acceptable = reviews[key]
         before = _outcome(acceptable, candidates[0])
         decision = decisions[key]
-        selected, reason = decision["selected_id"], decision["reason"]
-        # Replay validation binds canonical h1..h8 IDs to this exact candidate order.
-        pick = candidates[int(selected[1:]) - 1] if selected is not None else None
-        if pick is None:
-            holds[reason] += 1
-        after = _outcome(acceptable, pick, unavailable=reason == "invalid_choice")
+        if decision["selected_id"] is None:
+            holds[decision["reason"]] += 1
+        after = _choice_outcome(acceptable, candidates, decision)
         rank1[before] += 1
         choice[after] += 1
         pairs[before, after] += 1
@@ -73,15 +78,21 @@ def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
     parser.add_argument("--nemo", required=True, type=Path, help="saved NeMo beam JSONL")
     parser.add_argument("--references", required=True, type=Path, help="reviewed reference JSONL")
-    parser.add_argument("--allow-raw-text", action="store_true", help="print a blank packet containing raw text")
-    scoring = parser.add_argument_group("counts-only scoring (requires all three files instead of --allow-raw-text)")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--allow-raw-text", action="store_true", help="print a blank packet containing raw text")
+    modes.add_argument("--inventory", action="store_true", help="print Test Receipt inventory without replays")
+    modes.add_argument("--junit", action="store_true", help="print Choice JUnit XML; exit 1 unless all tests pass")
+    modes.add_argument("--markdown", action="store_true", help="show paired outcomes in Markdown instead of JSON")
+    scoring = parser.add_argument_group("review inputs (both packets required except for blank export)")
     scoring.add_argument("--left", type=Path, help="first completed review packet")
     scoring.add_argument("--right", type=Path, help="second completed review packet")
-    scoring.add_argument("--replays", type=Path, help="recorded Choice JSONL")
-    scoring.add_argument("--markdown", action="store_true", help="show paired outcomes in Markdown instead of JSON")
+    scoring.add_argument("--replays", type=Path, help="recorded Choice JSONL, required only for scoring")
     args = parser.parse_args()
     inputs = (args.left, args.right, args.replays)
-    if any(inputs) or args.markdown:
+    if args.inventory:
+        if not args.left or not args.right or args.replays is not None:
+            parser.error("inventory requires both reviews without replays")
+    elif any(inputs) or args.markdown or args.junit:
         if not all(inputs) or args.allow_raw_text:
             parser.error("scoring requires both reviews and replays without --allow-raw-text")
     else:
@@ -91,19 +102,35 @@ def main() -> int:
             print(f"jev-choice-review: {exc}", file=sys.stderr)
             return 2
 
+    status = 0
     stage = "candidate export"
     try:
         ranked, _ = read_saved("nemo", args.nemo)
         stage = "references"
         refs, _ = read_reviewed_references(args.references)
         stage = "review cohort"
-        result: dict[str, object] | str = make_packet(ranked, refs)
-        if args.replays is not None:
+        packet = make_packet(ranked, refs)
+        result: dict[str, object] | str
+        if args.allow_raw_text:
+            result = packet
+        else:
             stage = "review packets"
-            reviews = reconcile(result, args.left, args.right)
-            stage = "Choice replays"
-            replay = read_replay_evidence(args.replays, ranked)
-            result = _report(ranked, reviews, replay.decisions, markdown=args.markdown)
+            reviews = reconcile(packet, args.left, args.right)
+            basis = packet["basis"]
+            if not isinstance(basis, str):
+                raise ValueError("invalid packet basis")
+            if args.replays is None:
+                result = _review_junit.inventory(basis, reviews)
+            else:
+                stage = "Choice replays"
+                decisions = read_replay_evidence(args.replays, ranked).decisions
+                if args.junit:
+                    outcomes: dict[str, str] = {
+                        key: _choice_outcome(reviews[key], candidates, decisions[key]) for key, candidates in ranked
+                    }
+                    result, status = _review_junit.render(basis, reviews, outcomes)
+                else:
+                    result = _report(ranked, reviews, decisions, markdown=args.markdown)
     except (OSError, ValueError, RecursionError):
         print(f"jev-choice-review: invalid or unreadable {stage}", file=sys.stderr)
         return 2
@@ -113,7 +140,7 @@ def main() -> int:
         print("jev-choice-review: output exceeds the 4 MiB review limit", file=sys.stderr)
         return 2
     sys.stdout.buffer.write(output)
-    return 0
+    return status
 
 
 if __name__ == "__main__":
