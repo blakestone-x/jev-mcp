@@ -844,3 +844,8 @@ evidence. Inspect the text-free scope receipt or prepare an opt-in
 local Jev Choice. Nothing is called or routed. To compare them in a
 browser, download the [standalone evidence page](examples/transfer-continuity/fictional-evidence.html)
 as a raw file and open it locally.
+
+## Check a rollout claim against a handoff
+
+[Replay a fictional rollout](examples/handoff-claims/README.md) to see why
+a receipt for 5% of staging traffic cannot confirm 5% in production.

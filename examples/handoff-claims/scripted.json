@@ -1,0 +1,40 @@
+{
+  "request": {
+    "state": "The rollout is live for 5% of production traffic.",
+    "questions": {
+      "draft_claim": {
+        "type": "choice",
+        "instructions": "Identify the scope and percentage claimed, not whether it happened. Abstain if the draft names zero or multiple claims, is unclear or has no exact match.",
+        "criteria": {
+          "production_10": "10% of production traffic",
+          "staging_5": "5% of staging traffic",
+          "production_5": "5% of production traffic",
+          "abstain": "No single unambiguous match."
+        }
+      }
+    }
+  },
+  "reply": {
+    "ok": true,
+    "model": "fictional-recording",
+    "answers": {
+      "draft_claim": {
+        "type": "choice",
+        "choice": "production_5",
+        "confidence": 0.9,
+        "probabilities": {
+          "production_10": 0.02,
+          "staging_5": 0.03,
+          "production_5": 0.9,
+          "abstain": 0.05
+        }
+      }
+    },
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "est_cost_usd": 0
+    },
+    "latency_ms": 0
+  }
+}
