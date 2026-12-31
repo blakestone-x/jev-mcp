@@ -89,6 +89,55 @@ Keep batches small: 16 KiB per reply line, 512 KiB for both arms together.
 After joining observations and replies, the replay must also fit 16 KiB
 per row and 256 KiB per arm.
 
+### Resume an interrupted trial
+
+Try an interruption after **three of six replies**: one clip has both
+replies, one has just one, and one has neither.
+
+```sh
+python -B -S examples/paired/context_trial_demo.py --resume
+```
+
+The demo prints `resume` counts (three missing), then the full `trial`
+after filling the gaps with scripted replies. To check your own partial
+file offline without references, scoring or sending requests:
+
+```sh
+python -B -S -m jev_mcp.context_resume --moonshine DIR/moonshine.jsonl --plan DIR/plan.jsonl \
+  --replies DIR/partial.jsonl --receipt KEEP/receipt.json
+```
+
+Only counts go to stdout. **Missing means no recorded reply, not necessarily
+never sent.** Check your records before retrying. A valid application
+failure counts as recorded. Invalid or duplicate rows stop the check.
+
+Resume rejects a partial file if appending even the shortest remaining
+replies would exceed 512 KiB total or 256 KiB of replay per arm. Passing
+this check does not guarantee that actual replies will fit.
+
+To export just the missing request packets, append
+`--missing DIR/missing.jsonl --allow-raw-text`. This creates a new private
+file with the exact packet lines, empty if complete. It never overwrites.
+
+Save only the additional **replies** in `DIR/rest.jsonl`. In your private
+directory, combine them into a new file without joining two rows if the
+first file lacks a final newline:
+
+```sh
+python -B -S - <<'PYTHON'
+from pathlib import Path
+first = Path("DIR/partial.jsonl").read_bytes()
+rest = Path("DIR/rest.jsonl").read_bytes()
+with Path("DIR/replies.jsonl").open("xb") as out:
+    out.write(first)
+    if first and rest and not first.endswith(b"\n"):
+        out.write(b"\n")
+    out.write(rest)
+PYTHON
+```
+
+Recheck with `--replies DIR/replies.jsonl`. Score only when `missing` is zero.
+
 ### Check the receipt when scoring
 
 ```sh

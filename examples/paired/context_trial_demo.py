@@ -1,9 +1,11 @@
 """Replay fictional Moonshine candidates and scripted Choices. No decoder or provider runs."""
 
+import argparse
 import json
 import subprocess
 import sys
 from hashlib import sha256
+from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -48,10 +50,10 @@ def scripted_reply(key: str, arm: str) -> dict[str, object]:
     return {"ok": True, "answers": {"context_fit": answer}}
 
 
-def write_replies(packets: Path, replies: Path) -> None:
+def write_replies(packets: Path, replies: Path, *, limit: int | None = None) -> None:
     # Read in binary mode: the packet digest includes the original trailing LF.
     with packets.open("rb") as source, replies.open("xb") as output:
-        for line in source:
+        for line in islice(source, limit):
             packet = json.loads(line)
             key, arm = packet["utterance_id"], packet["arm"]
             row = {"utterance_id": key, "arm": arm, "packet_sha256": sha256(line).hexdigest(),
@@ -78,14 +80,29 @@ def fixtures(directory: Path) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--resume", action="store_true", help="stop after three replies, then finish the missing ones")
+    args = parser.parse_args()
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
             replies = directory / "replies.jsonl"
-            write_replies(prepare(directory), replies)
-            report = run("context_trial", "--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
-                         "--references", HERE / "references.jsonl", "--replies", replies,
-                         "--receipt", directory / "receipt.json")
+            packets = prepare(directory)
+            trial = ("--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
+                     "--receipt", directory / "receipt.json")
+            if args.resume:
+                # Each case has two consecutive packets: one pair done, one half done, one untouched.
+                partial, missing, rest = (directory / f"{name}.jsonl" for name in ("partial", "missing", "rest"))
+                write_replies(packets, partial, limit=3)
+                counts = run("context_resume", *trial, "--replies", partial, "--missing", missing, "--allow-raw-text")
+                write_replies(missing, rest)
+                replies.write_bytes(partial.read_bytes() + rest.read_bytes())
+            else:
+                write_replies(packets, replies)
+            report = run("context_trial", *trial, "--references", HERE / "references.jsonl", "--replies", replies)
+            if args.resume:
+                print(json.dumps({"resume": json.loads(counts), "trial": json.loads(report)}, indent=2))
+                return
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         sys.exit("Could not replay the fictional context trial.")
     sys.stdout.buffer.write(report)

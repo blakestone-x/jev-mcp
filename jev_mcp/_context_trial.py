@@ -17,6 +17,7 @@ from .nbest import SCHEMA, Observation
 from .nbest_eval import wer
 
 NEUTRAL_CONTEXT = "No prior context."
+_MIN_FAILURE = {"ok": False, "error": "x"}  # Byte budgeting only; never recorded.
 _Plan = dict[str, tuple[str, list[int]]]
 _Packets = list[dict[str, object]]
 
@@ -74,7 +75,7 @@ def _prepare(
                 raise ValueError("prepared request exceeds 16 KiB")
             # Size only: the shortest completed failure sets a lower bound per arm.
             # No response is exported, and actual replies can still exceed the limit.
-            minimum_bytes[arm] += len(pack_replay(key, raw, b'{"ok":false,"error":"x"}', allow_raw_text=True))
+            minimum_bytes[arm] += len(pack_replay(key, raw, _canonical(_MIN_FAILURE), allow_raw_text=True))
             if minimum_bytes[arm] > MAX_BYTES:
                 raise ValueError("minimum completed replay exceeds 256 KiB for one arm")
             packets.append({"utterance_id": key, "arm": arm, "observation": observation, "prepared_request": request})
@@ -103,22 +104,36 @@ def _verified_packets(
     return packets
 
 
-def compare_replies(
-    moonshine: Path, plan: Path, references: Path, replies: Path, *, receipt: Path,
-) -> dict[str, object]:
-    """Join completed replies to the frozen packet lines without writing replay archives."""
-    ranked, source = read_saved("moonshine", moonshine)
-    planned, plan_digest = _plan(plan)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
+def _check_room(raw: bytes, arms: dict[str, bytearray], missing: _Packets) -> None:
+    """Reject impossible appends. Real replies may need more space than these lower bounds."""
+    sizes = {arm: len(data) for arm, data in arms.items()}
+    # Separate adjacent rows, including a previously unterminated last row.
+    # The final appended reply does not itself need a trailing LF.
+    total = len(raw) + len(missing) - 1
+    if raw and not raw.endswith(b"\n"):
+        total += 1
+    for packet in missing:
+        key, arm = cast(str, packet["utterance_id"]), cast(str, packet["arm"])
+        envelope = {"utterance_id": key, "arm": arm, "packet_sha256": "0" * 64, "choice_response": _MIN_FAILURE}
+        total += len(_canonical(envelope))
+        sizes[arm] += len(pack_replay(key, _canonical(packet["observation"]), _canonical(_MIN_FAILURE),
+                                      allow_raw_text=True))
+    if total > 2 * MAX_BYTES or max(sizes.values()) > MAX_BYTES:
+        raise ValueError("not enough room to complete the reply file or replay arm")
+
+
+def _join_replies(packets: _Packets, replies: Path) -> tuple[dict[str, bytearray], _Packets, int]:
+    """Validate every recorded reply and retain unmatched packets in preparation order."""
     pending = {(packet["utterance_id"], packet["arm"]): packet for packet in packets}
     raw = read_capture_input(replies, "replies", limit=2 * MAX_BYTES)
     if len(raw) > 2 * MAX_BYTES:
         raise ValueError("replies exceed 512 KiB")
-    lines = raw.removesuffix(b"\n").split(b"\n", len(pending))
-    if len(lines) != len(pending):
-        raise ValueError("expected one reply per case and arm")
+    lines = raw.removesuffix(b"\n").split(b"\n", len(pending)) if raw else []
+    if len(lines) > len(pending):
+        raise ValueError("too many replies")
 
     arms = {"neutral": bytearray(), "prior": bytearray()}
+    failures = 0
     for line in lines:
         row = exact_object(parse_document(line, "reply"), {"utterance_id", "arm", "packet_sha256", "choice_response"},
                            "context reply")
@@ -135,6 +150,44 @@ def compare_replies(
         if len(arms[arm]) + len(packed) > MAX_BYTES:
             raise ValueError("completed replay exceeds 256 KiB for one arm")
         arms[arm].extend(packed)
+        # pack_replay requires a completed failure, never a bare {"ok": false}.
+        if cast(dict[str, object], row["choice_response"])["ok"] is False:
+            failures += 1
+    missing = list(pending.values())
+    if missing:
+        _check_room(raw, arms, missing)
+    return arms, missing, failures
+
+
+def resume(
+    moonshine: Path, plan: Path, replies: Path, *, receipt: Path,
+) -> tuple[dict[str, object], bytes]:
+    """Recover only unrecorded packets, without consulting references or scoring."""
+    ranked, source = read_saved("moonshine", moonshine)
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], *_plan(plan))
+    _, missing, failures = _join_replies(packets, replies)
+    return {
+        "schema": "jev-context-resume/v1",
+        "cases": len(ranked),
+        "complete_pairs": len(ranked) - len({row["utterance_id"] for row in missing}),
+        "recorded": len(packets) - len(missing),
+        "recorded_failures": failures,
+        "missing": len(missing),
+        "missing_neutral": sum(row["arm"] == "neutral" for row in missing),
+        "missing_prior": sum(row["arm"] == "prior" for row in missing),
+    }, encode_packets(missing)
+
+
+def compare_replies(
+    moonshine: Path, plan: Path, references: Path, replies: Path, *, receipt: Path,
+) -> dict[str, object]:
+    """Join completed replies to the frozen packet lines without writing replay archives."""
+    ranked, source = read_saved("moonshine", moonshine)
+    planned, plan_digest = _plan(plan)
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
+    arms, missing, _ = _join_replies(packets, replies)
+    if missing:
+        raise ValueError("expected one reply per case and arm")
     return _score(ranked, planned, references, bytes(arms["neutral"]), bytes(arms["prior"]))
 
 
