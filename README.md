@@ -23,6 +23,10 @@ viewers open locally. No API key, model, audio or provider calls are needed.
 [Compare two explicit fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention)
 for the same recorded abstentions.
 
+[Review eight fictional decisions with Decision Delta](examples/glossary/counterfactual.md#catch-a-different-pick-behind-the-same-override).
+All eight actions match, but one case changes picks and two swap reasons for holding.
+Run the three checks offline with Python and a local copy of Decision Delta.
+
 [Inspect the fictional photo-retake comparison](examples/photo-retake/fictional-comparison.html):
 on GitHub, choose **Download raw file**, open the HTML locally, then choose **Inspect event 6**.
 See how a late ‘usable’ reply for an old attempt would clear its replacement in a slot-only baseline

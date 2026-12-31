@@ -287,61 +287,43 @@ would generalize. Neither CLI runs a model or approves a release.
 
 ### Catch a different pick behind the same override
 
-For a single comparison, use `--decision-delta-pair` instead of exporting
-each arm separately. One invocation validates both arms and writes one
-JSONL row per case: `id`, `baseline` (A) and `candidate` (B). Pick the
-label you want to gate:
+Can every action stay the same while the decisions change? Try this
+standalone example with Python 3.10+. Put the pinned
+[Decision Delta checkout](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1)
+beside `jev-mcp` as `decision-delta`. From the `jev-mcp` root, run:
 
-- `action`: the same `keep_acoustic`, `override_acoustic` or `hold` as
-  `--decision-delta-arm`.
-- `candidate`: the selected rank ID (`h1` through `h8`) or `hold`.
-- `reason`: the local decision reason. Where action and candidate both
-  say `hold`, this can distinguish `context_abstains` from `invalid_choice`.
-  A legacy missing reply and a completed application failure both yield
-  `invalid_choice`; use `--reply-coverage` separately for their counts.
-
-From the Jev repo root with [Decision Delta](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1)
-checked out at `../decision-delta`, try the first two modes in Bash. Keep the
-inputs fixed across runs. This creates a temporary B with only case-01's
-recorded pick and its two probabilities swapped.
-
-```bash
-(
-  set -eu
-  g=examples/glossary
-  out="$(mktemp -d)"
-  python -B -S - "$g/recorded-choice-replays.jsonl" "$out/b.jsonl" <<'PY'
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as source, open(sys.argv[2], "x", encoding="utf-8") as target:
-    for line in source:
-        row = json.loads(line)
-        if row["utterance_id"] == "case-01":
-            answer = row["choice_response"]["answers"]["context_fit"]
-            answer["choice"] = "h3"
-            p = answer["probabilities"]
-            p["h2"], p["h3"] = p["h3"], p["h2"]
-            line = json.dumps(row) + "\n"
-        target.write(line)
-PY
-  for mode in action candidate; do
-    python -B -S -m jev_mcp.choice_ab --nemo "$g/counterfactual-nemo.jsonl" \
-      --references "$g/counterfactual-references.jsonl" --glossary "$g/counterfactual-matched.json" \
-      --a-replays "$g/recorded-choice-replays.jsonl" --b-replays "$out/b.jsonl" \
-      --decision-delta-pair "$mode" > "$out/$mode.jsonl"
-    python -B -S ../decision-delta/decision_delta.py --paired "$out/$mode.jsonl" \
-      --max-changed 0 --counts-only --json
-  done
-)
+```sh
+python -B -S examples/glossary/paired_review.py --decision-delta ../decision-delta/decision_delta.py
 ```
 
-**Action passes (exit 0):** all eight labels match because case-01 still
-overrides the acoustic pick. **Candidate fails (exit 1, intentional):**
-`h2` → `h3` exceeds the zero-change budget. Seven labels match.
+No earlier steps, packages or provider calls are needed. The script
+uses the fictional replies as A. For B it changes case-01's pick and
+swaps the corresponding probabilities, then exchanges the recorded
+replies for case-05 and case-08. The observations stay fixed.
 
-Ranks refer to the fixed candidate list, not transcript identity or
-correctness. The two sides share
-IDs by construction; use an independently reviewed `--cases` list in
-Decision Delta to catch shared omissions. Paired files contain IDs even
-with counts-only reporting. Keep them private. Neither gate releases work.
+| What Decision Delta checks | Changed | Expected gate | Why |
+| --- | ---: | --- | --- |
+| Action | 0 of 8 | PASS | Case-01 still overrides the acoustic pick. Cases 05 and 08 still hold. |
+| Candidate | 1 of 8 | BLOCK | Case-01 switches from `h2` to `h3`. |
+| Reason | 2 of 8 | BLOCK | Case-05 goes from `context_abstains` to `invalid_choice`; case-08 does the reverse. The totals hide the swap. |
+
+**What all three checks miss:** both arms pick “listen attic floor” on
+case-04. The reference says “listen empty floor.” No label changes on that
+case, so only the [reference comparison](#replay-a-recorded-choice-on-the-same-cohort)
+shows the mistake.
+
+Both blocks are intentional: each gate allows **zero** changed labels.
+The demo exits **0** when all three checks run, not when every gate passes.
+Setup or tool errors exit **2**.
+
+Each `choice_ab --decision-delta-pair` mode (`action`, `candidate`, `reason`)
+validates both arms and emits one JSONL row per case with `id`, `baseline`
+(A) and `candidate` (B). Decision Delta checks an independent eight-ID
+list with `--cases` because a paired file alone cannot reveal a case
+missing from both arms. Keep inputs fixed across modes.
+
+Candidate labels are ranks (`h1` through `h8`) or `hold`, not transcript
+identities or accuracy judgments. A legacy missing reply and a completed
+application failure both yield `invalid_choice`; use `--reply-coverage`
+for separate counts. Paired files contain IDs even with counts-only
+reporting. Keep real exports private. No gate approves a release.
