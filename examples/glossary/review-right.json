@@ -1,0 +1,63 @@
+{
+  "schema": "jev-choice-review/v1",
+  "basis": "b06aa9c1797ae2de4c82780cc63a466447760fe45126f04ec720ede1789ea55e",
+  "reviewer": "fictional-right",
+  "cases": [
+    {
+      "id": "case-01",
+      "reference": "find amber valve",
+      "options": ["find amber valve", "find marble flag", "find quiet valve"],
+      "verdict": "accept",
+      "acceptable": ["find amber valve"]
+    },
+    {
+      "id": "case-02",
+      "reference": "check plain gear",
+      "options": ["bury amber valve", "check plain gear"],
+      "verdict": "accept",
+      "acceptable": ["check plain gear"]
+    },
+    {
+      "id": "case-03",
+      "reference": "mark juniper vent",
+      "options": ["mark juniper vent", "mark old vent"],
+      "verdict": "accept",
+      "acceptable": ["mark juniper vent"]
+    },
+    {
+      "id": "case-04",
+      "reference": "listen empty floor",
+      "options": ["listen attic floor", "listen empty floor"],
+      "verdict": "accept",
+      "acceptable": ["listen empty floor"]
+    },
+    {
+      "id": "case-05",
+      "reference": "record silver flag",
+      "options": ["record cedar flag", "record dull flag", "record marble flag"],
+      "verdict": "must_hold",
+      "acceptable": []
+    },
+    {
+      "id": "case-06",
+      "reference": "check amber valve",
+      "options": ["check amber valve", "rotate marble flag"],
+      "verdict": "accept",
+      "acceptable": ["check amber valve"]
+    },
+    {
+      "id": "case-07",
+      "reference": "find cedar flag",
+      "options": ["find amber valve", "find cedar flag", "find clear flag"],
+      "verdict": "must_hold",
+      "acceptable": []
+    },
+    {
+      "id": "case-08",
+      "reference": "say juniper vent",
+      "options": ["amber valve cedar flag", "say juniper vent", "say normal vent"],
+      "verdict": "accept",
+      "acceptable": ["say juniper vent"]
+    }
+  ]
+}
