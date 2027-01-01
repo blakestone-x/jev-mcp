@@ -1,8 +1,19 @@
 """A self-contained, counts-only view of an already scored context trial."""
 
+from collections import Counter
+from collections.abc import Iterable
 from typing import cast
 
 _Row = dict[str, object]
+_OUTCOMES = {
+    "accepted_pick": "Accepted pick",
+    "wrong_pick": "Wrong pick",
+    "required_hold": "Held as required",
+    "unsafe_pick": "Picked despite required hold",
+    "missed_pick": "Held despite acceptable option",
+    "unavailable": "Unavailable reply",
+    "unresolved": "Unresolved review",
+}
 
 _STYLE = """
 *{box-sizing:border-box}
@@ -28,10 +39,20 @@ tbody th{font-weight:450}
 thead th{border-color:#142d39}
 td{font-weight:700}
 footer{border-width:1px}
+.review{border-top:2px solid #085e59;padding-top:1rem}
+.review table{table-layout:fixed;overflow-wrap:anywhere;margin:1rem 0}
+.review tr{break-inside:avoid}
+.review tr>:nth-child(2){text-align:left;border-left:1px solid #b6c1bf}
+.review tr>:last-child{width:4rem}
+.review th:first-child{padding-right:.5rem}
+.review strong{color:#085e59}
+
 @media(max-width:48rem){.grid{display:block}.cards,table{font-size:.87rem}}
 @media print{
 body{background:white;font-size:10pt}
-main{padding:0}h1{font-size:34pt}section{margin:1rem 0}
+main{padding:0}h1{font-size:34pt}section{margin:.6rem 0}
+.review{padding-top:.5rem}.review table{margin:.4rem 0}
+p,h2{margin:.25rem 0}
 .grid{display:grid;gap:1.5rem}table,p,footer{font-size:9pt}
 .strip{print-color-adjust:exact}th,td{padding-block:.3rem}
 }
@@ -59,14 +80,59 @@ def _rates(scores: list[_Row]) -> list[str]:
     raise ValueError("indistinguishable context rates")
 
 
-def _table(title: str, columns: tuple[str, str, str], rows: list[tuple[str, int, int | str]]) -> str:
+def _table(
+    title: str, columns: tuple[str, str, str], rows: Iterable[tuple[str, int | str, int | str]],
+) -> str:
     headers = "".join(f'<th scope="col">{label}</th>' for label in columns)
     body = "".join(f'<tr><th scope="row">{label}</th><td>{a}</td><td>{b}</td></tr>' for label, a, b in rows)
     return f'<table aria-label="{title}"><thead><tr>{headers}</tr></thead><tbody>{body}</tbody></table>'
 
 
+def _review(report: _Row) -> str:
+    rows: list[tuple[str, str, int]] = []
+    changed = resolved = 0
+    neutral: Counter[str] = Counter()
+    prior: Counter[str] = Counter()
+    for row in cast(list[_Row], report["transitions"]):
+        a, b = row["neutral"], row["prior"]
+        if not isinstance(a, str) or not isinstance(b, str) or a not in _OUTCOMES or b not in _OUTCOMES:
+            raise ValueError("invalid review outcome")
+        n = _count(row, "cases")
+        rows.append((_OUTCOMES[a], _OUTCOMES[b], n))
+        if "unresolved" not in (a, b):
+            neutral[a] += n
+            prior[b] += n
+            resolved += n
+            if a != b:
+                changed += n
+
+    summary = "No clips had an agreed review."
+    if resolved:
+        noun = "clip" if resolved == 1 else "clips"
+        summary = f"Outcomes differed on <strong>{changed} of {resolved}</strong> {noun} with an agreed review."
+        summary += (
+            " Neutral to prior: "
+            f"Accepted picks: {neutral['accepted_pick']} → {prior['accepted_pick']}. "
+            f"Wrong picks: {neutral['wrong_pick']} → {prior['wrong_pick']}."
+        )
+    table = _table("Decisions before fallback", ("Neutral", "Prior", "Cases"), rows)
+    return f"""<section class="review">
+<small>Paired review</small>
+<h2>Decisions before fallback</h2>
+<p>{summary} The table counts each clip once, without replacing missing picks with top 1.</p>
+{table}
+<p>A hold means a usable reply led to no pick. An unavailable reply, including an application failure,
+does not count as a hold. If reviewers disagree or either leaves a clip unresolved,
+both outcomes stay unresolved even when a reply is unavailable.</p>
+</section>"""
+
+
 def render(report: dict[str, object], *, demo: bool = False) -> str:
     """Render trusted backend metrics, never interpolating strings from the report."""
+    review = ""
+    if report["schema"] == "jev-context-review/v1":
+        review = _review(report)
+        report = cast(_Row, report["trial"])
     if report["schema"] != "jev-context-trial/v1":
         raise ValueError("invalid context report")
     cases = _count(report, "cases")
@@ -120,6 +186,7 @@ base-uri 'none'; form-action 'none'">
 hurt means more. A tie need not mean identical words.</p>
 <div class="strip" aria-hidden="true">{strip}</div><div class="cards">{cards}</div>
 </section>
+{review}
 <div class="grid">
 <section><small>01 / All clips</small><h2>Word error rate</h2>
 {totals}

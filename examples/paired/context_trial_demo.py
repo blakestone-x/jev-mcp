@@ -174,11 +174,13 @@ def main() -> None:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--resume", action="count", default=0, help="stop after three replies, then resume")
     modes.add_argument("--permute", action="count", default=0, help="try all six assignments of the three prior cues")
-    modes.add_argument("--html", action="count", default=0, help="print a self-contained UTF-8 fictional trial page")
     modes.add_argument("--review", action="count", default=0, help="score pre-fallback decisions with fictional votes")
+    parser.add_argument("--html", action="count", default=0, help="print a self-contained UTF-8 fictional trial page")
     args = parser.parse_args()
     if any(count > 1 for count in vars(args).values()):
         parser.error("repeated argument")
+    if args.html and (args.resume or args.permute):
+        parser.error("--html is incompatible with --resume or --permute")
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()

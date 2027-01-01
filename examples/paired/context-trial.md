@@ -51,17 +51,22 @@ both runs correctly held on the box despite the word error after fallback.
 
 ## Read the HTML report
 
-Choose a new filename: shell redirection (`>`) truncates an existing file
-even if scoring fails. Run from the repository root and open the saved
-page locally. Use `--html` alone, not with `--review`, `--resume` or `--permute`.
+How can prior context gain an accepted pick without lowering word error
+rate? Run this from the repository root and open the saved page locally.
+Choose a fresh filename: `>` truncates an existing file even if scoring fails.
 
 ```sh
-python -B -S examples/paired/context_trial_demo.py --html > context-demo.html
+python -B -S examples/paired/context_trial_demo.py --review --html > context-demo.html
 ```
 
-Both runs show **33.3% WER** (two edits across six reference words).
-**Helped**, **Tied** and **Hurt** count each clip once, regardless of its
-length. Here one clip improves, one ties and one gets worse.
+Under **Decisions before fallback**, one hold becomes an accepted pick
+(“Wind.”), but another becomes a wrong pick (“Ringing bell.”). Neutral
+got the bell right only through fallback. Those two changes cancel out:
+**Word error rate** stays at 33.3% (two edits in six words) for both runs.
+
+Omit `--review` for the original page without reviewer decisions. The
+demo accepts `--review` and `--html` in either order, not with `--resume`
+or `--permute`.
 
 In **Reply coverage**, check **Application failure** and **Legacy unusable
 reply** separately from **Explicit abstention**. All three use the first
@@ -314,7 +319,9 @@ python -B -S -m jev_mcp.context_trial --moonshine DIR/moonshine.jsonl --plan DIR
 
 For completed manifests, replace `--replies DIR/replies.jsonl` with
 `--neutral DIR/neutral.json --prior DIR/prior.json`. Both review files
-are required together. Review output is JSON only; omit `--html`.
+are required together. With either input format, append
+`--html > DIR/review.html` for the [combined report](#read-the-html-report)
+instead of JSON. Use a new private filename.
 
 Disagreement or either unresolved vote makes both outcomes `unresolved`.
 Otherwise a failed reply is `unavailable`, never a successful hold. A guard

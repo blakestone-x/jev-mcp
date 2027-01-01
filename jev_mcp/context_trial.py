@@ -30,7 +30,7 @@ def main() -> int:
         ("receipt", "matching receipt from context_prepare; optional with the two manifests"),
     ):
         recorded.add_argument(f"--{name}", type=Path, action="append", default=[], metavar="FILE", help=description)
-    review = parser.add_argument_group("optional paired review before fallback (JSON only)")
+    review = parser.add_argument_group("optional paired review before fallback")
     for side in ("left", "right"):
         review.add_argument(f"--{side}", type=Path, action="append", default=[], metavar="FILE",
                             help="completed Choice review packet; supply both --left and --right")
@@ -39,8 +39,8 @@ def main() -> int:
     args = parser.parse_args()
     if any(len(paths) > 1 for paths in vars(args).values()):
         parser.error("repeated argument")
-    if bool(args.left) != bool(args.right) or (args.left and args.html):
-        parser.error("reviews require both packets without --html")
+    if bool(args.left) != bool(args.right):
+        parser.error("reviews require both packets")
     reviews = (args.left[0], args.right[0]) if args.left else None
     if args.replies:
         if args.neutral or args.prior or not args.receipt:
