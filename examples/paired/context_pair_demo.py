@@ -17,7 +17,7 @@ from jev_mcp.choice_capture import PrivateArguments
 from jev_mcp.context_capture import iter_replies
 
 
-def build(root: Path, *, weather: bool = True, ringing: bool = True) -> None:
+def build(root: Path, *, weather: bool = True, ringing: bool = True, nemo_export: bytes | None = None) -> None:
     """Create a new synthetic cohort, preflight it, then prepare both arms before capture."""
     audio = import_module("examples.pair-audio.make_demo")
     root = root.resolve()
@@ -37,7 +37,8 @@ def build(root: Path, *, weather: bool = True, ringing: bool = True) -> None:
 
     for name in ("nemo", "moonshine"):
         export = root / f"{name}-beams.jsonl"
-        export.write_bytes((HERE / f"{name}.jsonl").read_bytes())
+        data = nemo_export if name == "nemo" and nemo_export is not None else (HERE / f"{name}.jsonl").read_bytes()
+        export.write_bytes(data)
         receipt = run("context_prepare", f"--{name}", export, "--plan", plan)
         (root / f"{name}-receipt.json").write_bytes(receipt)
 

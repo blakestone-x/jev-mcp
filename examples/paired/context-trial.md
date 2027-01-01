@@ -136,7 +136,7 @@ Can two byte-identical `--matched` reports hide a regression? In this
 synthetic replay, NeMo loses the wind correction but recovers the bell.
 Moonshine stays fixed. The counts match, but the corrected clips do not.
 
-Put the pinned [Decision Delta checkout](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1)
+Put the pinned [Decision Delta checkout](https://github.com/blakestone-x/decision-delta/tree/926ee38f294517d0d139d4809dc46cfc740f11d3)
 beside `jev-mcp` as `decision-delta`. From the `jev-mcp` root, use a new
 output file:
 
@@ -154,6 +154,9 @@ For your own [paired bundle](#replay-your-own-paired-trials), keep the
 baseline replies in `BUNDLE`. Supply only new `nemo-replies.jsonl` and
 `moonshine-replies.jsonl` in `DIR`. Both runs must have complete, usable
 replies for the same frozen requests. Explicit abstentions are valid.
+Reusing the baseline directory or sharing a reply file is rejected.
+Separate files may have identical bytes; that does not prove the runs
+were independent.
 
 ```sh
 python -B -S -m jev_mcp.context_delta --root BUNDLE --preflight BUNDLE/preflight.json --candidate DIR --allow-case-ids --output NEW_PATH
@@ -165,10 +168,32 @@ expected `decoder:clip` IDs, including singletons (64 KiB maximum).
 Keep the trusted, reviewed baseline, inputs, inventory and gate separate
 from the new replies.
 
-Each exported row compares **prior**
-outputs after fallback: `exact` means zero word edits, not byte equality.
+By default each row compares **prior** outputs after fallback:
+`exact` means zero word edits, not byte equality.
 This gate cannot detect changes between two inexact outputs or distinguish
 a correct pick from a correct fallback.
+
+## When a wrong transcript gets worse
+
+In this synthetic replay, NeMo makes **three word edits in both runs**.
+All six exact/inexact labels stay the same. With the [Decision Delta
+checkout above](#catch-a-lost-correction), compare edit counts instead:
+
+```sh
+python -B -S examples/paired/lost_correction.py --worse-miss --output counts.jsonl
+python -B -S ../decision-delta/decision_delta.py --paired counts.jsonl --cases examples/paired/exact-cases.json --best-first examples/paired/edit-order.json
+```
+
+Decision Delta **exits 1**: `nemo:bell-01` gets worse (1 → 2 edits).
+The improvement on `nemo:wind-03` (2 → 1) cannot cancel that regression.
+
+For your own runs, add `--edit-counts` to `jev_mcp.context_delta`. Each
+label is the prior output's word edit count after fallback, written as
+a decimal string. Decision Delta uses **array order**, not numeric sorting.
+The [demo order](edit-order.json) `["0","1","2"]` may be too short for
+longer clips. Approve an ascending list of counts independently of the
+candidate before running the comparison. An unlisted count is an input
+error (exit 2), not a blocked downgrade.
 
 ## Try Moonshine without calibrated guard scores
 

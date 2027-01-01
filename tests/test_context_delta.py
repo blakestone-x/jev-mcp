@@ -97,3 +97,45 @@ def test_prior_abstention_can_recover_an_exact_top_pick(inputs: tuple[Path, Path
     cli(*command(*inputs), "--output", pairs)
     outcomes = {row["id"]: row["candidate"] for row in map(json.loads, pairs.read_bytes().splitlines())}
     assert outcomes["moonshine:bell-01"] == "exact"
+
+
+def test_worse_miss_exports_prior_word_edits_including_fallback(tmp_path: Path) -> None:
+    root, candidate = tmp_path / "PRIVATE", tmp_path / "candidate"
+    lost_correction.build(root, candidate, worse_miss=True)
+    demo, pairs = tmp_path / "demo.jsonl", tmp_path / "pairs.jsonl"
+    args = (*command(root, candidate), "--edit-counts", "--output", pairs)
+    cli(*args, "--edit-counts", status=2)
+    cli(lost_correction.__file__, "--worse-miss", "--worse-miss", "--output", demo, status=2)
+    assert not pairs.exists() and not demo.exists()
+    cli(*args)
+    cli(lost_correction.__file__, "--worse-miss", "--output", demo)
+    assert pairs.read_bytes() == demo.read_bytes()
+    assert [json.loads(line) for line in pairs.read_bytes().splitlines()] == [
+        {"id": "nemo:bell-01", "baseline": "1", "candidate": "2"},
+        {"id": "nemo:box-02", "baseline": "0", "candidate": "0"},
+        {"id": "nemo:wind-03", "baseline": "2", "candidate": "1"},
+        {"id": "moonshine:bell-01", "baseline": "1", "candidate": "1"},
+        {"id": "moonshine:box-02", "baseline": "1", "candidate": "1"},
+        {"id": "moonshine:wind-03", "baseline": "1", "candidate": "1"},
+    ]
+
+
+@pytest.mark.parametrize("mode", [(), ("--edit-counts",)])
+def test_rejects_reused_reply_files_not_identical_bytes(
+    inputs: tuple[Path, Path], tmp_path: Path, mode: tuple[str, ...],
+) -> None:
+    root, candidate = inputs
+    dest = tmp_path / "pairs.jsonl"
+    options = (*mode, "--output", dest)
+    cli(*command(root, root), *options, status=2)
+    for name in ("nemo-replies.jsonl", "moonshine-replies.jsonl"):
+        path = candidate / name
+        path.unlink()
+        path.hardlink_to(root / name)
+        cli(*command(root, candidate), *options, status=2)
+        path.unlink()
+        path.write_bytes((root / name).read_bytes())
+    assert not dest.exists()
+    cli(*command(root, candidate), *options)
+    rows = [json.loads(line) for line in dest.read_bytes().splitlines()]
+    assert len(rows) == 6 and all(row["baseline"] == row["candidate"] for row in rows)

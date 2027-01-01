@@ -97,8 +97,18 @@ def compare(root: Path, preflight: Path, *, matched: bool = False) -> dict[str, 
     return report
 
 
-def exact_pairs(root: Path, preflight: Path, candidate: Path) -> bytes:
+def exact_pairs(root: Path, preflight: Path, candidate: Path, *, edit_counts: bool = False) -> bytes:
     """Export Decision Delta labels for prior-context edits after top-1 fallback."""
+    # Check file identity, not content: independent runs may agree byte for byte.
+    names = ("nemo-replies.jsonl", "moonshine-replies.jsonl")
+    if root.samefile(candidate) or any((root / a).samefile(candidate / b) for a in names for b in names):
+        raise ValueError("expected separate baseline and candidate replies")
+
+    def label(edits: int) -> str:
+        if edit_counts:
+            return str(edits)
+        return "exact" if edits == 0 else "inexact"
+
     baseline, replay = _runs(root, preflight, (root, candidate), collect_edits=True)
     if has_failures(baseline.report) or has_failures(replay.report):
         raise ValueError("failed or unusable replies")
@@ -111,8 +121,8 @@ def exact_pairs(root: Path, preflight: Path, candidate: Path) -> bytes:
         for key in sorted(left):
             row = {
                 "id": f"{adapter}:{key}",
-                "baseline": "exact" if left[key][1] == 0 else "inexact",
-                "candidate": "exact" if right[key][1] == 0 else "inexact",
+                "baseline": label(left[key][1]),
+                "candidate": label(right[key][1]),
             }
             lines.append(json.dumps(row, separators=(",", ":")) + "\n")
     return "".join(lines).encode("utf-8")
