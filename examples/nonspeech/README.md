@@ -53,6 +53,44 @@ The mixed report is counts-only; it does not support `--decision-delta-pair`.
 Optional [`--reviewed-audio DIR`](#check-the-recordings) checks the WAVs and
 five-field exports across both groups and adds `verified_wav_files` to the report.
 
+## Two blank transcripts
+
+Did the quieter run leave out part of the speech? Add the fictional
+[window traces](mixed/windows.jsonl) to the same comparison:
+
+```sh
+python -B -S -m jev_mcp.mixed_speech --reviewed-nonspeech examples/nonspeech/mixed/reviewed.json --references examples/nonspeech/mixed/references.jsonl --baseline examples/nonspeech/mixed/baseline.jsonl --candidate examples/nonspeech/mixed/candidate.jsonl --speech-windows examples/nonspeech/mixed/windows.jsonl
+```
+
+The baseline windows cover all **1,400 ms** of reviewed speech. Both
+candidate transcripts are blank, but the windows tell different stories:
+
+| Clip | Reviewed speech | Candidate coverage |
+| --- | ---: | --- |
+| `clip-03` · doors closing | 600 ms | Partial: the first window starts at 200 ms, missing speech from 100 to 200 ms |
+| `clip-04` · mind the gap | 800 ms | Full: both speech spans are covered |
+
+The `jev-mixed-speech-windows/v1` report adds `speech_windows`. For each
+run, `missed_ms` counts uncovered reviewed speech. Full, partial and missed
+clips retain all, some or none of that speech. The `blank_*` counts restrict
+each group to blank first picks. Here the candidate reports
+`blank_partial_clips: 1` and `blank_full_clips: 1`.
+
+Across clips, `newly_missed_ms` (100) counts reviewed speech covered only
+by the baseline; `restored_ms` (0) counts speech covered only by the
+candidate. These compare actual intervals, not just duration totals.
+
+Supply one JSONL row per **speech ID only**, with exactly `utterance_id`,
+`duration_ms` (integer 1–86,400,000), `speech_ms` (nonempty reviewed
+spans), `baseline_ms` and `candidate_ms` (either may be empty). Each list
+uses sorted, nonoverlapping integer millisecond intervals `[start, end)`
+with `0 ≤ start < end ≤ duration_ms`. Touching intervals are allowed.
+
+Freeze the same clip clock and run order before comparing. Independently
+check each window trace against its export. Even with `--reviewed-audio`,
+this comparison does not verify the declared duration against the WAV,
+prove what audio reached the decoder or explain why a transcript is blank.
+
 ## Block new text with Decision Delta
 
 Use a trusted sibling checkout of [Decision Delta](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1).

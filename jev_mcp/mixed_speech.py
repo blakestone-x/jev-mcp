@@ -27,9 +27,17 @@ def main() -> int:
         metavar="DIR",
         help="verify audio.jsonl, WAV files and both exports' declarations across both groups",
     )
+    parser.add_argument(
+        "--speech-windows",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="summarize declared intervals for speech IDs only; not measured audio",
+    )
     args = parser.parse_args()
     paths = (args.reviewed_nonspeech, args.references, args.baseline, args.candidate)
-    if any(len(values) != 1 for values in paths) or len(args.reviewed_audio) > 1:
+    if any(len(values) != 1 for values in paths) or len(args.reviewed_audio) > 1 or len(args.speech_windows) > 1:
         parser.error("repeated argument")
 
     try:
@@ -39,6 +47,7 @@ def main() -> int:
             args.baseline[0],
             args.candidate[0],
             reviewed_audio=args.reviewed_audio[0] if args.reviewed_audio else None,
+            speech_windows=args.speech_windows[0] if args.speech_windows else None,
         )
         print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, ValueError, RuntimeError):

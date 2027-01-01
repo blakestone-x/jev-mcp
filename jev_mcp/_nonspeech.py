@@ -119,6 +119,7 @@ def compare_mixed(
     candidate: Path,
     *,
     reviewed_audio: Path | None = None,
+    speech_windows: Path | None = None,
 ) -> dict[str, object]:
     """Keep non-speech insertions out of the speech reference-word denominator."""
     nonspeech = _reviewed_ids(reviewed)
@@ -149,4 +150,9 @@ def compare_mixed(
     }
     if reviewed_audio is not None:
         report["verified_wav_files"] = len(ids)
+    if speech_windows is not None:
+        from ._speech_windows import summarize_windows
+
+        report["schema"] = "jev-mixed-speech-windows/v1"
+        report["speech_windows"] = summarize_windows(speech_windows, set(refs), old_blanks, new_blanks)
     return report

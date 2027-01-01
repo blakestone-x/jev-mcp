@@ -1,0 +1,2 @@
+{"utterance_id":"clip-03","duration_ms":1000,"speech_ms":[[100,400],[500,800]],"baseline_ms":[[50,450],[500,850]],"candidate_ms":[[200,450],[500,850]]}
+{"utterance_id":"clip-04","duration_ms":1200,"speech_ms":[[100,500],[600,1000]],"baseline_ms":[[0,1100]],"candidate_ms":[[100,500],[550,1050]]}
