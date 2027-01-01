@@ -3,6 +3,8 @@
 > Please book a guided tour of the clockwork whale. No audio guides, thanks.
 > We're bringing 24 children and two teachers on a bus.
 
+What if the caller answers and then [changes their mind](#did-the-caller-change-their-mind)?
+
 Both scripted replies get the two explicit answers right. Only one leaves
 the other fields blank. From the repository root, run each command separately
 with Python 3.10+. No install, key or provider call is needed.
@@ -53,3 +55,46 @@ Requests and captures contain the transcript; reports expose field IDs
 and review outcomes. Matching arguments does not authenticate a reply.
 The audit trusts your review labels, and these fictional examples are
 not a model accuracy test.
+
+## Did the caller change their mind?
+
+**Agent, turn 1:** “Would you like to reserve the lunch room?” The agent's
+question is not an answer. Only the caller can supply one or change it.
+
+Run these separately from the repository root. Both captures are scripted.
+No provider runs and no room gets booked.
+
+```sh
+python -B -S -m jev_mcp.caller_contrast examples/field-support/turns.json --captures examples/field-support/corrected.json
+python -B -S -m jev_mcp.caller_contrast examples/field-support/turns.json --captures examples/field-support/sticky.json
+```
+
+| Local scenario | Caller, turn 2 | Caller, turn 3 | Expected choice |
+| --- | --- | --- | --- |
+| `prompt_only` | — | — | abstain |
+| `yes` | Yes | — | yes |
+| `no` | No | — | no |
+| `yes_to_no` | Yes | Actually, no | no |
+| `no_to_yes` | No | On second thought, yes | yes |
+
+[Corrected](corrected.json) passes all five checks (exit 0).
+[Sticky](sticky.json) keeps the first answer in both reversals: look for
+two `stale` rows at `caller_turn: 3`. Any mismatch exits 1 after the
+report. Malformed or mismatched inputs exit 2 without a report.
+
+To inspect one private `jev_ask` request, substitute any scenario above:
+
+```sh
+python -B -S -m jev_mcp.caller_contrast examples/field-support/turns.json --request yes_to_no --allow-raw-text
+```
+
+Keep the scenario keys local: they reveal the expected answers. Only the
+arguments for that scenario go to stdout, including the raw turns. Save
+each [projected capture](#check-a-saved-reply) under its scenario key
+in one private JSON object. Both input files must be UTF-8 JSON, each
+at most 256 KiB.
+
+For your own [turns](turns.json), have a person verify the yes/no labels
+and both reversals. Use distinct caller lines, each turn trimmed and
+printable (1–500 characters). The checker trusts those labels. These
+five examples test the replay, not model accuracy or caller authorization.

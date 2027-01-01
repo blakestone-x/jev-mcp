@@ -1,0 +1,8 @@
+{
+  "schema": "jev-caller-contrast/v1",
+  "agent": "Would you like to reserve the lunch room?",
+  "yes": "Yes, please reserve it.",
+  "no": "No, we won't need it.",
+  "to_no": "Actually, no. We'll eat outside. Please don't reserve the room.",
+  "to_yes": "On second thought, yes. Please reserve the room."
+}
