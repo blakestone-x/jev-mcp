@@ -30,6 +30,31 @@ the comparison, not model accuracy.
 Before collecting replies, [check how many saved ranks help](../../RECIPES.md#how-many-saved-ranks-help).
 Even a perfect chooser cannot pick “blue” from these Moonshine candidates.
 
+## Try the clues
+
+Which clue changes the result? From the repository root, run this
+standalone demo with Python 3.10+:
+
+```sh
+python -B -S examples/paired/context_pair_demo.py --explore --output clues.html
+```
+
+`--output` saves the self-contained UTF-8 page to a new file without
+overwriting an existing one. Omit it to print the page to stdout.
+
+1. Open `clues.html` locally. Both clues start on. The scripted picks
+   leave NeMo with zero edits and Moonshine with two.
+2. Turn off **Ringing**, keeping **Weather** on. Both now have one edit. The
+   combined total stays at two, but removing the clue hurts NeMo and
+   helps Moonshine on the bell clip.
+3. Turn off **Weather** too. Both lose the correction on wind and finish
+   with two edits each.
+
+The page switches among four synthetic replays captured before scoring.
+It runs no model or provider. The script picks rank two for either clue
+and otherwise abstains. Choosing clues after seeing these three clips'
+scores would tune to the examples, not measure performance on new clips.
+
 ## Compare both decoders on the same clips
 
 **Synthetic demo:** three silent WAV files, fictional candidate lists and

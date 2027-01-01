@@ -1,68 +1,43 @@
 # jev-mcp
 
-Jev provides typed judgments over a closed answer set in about 130 ms, with no text generation, through [TypeSafe](https://typesafe.ai).
+`jev-mcp` is an MCP server for Jev's typed judgments through [TypeSafe](https://typesafe.ai).
+Give it a closed set of answers, such as candidate transcripts. It can
+choose one or abstain without writing a new transcript. [Install the server](#install).
 
 ## Try it offline first
 
-**No conflict alone. A conflict together.** Open the [vocabulary review demo](https://github.com/blakestone-x/jev-mcp/blob/84bbe4eeecca80511446ea7902ea40fbd2a2b9bd/examples/vocabulary-review/evidence.html)
-on GitHub, choose **Download raw file**, then open the saved HTML. Select
-**Try held batch** to see why two individually non-conflicting suggestions
-together contradict a recorded broader relationship. **Try close match instead**
-shows the alternate batch with no listed conflict. Neither example approves a
-link. [Reproduce the held report with the offline Python CLI](https://github.com/blakestone-x/jev-mcp/blob/84bbe4eeecca80511446ea7902ea40fbd2a2b9bd/examples/vocabulary-review/README.md).
-The demo uses fictional saved replies; no model or API key is needed.
+**Can the same clue help one speech recognizer and hurt another?**
+Run four scripted trials on fictional NeMo and Moonshine candidates.
+From the repository root, use Python 3.10+ with no packages, API key,
+model or network. Choose a new filename:
 
-[Follow the synthetic speech walkthrough](docs/offline-speech-demo.md).
-Replay a close Choice and a guarded abstention, then review a separate
-NeMo baseline report to see where the saved list contained a better candidate.
-[View the trial as HTML](examples/paired/context-trial.md#read-the-html-report),
-[shuffle the hints](examples/paired/context-trial.md#shuffle-the-hints) or
-[resume a trial over local MCP](examples/paired/context-trial.md#try-local-mcp).
-[Did the same clips improve for NeMo and Moonshine?](examples/paired/context-trial.md#did-the-same-clips-improve)
-Then [try the exact-phrase glossary baseline](examples/glossary/README.md):
-one fictional change helps, one hurts, and one ties, even though the total
-error count is unchanged. The local MCP demo needs the project's dependencies;
-the other speech examples above use Python alone. No API key, model, audio
-or provider calls are needed.
+```sh
+python -B -S examples/paired/context_pair_demo.py --explore --output clues.html
+```
 
-[Did fewer false transcripts cost you real speech?](examples/nonspeech/README.md#what-did-the-quieter-run-lose)
-One offline command shows how a fictional run eliminates a false “all clear”
-but also drops both station announcements.
+Open `clues.html` locally. Leave **Weather** on and turn **Ringing** off.
+NeMo goes from zero word errors to one; Moonshine goes from two to one.
+The combined total stays at two. [Walk through the clues](examples/paired/context-trial.md#try-the-clues).
 
-[Which non-speech clip started producing text?](examples/nonspeech/README.md)
-Both runs emit four words across two clips, but one newly quiet clip hides
-a regression on another. Catch the change offline with Decision Delta.
+<details>
+<summary>More offline examples by task</summary>
 
-[Compare two explicit fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention)
-for the same recorded abstentions.
+| Task | Start here |
+| --- | --- |
+| Replay speech decisions | [Walkthrough](docs/offline-speech-demo.md) · [HTML report](examples/paired/context-trial.md#read-the-html-report) · [Shuffle hints](examples/paired/context-trial.md#shuffle-the-hints) · [Resume over local MCP](examples/paired/context-trial.md#try-local-mcp) |
+| Compare decoders | [Matched clips](examples/paired/context-trial.md#did-the-same-clips-improve) · [Verify paired WAV inputs](RECIPES.md#verify-paired-wav-input-bytes-locally) |
+| Check silence and speech | [False transcripts](examples/nonspeech/README.md) · [Missed speech](examples/nonspeech/README.md#what-did-the-quieter-run-lose) |
+| Compare choices | [Glossary baseline](examples/glossary/README.md) · [Fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention) · [Decision Delta](examples/glossary/counterfactual.md#catch-a-different-pick-behind-the-same-override) |
+| Review eight decisions | [Local editor](examples/glossary/choice-review.html) · [Score two reviews](examples/glossary/choice-review.md) · [Paired outcomes](examples/glossary/review-outcomes.md) · [Test Receipt](examples/glossary/choice-review.md#did-every-reviewed-case-reach-the-report) |
+| Catch vocabulary conflicts | [Try held batch](https://github.com/blakestone-x/jev-mcp/blob/84bbe4eeecca80511446ea7902ea40fbd2a2b9bd/examples/vocabulary-review/evidence.html) · [Reproduce with Python](https://github.com/blakestone-x/jev-mcp/blob/84bbe4eeecca80511446ea7902ea40fbd2a2b9bd/examples/vocabulary-review/README.md) |
+| Check stale photo replies | [Inspect event 6](examples/photo-retake/fictional-comparison.html) · [Reproduce with Python](examples/photo-retake/README.md#compare-the-release-gate-with-a-slot-only-baseline) |
 
-[Review eight fictional decisions with Decision Delta](examples/glossary/counterfactual.md#catch-a-different-pick-behind-the-same-override).
-All eight actions match, but one case changes picks and two swap reasons for holding.
-Run the three checks offline with Python and a local copy of Decision Delta.
+For HTML files on GitHub, choose **Download raw file** and open locally.
+Local MCP needs the project dependencies. Decision Delta and Test Receipt
+demos need their respective local checkouts. On Windows, use trusted,
+unchanging WAV directories; checks there do not hold directory-relative handles.
 
-[Three accepted picks each, only one case in common](examples/glossary/review-outcomes.md).
-Compared with taking the first candidate, Choice corrected two wrong picks.
-On two previously accepted cases, it chose a wrong option once and held once.
-
-[Review the same eight cases yourself](examples/glossary/choice-review.html).
-On GitHub, choose **Download raw file**, open the saved HTML locally and
-select **Try eight examples**. [Score two reviews with the offline CLI](examples/glossary/choice-review.md)
-to see when Choice should hold.
-
-[Run the one-command Test Receipt demo](examples/glossary/choice-review.md#did-every-reviewed-case-reach-the-report).
-Dropping a failing case lowers the failure count but leaves a gap. Changing
-only the replay context produces **identical XML**, yet `choice_ab` refuses
-the comparison.
-
-[Inspect the fictional photo-retake comparison](examples/photo-retake/fictional-comparison.html):
-on GitHub, choose **Download raw file**, open the HTML locally, then choose **Inspect event 6**.
-See how a late ‘usable’ reply for an old attempt would clear its replacement in a slot-only baseline
-but does not in the gated replay. [Reproduce the report with Python](examples/photo-retake/README.md#compare-the-release-gate-with-a-slot-only-baseline).
-
-For an independent local check of prepared inputs, see
-[the optional paired WAV receipt](RECIPES.md#verify-paired-wav-input-bytes-locally).
-On Windows, use trusted, non-changing local directories; the fallback checks
-file identity around reads but does not hold directory-relative handles.
+</details>
 
 ## Install
 

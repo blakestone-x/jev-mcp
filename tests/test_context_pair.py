@@ -33,7 +33,11 @@ def cli(root: Path | None, *args: str | Path, status: int = 0) -> bytes:
     assert bool(result.stderr) == (status == 2)
     if status:
         assert not result.stdout
-    for marker in (b"PRIVATE", b"box-02", b"wind-03", b"weather station", b"Quiet.", b"blue box", b"Traceback"):
+    # Only the fictional explorer intentionally illustrates the candidate text.
+    hidden = [b"PRIVATE", b"box-02", b"wind-03", b"weather station", b"Traceback"]
+    if root is not None or args != ("--explore",):
+        hidden.extend((b"Quiet.", b"blue box"))
+    for marker in hidden:
         assert marker not in result.stdout + result.stderr
     return result.stdout
 
@@ -161,3 +165,37 @@ def test_complete_gate_rejects_one_failed_reply_in_any_arm_before_writing(bundle
                 cli(bundle, "--require-complete", "--matched", "--html", "--output", dest, status=2)
                 assert not dest.exists()
         path.write_bytes(original)
+
+
+def test_explorer_embeds_all_four_offline_cue_combinations(tmp_path: Path) -> None:
+    html = cli(None, "--explore").decode("utf-8")
+    assert html.lower().startswith("<!doctype html>")
+    assert not re.search(r"<script|https?://|[0-9a-f]{64}", html, re.I)
+    assert set(re.findall(r'<input[^>]*id="([^"]+)"[^>]*checked', html)) == {"weather", "ringing"}
+    panels = re.findall(r'<article class="([^"]+)">(.*?)</article>', html, re.S)
+    assert len(panels) == 4
+    # Cell order is NeMo then Moonshine. With both cues, Moonshine breaks even
+    # because the wind improvement and the bell regression cancel out.
+    expected = {
+        "neither": (2, 2, 0, 0, 0, 0),
+        "weather-only": (1, 1, 1, 1, 0, 0),
+        "ringing-only": (1, 3, 1, 0, 0, 1),
+        "both": (0, 2, 2, 1, 0, 1),
+    }
+    assert set(dict(panels)) == expected.keys()
+    for state, body in panels:
+        rows = dict(re.findall(r'<tr class="([^"]+)">(.*?)</tr>', body, re.S))
+        keys = ("neutral", "prior", "help", "hurt")
+        values = [int(n) for key in keys for n in re.findall(r"<td>(\d+)</td>", rows[key])]
+        assert values == [2, 2, *expected[state]]
+    dest = tmp_path / "PRIVATE.html"
+    assert not cli(None, "--explore", "--output", dest)
+    assert dest.read_bytes() == html.encode("utf-8")
+    dest.write_bytes(b"keep")
+    cli(None, "--explore", "--output", dest, status=2)
+    assert dest.read_bytes() == b"keep"
+
+
+def test_explorer_is_a_standalone_demo_mode() -> None:
+    for conflict in ("--explore", "--html", "--matched", "--require-complete"):
+        cli(None, "--explore", conflict, status=2)

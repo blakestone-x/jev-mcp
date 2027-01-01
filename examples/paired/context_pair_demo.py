@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from importlib import import_module
+from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,11 +12,12 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from examples.paired.context_trial_demo import HERE, PRIORS, run, scripted_ask
+from jev_mcp._local_output import write_new_private
 from jev_mcp.choice_capture import PrivateArguments
 from jev_mcp.context_capture import iter_replies
 
 
-def build(root: Path) -> None:
+def build(root: Path, *, weather: bool = True, ringing: bool = True) -> None:
     """Create a new synthetic cohort, preflight it, then prepare both arms before capture."""
     audio = import_module("examples.pair-audio.make_demo")
     root = root.resolve()
@@ -27,7 +29,10 @@ def build(root: Path) -> None:
 
     plan = root / "plan.jsonl"
     with plan.open("x", encoding="utf-8") as stream:
+        enabled = {"wind-03": weather, "bell-01": ringing}
         for key, cue in PRIORS.items():
+            if not enabled.get(key, True):
+                cue = "No earlier clue was supplied."
             print(json.dumps({"utterance_id": key, "prior_context": cue, "guard_mode": "rank_only"}), file=stream)
 
     for name in ("nemo", "moonshine"):
@@ -44,28 +49,62 @@ def build(root: Path) -> None:
                 output.write(row)
 
 
+def score(root: Path, *options: str) -> bytes:
+    return run("context_pair", "--root", root, "--preflight", root / "preflight.json", *options)
+
+
+def explore(directory: Path) -> dict[tuple[bool, bool], dict[str, object]]:
+    """Capture every cue combination before scoring any of them."""
+    trials: dict[tuple[bool, bool], Path] = {}
+    for weather, ringing in product((False, True), repeat=2):
+        root = directory / f"trial-{len(trials)}"
+        build(root, weather=weather, ringing=ringing)
+        trials[weather, ringing] = root
+    return {cues: json.loads(score(root, "--matched", "--require-complete")) for cues, root in trials.items()}
+
+
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
     parser.add_argument("--matched", action="count", default=0,
                         help="show paired context effects and decoder head-to-head counts on the same clips")
     parser.add_argument("--html", action="count", default=0, help="print a self-contained synthetic report")
+    parser.add_argument("--explore", action="count", default=0,
+                        help="print an interactive offline HTML comparison of four cue combinations")
+    parser.add_argument("--output", type=Path, action="append", default=[], metavar="NEW_PATH",
+                        help="save --explore HTML to a new file instead of stdout")
     args = parser.parse_args()
-    if args.html > 1 or args.matched > 1:
+    if max(args.html, args.matched, args.explore, len(args.output)) > 1:
         parser.error("repeated argument")
+    if args.explore and (args.html or args.matched):
+        parser.error("--explore conflicts with --html and --matched")
+    if args.output and not args.explore:
+        parser.error("--output requires --explore")
     try:
         with TemporaryDirectory() as temp:
-            root = Path(temp).resolve() / "paired"
-            build(root)
-            options = ["--matched"] if args.matched else []
-            report = run("context_pair", "--root", root, "--preflight", root / "preflight.json", *options)
-            if args.html:
-                from jev_mcp._context_pair_html import render
+            directory = Path(temp).resolve()
+            if args.explore:
+                from examples.paired.cue_explorer import render as render_explorer
 
-                report = render(json.loads(report), demo=True).encode("utf-8")
+                report = render_explorer(explore(directory)).encode("utf-8")
+            else:
+                root = directory / "paired"
+                build(root)
+                report = score(root, "--matched") if args.matched else score(root)
+                if args.html:
+                    from jev_mcp._context_pair_html import render
+
+                    report = render(json.loads(report), demo=True).encode("utf-8")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         print("Could not replay the fictional paired trials.", file=sys.stderr)
         return 2
-    sys.stdout.buffer.write(report)
+    if args.output:
+        try:
+            write_new_private(args.output[0], report)
+        except ValueError as exc:
+            print(f"Could not save explorer: {exc}", file=sys.stderr)
+            return 2
+    else:
+        sys.stdout.buffer.write(report)
     return 0
 
 
