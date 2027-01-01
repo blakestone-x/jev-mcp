@@ -130,6 +130,46 @@ if it counts a failed or unusable reply. Explicit abstentions and NeMo
 singletons are allowed. A bare `{"ok":false}` fails validation **before**
 scoring with or without this flag.
 
+## Catch a lost correction
+
+Can two byte-identical `--matched` reports hide a regression? In this
+synthetic replay, NeMo loses the wind correction but recovers the bell.
+Moonshine stays fixed. The counts match, but the corrected clips do not.
+
+Put the pinned [Decision Delta checkout](https://github.com/blakestone-x/decision-delta/tree/14711942b1990cb6b6d1437770baf2be7a2511e1)
+beside `jev-mcp` as `decision-delta`. From the `jev-mcp` root, use a new
+output file:
+
+```sh
+python -B -S examples/paired/lost_correction.py --output pairs.jsonl
+python -B -S ../decision-delta/decision_delta.py --paired pairs.jsonl --cases examples/paired/exact-cases.json --deny exact inexact
+```
+
+The demo verifies the matching reports before exporting. Decision Delta
+checks [six expected IDs](exact-cases.json) and **exits 1 as intended**:
+it blocks `nemo:wind-03` (`exact` → `inexact`) even though `nemo:bell-01`
+improves. Four cases stay unchanged.
+
+For your own [paired bundle](#replay-your-own-paired-trials), keep the
+baseline replies in `BUNDLE`. Supply only new `nemo-replies.jsonl` and
+`moonshine-replies.jsonl` in `DIR`. Both runs must have complete, usable
+replies for the same frozen requests. Explicit abstentions are valid.
+
+```sh
+python -B -S -m jev_mcp.context_delta --root BUNDLE --preflight BUNDLE/preflight.json --candidate DIR --allow-case-ids --output NEW_PATH
+```
+
+Use each flag once. Keep the export and gate results private: IDs link
+back to clips. For `--cases`, supply a separate reviewed JSON array of
+expected `decoder:clip` IDs, including singletons (64 KiB maximum).
+Keep the trusted, reviewed baseline, inputs, inventory and gate separate
+from the new replies.
+
+Each exported row compares **prior**
+outputs after fallback: `exact` means zero word edits, not byte equality.
+This gate cannot detect changes between two inexact outputs or distinguish
+a correct pick from a correct fallback.
+
 ## Try Moonshine without calibrated guard scores
 
 Have [ranked Moonshine beams](../../RECIPES.md#export-one-moonshine-clip)

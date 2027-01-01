@@ -3,21 +3,10 @@
 import json
 import sys
 from pathlib import Path
-from typing import cast
 
-from ._context_pair import compare
+from ._context_pair import compare, has_failures
 from ._local_output import write_new_private
 from .choice_capture import PrivateArguments
-
-
-def _has_failures(report: dict[str, object]) -> bool:
-    for name in ("nemo", "moonshine"):
-        trial = cast(dict[str, dict[str, dict[str, int]]], report[name])
-        for arm in ("neutral", "prior"):
-            coverage = trial[arm]["coverage"]
-            if coverage["completed_application_failure"] or coverage["legacy_no_usable_reply"]:
-                return True
-    return False
 
 
 def main() -> int:
@@ -42,7 +31,7 @@ def main() -> int:
 
     try:
         report = compare(args.root[0], args.preflight[0], matched=bool(args.matched))
-        if args.require_complete and _has_failures(report):
+        if args.require_complete and has_failures(report):
             print("jev-context-pair: failed or unusable replies", file=sys.stderr)
             return 2
         if args.html:

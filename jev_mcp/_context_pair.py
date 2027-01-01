@@ -1,6 +1,8 @@
 """Compare saved context trials against one preflight WAV and reference cohort."""
 
+import json
 from pathlib import Path
+from typing import NamedTuple, cast
 
 from ._context_trial import ClipEdits, score_bound_replies
 from ._rank_baseline import parse_references
@@ -30,8 +32,23 @@ def _matched(nemo: ClipEdits, moonshine: ClipEdits) -> dict[str, object]:
     return {"effects": effects, "prior": prior}
 
 
-def compare(root: Path, preflight: Path, *, matched: bool = False) -> dict[str, object]:
-    """Verify the local bundle and score both adapters, not caller-supplied summaries."""
+def has_failures(report: dict[str, object]) -> bool:
+    for name in ("nemo", "moonshine"):
+        trial = cast(dict[str, dict[str, dict[str, int]]], report[name])
+        for arm in ("neutral", "prior"):
+            coverage = trial[arm]["coverage"]
+            if coverage["completed_application_failure"] or coverage["legacy_no_usable_reply"]:
+                return True
+    return False
+
+
+class _Run(NamedTuple):
+    report: dict[str, object]
+    edits: dict[str, ClipEdits]
+
+
+def _runs(root: Path, preflight: Path, reply_dirs: tuple[Path, ...], *, collect_edits: bool) -> list[_Run]:
+    """Only the reply directory varies. Share the WAV binding, plan and references."""
     rows, ref_digest = read_paired_input_rows(root / "references.jsonl", "references")
     refs = parse_references(rows)
     words = sum(map(len, refs.values()))
@@ -45,28 +62,57 @@ def compare(root: Path, preflight: Path, *, matched: bool = False) -> dict[str, 
     # the export digest of the snapshot it actually scores against the binding.
     plan = read_paired_input_rows(root / "plan.jsonl", "plan")
 
-    def trial(adapter: Adapter, edits: ClipEdits) -> dict[str, object]:
+    def trial(directory: Path, adapter: Adapter, edits: ClipEdits) -> dict[str, object]:
         receipt = root / f"{adapter}-receipt.json"
-        replies = root / f"{adapter}-replies.jsonl"
+        replies = directory / f"{adapter}-replies.jsonl"
         if receipt.is_symlink() or replies.is_symlink():
             raise ValueError("expected local trial files")
         return score_bound_replies(
             root / f"{adapter}-beams.jsonl", plan, refs, replies, receipt=receipt, adapter=adapter,
-            export_digest=bound["exports"][adapter]["sha256"], clip_edits=edits if matched else None,
+            export_digest=bound["exports"][adapter]["sha256"], clip_edits=edits if collect_edits else None,
         )
 
-    nemo: ClipEdits = {}
-    moonshine: ClipEdits = {}
-    report: dict[str, object] = {
-        "schema": "jev-context-pair/v1",
-        "cases": len(refs),
-        "reference_words": words,
-        "nemo": trial("nemo", nemo),
-        "moonshine": trial("moonshine", moonshine),
-        "binding_sha256": bound["binding_sha256"],
-        "references_sha256": ref_digest,
-        "plan_sha256": plan[1],
-    }
+    results: list[_Run] = []
+    for directory in reply_dirs:
+        edits: dict[str, ClipEdits] = {"nemo": {}, "moonshine": {}}
+        report: dict[str, object] = {
+            "schema": "jev-context-pair/v1",
+            "cases": len(refs),
+            "reference_words": words,
+            "nemo": trial(directory, "nemo", edits["nemo"]),
+            "moonshine": trial(directory, "moonshine", edits["moonshine"]),
+            "binding_sha256": bound["binding_sha256"],
+            "references_sha256": ref_digest,
+            "plan_sha256": plan[1],
+        }
+        results.append(_Run(report, edits))
+    return results
+
+
+def compare(root: Path, preflight: Path, *, matched: bool = False) -> dict[str, object]:
+    """Verify the local bundle and score both adapters, not caller-supplied summaries."""
+    report, edits = _runs(root, preflight, (root,), collect_edits=matched)[0]
     if matched:
-        report["matched"] = _matched(nemo, moonshine)
+        report["matched"] = _matched(edits["nemo"], edits["moonshine"])
     return report
+
+
+def exact_pairs(root: Path, preflight: Path, candidate: Path) -> bytes:
+    """Export Decision Delta labels for prior-context edits after top-1 fallback."""
+    baseline, replay = _runs(root, preflight, (root, candidate), collect_edits=True)
+    if has_failures(baseline.report) or has_failures(replay.report):
+        raise ValueError("failed or unusable replies")
+
+    lines: list[str] = []
+    for adapter in ("nemo", "moonshine"):
+        left, right = baseline.edits[adapter], replay.edits[adapter]
+        if left.keys() != right.keys():
+            raise ValueError("replays cover different clips")
+        for key in sorted(left):
+            row = {
+                "id": f"{adapter}:{key}",
+                "baseline": "exact" if left[key][1] == 0 else "inexact",
+                "candidate": "exact" if right[key][1] == 0 else "inexact",
+            }
+            lines.append(json.dumps(row, separators=(",", ":")) + "\n")
+    return "".join(lines).encode("utf-8")
