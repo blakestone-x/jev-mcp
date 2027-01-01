@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from typing import TypedDict, cast
 
 from ._local_output import write_new_private
 from ._nbest_io import exact_object
+from ._playback import audit_playback
 from ._rank_baseline import OPAQUE_ID
 from .choice_capture import PrivateArguments, parse_document, read_capture_input, require_raw_approval
 
@@ -258,9 +260,20 @@ def main() -> int:
     parser.add_argument("trace", type=Path, help="small fictional transfer ledger")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--request-output", type=Path, help="new local file for an optional typed Choice request")
-    modes.add_argument("--review", type=Path, help="read a local trace/request/reply pairing; never act on it")
+    modes.add_argument("--review", type=Path, action="append", default=[],
+                       help="read a local trace/request/reply pairing; never act on it")
+    parser.add_argument("--playback", type=Path, action="append", default=[], metavar="PATH",
+                        help="audit a saved playback trace bound to the exact --review file and its advisory")
+    parser.add_argument("--fail-review", action="count", default=0,
+                        help="with --playback, exit 1 after printing a report that needs review")
     parser.add_argument("--allow-raw-text", action="store_true", help="permit active finalized text in that file")
     args = parser.parse_args()
+    if len(args.playback) > 1 or args.fail_review > 1:
+        parser.error("repeated playback option")
+    if args.playback and len(args.review) != 1:
+        parser.error("--playback requires exactly one --review")
+    if args.fail_review and not args.playback:
+        parser.error("--fail-review requires --playback")
     try:
         if args.request_output is not None:
             require_raw_approval(args.allow_raw_text)
@@ -268,10 +281,16 @@ def main() -> int:
             raise ValueError("--allow-raw-text requires --request-output")
         trace = parse_document(read_capture_input(args.trace, "transfer trace"), "transfer trace")
         projection = _project(trace)
-        if args.review is not None:
-            packet = parse_document(read_capture_input(args.review, "transfer pairing", limit=MAX_PAIRING_BYTES),
-                                    "transfer pairing", limit=MAX_PAIRING_BYTES)
+        if args.review:
+            raw = read_capture_input(args.review[-1], "transfer pairing", limit=MAX_PAIRING_BYTES)
+            packet = parse_document(raw, "transfer pairing", limit=MAX_PAIRING_BYTES)
             report = _paired_advisory(trace, projection, packet)
+            if args.playback:
+                playback = parse_document(read_capture_input(args.playback[0], "playback trace"), "playback trace")
+                # Different transcripts can project to the same advisory and offsets.
+                if playback.pop("pairing_sha256", None) != sha256(raw).hexdigest():
+                    raise ValueError("playback trace does not match the reviewed pairing")
+                report = audit_playback(report, playback)
         else:
             report = projection.report()
         if args.request_output is not None:
@@ -281,7 +300,7 @@ def main() -> int:
     except ValueError as exc:
         print(f"jev-transfer-continuity: {exc}", file=sys.stderr)
         return 2
-    return 0
+    return 1 if args.fail_review and report["needs_review"] is True else 0
 
 
 if __name__ == "__main__":

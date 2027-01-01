@@ -92,6 +92,62 @@ authenticate a caller, a provider, the original pairing, or real-world
 freshness, and does not execute advice.
 The review file is limited to 256 KiB.
 
+## Did the map message finish playing?
+
+A returned mark can mean two things. [Twilio Media Streams](https://www.twilio.com/docs/voice/media-streams/websocket-messages)
+returns marks when playback finishes, but also for buffered media removed
+by a clear. Replay three fictional histories for the same gallery-map
+suggestion. No audio, calls or provider traffic are involved.
+
+```sh
+python -B -S examples/transfer-continuity/replay_playback.py
+```
+
+| History | Local event order | Audit with `--fail-review` |
+| --- | --- | --- |
+| `clean` | queue → mark | One clean completion (exit 0) |
+| `cleared` | queue → clear → mark | One ambiguous return (exit 1) |
+| `stale` | queue → correction → mark → queue → mark | Two clean marks, but one outstanding at correction and a stale repeat (exit 1) |
+
+The walkthrough exits 0 when all three gate results match expectations.
+Even a clean mark **does not prove the visitor heard the message**.
+
+### Audit a local playback trace
+
+```sh
+python -B -S -m jev_mcp.transfer_continuity TRACE.json --review PAIRING.json --playback PLAYBACK.json --fail-review
+```
+
+Use one normalized shadow log, **not raw WebSocket messages**. Keep it
+private. The playback file is a JSON object (16 KiB maximum) with exactly:
+
+- `schema`: `jev-playback-trace/v1`.
+- `pairing_sha256`: lowercase hex SHA-256 of the exact pairing file bytes
+  (`hashlib.sha256(pairing.read_bytes()).hexdigest()` for a Python `Path`).
+  Formatting and final newlines count. Different pairings can yield the
+  same advisory; this checksum distinguishes them but does not authenticate
+  either file. Keep the checksum private too.
+- `advisory`: the entire JSON output of `--review` without playback,
+  not just the suggested resource.
+- `events`: 0–64 events in observed order, with consecutive integer
+  `offset` values starting at 1. A `queue` represents one nonempty
+  audio message followed by a uniquely named mark on the same stream,
+  never a bare mark against an empty buffer. Example:
+  `{"offset":1,"kind":"queue","name":"map"}`.
+  Names match `[a-z][a-z0-9-]{0,31}`. A returned `mark` uses that name
+  at most once. A `clear` or `correction` has only `offset` and `kind`.
+
+Each queue ends up `completed`, `ambiguous` (a clear intervened before
+the return), or `pending` (no return). A correction supersedes the advice:
+`superseded_pending` counts outstanding queues at the first correction;
+`stale_queues` counts later queues. Every queue after the first counts
+toward `repeat_queues`.
+
+Only one clean completion with no other queues, stale use or superseded
+pending work avoids review. Omit `--fail-review` to report without blocking.
+Invalid input or an abstained advisory exits 2 without a playback report.
+Matching labels and offsets do not authenticate events or prove their order.
+
 ## Check transfer isolation
 
 ```sh
