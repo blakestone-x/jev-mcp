@@ -32,7 +32,7 @@ def _outcome(acceptable: tuple[str, ...] | None, pick: str | None, *, unavailabl
     return "accepted_pick" if pick in acceptable else "wrong_pick"
 
 
-def _choice_outcome(acceptable: tuple[str, ...] | None, candidates: list[str], decision: Decision) -> Outcome:
+def choice_outcome(acceptable: tuple[str, ...] | None, candidates: list[str], decision: Decision) -> Outcome:
     # Replay validation binds canonical h1..h8 IDs to this exact candidate order.
     selected = decision["selected_id"]
     pick = candidates[int(selected[1:]) - 1] if selected is not None else None
@@ -56,7 +56,7 @@ def _report(
         decision = decisions[key]
         if decision["selected_id"] is None:
             holds[decision["reason"]] += 1
-        after = _choice_outcome(acceptable, candidates, decision)
+        after = choice_outcome(acceptable, candidates, decision)
         rank1[before] += 1
         choice[after] += 1
         pairs[before, after] += 1
@@ -76,7 +76,10 @@ def _report(
 
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--nemo", required=True, type=Path, help="saved NeMo beam JSONL")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--nemo", type=Path, action="append", metavar="FILE", help="saved NeMo beam JSONL")
+    source.add_argument("--moonshine", type=Path, action="append", metavar="FILE",
+                        help="saved complete-beam Moonshine JSONL")
     parser.add_argument("--references", required=True, type=Path, help="reviewed reference JSONL")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--allow-raw-text", action="store_true", help="print a blank packet containing raw text")
@@ -88,6 +91,9 @@ def main() -> int:
     scoring.add_argument("--right", type=Path, help="second completed review packet")
     scoring.add_argument("--replays", type=Path, help="recorded Choice JSONL, required only for scoring")
     args = parser.parse_args()
+    exports = args.nemo or args.moonshine
+    if len(exports) != 1:
+        parser.error("expected one candidate export")
     inputs = (args.left, args.right, args.replays)
     if args.inventory:
         if not args.left or not args.right or args.replays is not None:
@@ -105,7 +111,7 @@ def main() -> int:
     status = 0
     stage = "candidate export"
     try:
-        ranked, _ = read_saved("nemo", args.nemo)
+        ranked, _ = read_saved("nemo" if args.nemo else "moonshine", exports[0])
         stage = "references"
         refs, _ = read_reviewed_references(args.references)
         stage = "review cohort"
@@ -126,7 +132,7 @@ def main() -> int:
                 decisions = read_replay_evidence(args.replays, ranked).decisions
                 if args.junit:
                     outcomes: dict[str, str] = {
-                        key: _choice_outcome(reviews[key], candidates, decisions[key]) for key, candidates in ranked
+                        key: choice_outcome(reviews[key], candidates, decisions[key]) for key, candidates in ranked
                     }
                     result, status = _review_junit.render(basis, reviews, outcomes)
                 else:

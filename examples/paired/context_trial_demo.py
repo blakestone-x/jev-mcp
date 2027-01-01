@@ -110,10 +110,26 @@ def capture(directory: Path, *, resume: bool = False) -> bytes | None:
     return counts
 
 
-def score(directory: Path) -> bytes:
+def score(directory: Path, *options: str | Path) -> bytes:
     return run("context_trial", "--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
                "--receipt", directory / "receipt.json", "--references", HERE / "references.jsonl",
-               "--replies", directory / "replies.jsonl")
+               "--replies", directory / "replies.jsonl", *options)
+
+
+def review(directory: Path) -> bytes:
+    """Script both fictional ballots without consulting either arm's decisions."""
+    packet = json.loads(run("choice_review", "--moonshine", HERE / "moonshine.jsonl",
+                            "--references", HERE / "references.jsonl", "--allow-raw-text"))
+    votes = {"wind-03": ["Wind."], "bell-01": ["Morning bell."], "box-02": []}
+    for case in packet["cases"]:
+        accepted = votes[case["id"]]
+        case.update(verdict="accept" if accepted else "must_hold", acceptable=accepted)
+
+    left, right = directory / "left.json", directory / "right.json"
+    for path in (left, right):
+        packet["reviewer"] = f"fictional-{path.stem}"
+        path.write_text(json.dumps(packet), encoding="utf-8")
+    return score(directory, "--left", left, "--right", right)
 
 
 def permute(root: Path) -> dict[str, object]:
@@ -159,6 +175,7 @@ def main() -> None:
     modes.add_argument("--resume", action="count", default=0, help="stop after three replies, then resume")
     modes.add_argument("--permute", action="count", default=0, help="try all six assignments of the three prior cues")
     modes.add_argument("--html", action="count", default=0, help="print a self-contained UTF-8 fictional trial page")
+    modes.add_argument("--review", action="count", default=0, help="score pre-fallback decisions with fictional votes")
     args = parser.parse_args()
     if any(count > 1 for count in vars(args).values()):
         parser.error("repeated argument")
@@ -170,7 +187,7 @@ def main() -> None:
                 return
             freeze(directory)
             counts = capture(directory, resume=bool(args.resume))
-            report = score(directory)
+            report = review(directory) if args.review else score(directory)
             if counts is not None:
                 print(json.dumps({"resume": json.loads(counts), "trial": json.loads(report)}, indent=2))
                 return

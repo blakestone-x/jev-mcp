@@ -27,11 +27,33 @@ compares non-first picks with rank one. `paired` compares the two runs
 after fallback: one win each and one tie. These scripted replies illustrate
 the comparison, not model accuracy.
 
+## Was abstaining the right call?
+
+```sh
+python -B -S examples/paired/context_trial_demo.py --review
+```
+
+The two fictional reviewers accept “Wind.” and “Morning bell.” but require
+a hold for the box. The `jev-context-review/v1` report keeps the usual
+fallback scores in `trial`. Each sorted `transitions` row gives `neutral`,
+`prior` and the number of `cases` **before fallback**. Only observed pairs
+appear. In the demo each maps to one clip:
+
+| Clip | Neutral | Prior |
+| --- | --- | --- |
+| `wind-03` | `missed_pick` | `accepted_pick` |
+| `bell-01` | `missed_pick` | `wrong_pick` |
+| `box-02` | `required_hold` | `required_hold` |
+
+Neutral never picked “Morning bell.” The fallback supplied it. Conversely,
+both runs correctly held on the box despite the word error after fallback.
+[Try your own reviews](#score-with-two-reviewers).
+
 ## Read the HTML report
 
 Choose a new filename: shell redirection (`>`) truncates an existing file
 even if scoring fails. Run from the repository root and open the saved
-page locally. Use `--html` instead of `--resume` or `--permute`.
+page locally. Use `--html` alone, not with `--review`, `--resume` or `--permute`.
 
 ```sh
 python -B -S examples/paired/context_trial_demo.py --html > context-demo.html
@@ -265,3 +287,37 @@ Replace `--replies DIR/replies.jsonl` with
 `--neutral DIR/neutral.json --prior DIR/prior.json`. The receipt is optional
 in this mode. Each manifest must fit 16 KiB; longer filenames and formatting
 can push it beyond preparation’s estimate.
+
+### Score with two reviewers
+
+Generate one blank packet from the same export and references. Its IDs,
+references and candidate text are sensitive. Use a new private path:
+
+```sh
+(
+  set -C
+  python -B -S -m jev_mcp.choice_review --moonshine DIR/moonshine.jsonl \
+    --references DIR/references.jsonl --allow-raw-text > DIR/blank.json
+)
+```
+
+Have each reviewer open a separate copy in the [local editor](../glossary/choice-review.md#review-offline)
+and decide independently. Mark all acceptable options, **Must hold** if
+none work, or **Unresolved** if unsure. Save the completed downloads as
+`left.json` and `right.json`. Distinct labels do not verify identity.
+
+```sh
+python -B -S -m jev_mcp.context_trial --moonshine DIR/moonshine.jsonl --plan DIR/plan.jsonl \
+  --references DIR/references.jsonl --replies DIR/replies.jsonl --receipt KEEP/receipt.json \
+  --left DIR/left.json --right DIR/right.json
+```
+
+For completed manifests, replace `--replies DIR/replies.jsonl` with
+`--neutral DIR/neutral.json --prior DIR/prior.json`. Both review files
+are required together. Review output is JSON only; omit `--html`.
+
+Disagreement or either unresolved vote makes both outcomes `unresolved`.
+Otherwise a failed reply is `unavailable`, never a successful hold. A guard
+that blocks a pick counts like an abstention: `required_hold` if no option
+was acceptable, `missed_pick` otherwise. Picking despite a required hold
+is `unsafe_pick`.

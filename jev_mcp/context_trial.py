@@ -30,11 +30,18 @@ def main() -> int:
         ("receipt", "matching receipt from context_prepare; optional with the two manifests"),
     ):
         recorded.add_argument(f"--{name}", type=Path, action="append", default=[], metavar="FILE", help=description)
+    review = parser.add_argument_group("optional paired review before fallback (JSON only)")
+    for side in ("left", "right"):
+        review.add_argument(f"--{side}", type=Path, action="append", default=[], metavar="FILE",
+                            help="completed Choice review packet; supply both --left and --right")
     parser.add_argument("--html", action="append_const", const=True, default=[],
                         help="print a self-contained UTF-8 HTML report instead of JSON")
     args = parser.parse_args()
     if any(len(paths) > 1 for paths in vars(args).values()):
         parser.error("repeated argument")
+    if bool(args.left) != bool(args.right) or (args.left and args.html):
+        parser.error("reviews require both packets without --html")
+    reviews = (args.left[0], args.right[0]) if args.left else None
     if args.replies:
         if args.neutral or args.prior or not args.receipt:
             parser.error("replies require a receipt and no manifests")
@@ -44,10 +51,11 @@ def main() -> int:
     inputs = (args.moonshine[0], args.plan[0], args.references[0])
     try:
         if args.replies:
-            report = _context_trial.compare_replies(*inputs, args.replies[0], receipt=args.receipt[0])
+            report = _context_trial.compare_replies(*inputs, args.replies[0], receipt=args.receipt[0], reviews=reviews)
         else:
             report = _context_trial.compare(
-                *inputs, args.neutral[0], args.prior[0], receipt=args.receipt[0] if args.receipt else None
+                *inputs, args.neutral[0], args.prior[0], receipt=args.receipt[0] if args.receipt else None,
+                reviews=reviews,
             )
         if args.html:
             from ._context_html import render

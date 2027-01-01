@@ -1,11 +1,13 @@
 """Compare completed Choice replies under two planned contexts on one Moonshine export."""
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import cast
 
+from ._choice_review import make_packet, reconcile
 from ._nbest_io import exact_object
 from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES, parse_jsonl, read_jsonl, score, utterance_id
 from .choice_capture import pack_replay, parse_document, read_capture_input
@@ -13,8 +15,9 @@ from .choice_compare import read_replay_evidence, score_choice_case
 from .choice_completed import SCHEMA as COMPLETED_SCHEMA
 from .choice_completed import read_completed_cases
 from .choice_prepare import prepare_request
+from .choice_review import choice_outcome
 from .glossary_eval import read_reviewed_references, read_saved
-from .nbest import SCHEMA, Observation
+from .nbest import SCHEMA, Decision, Observation
 from .nbest_eval import wer
 
 NEUTRAL_CONTEXT = "No prior context."
@@ -208,6 +211,7 @@ def resume(
 
 def compare_replies(
     moonshine: Path, plan: Path, references: Path, replies: Path, *, receipt: Path,
+    reviews: tuple[Path, Path] | None = None,
 ) -> dict[str, object]:
     """Join completed replies to the frozen packet lines without writing replay archives."""
     ranked, source = read_saved("moonshine", moonshine)
@@ -216,28 +220,32 @@ def compare_replies(
     arms, missing, _, _ = _join_replies(packets, replies)
     if missing:
         raise ValueError("expected one reply per case and arm")
-    return _score(ranked, planned, references, bytes(arms["neutral"]), bytes(arms["prior"]))
+    return _score(ranked, planned, references, bytes(arms["neutral"]), bytes(arms["prior"]), reviews)
 
 
 def compare(
     moonshine: Path, plan: Path, references: Path, neutral: Path, prior: Path, *, receipt: Path | None = None,
+    reviews: tuple[Path, Path] | None = None,
 ) -> dict[str, object]:
     ranked, source = read_saved("moonshine", moonshine)
     planned, plan_digest = _plan(plan)
     if receipt is not None:
         _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
-    return _score(ranked, planned, references, neutral, prior)
+    return _score(ranked, planned, references, neutral, prior, reviews)
 
 
 def _score(
     ranked: list[tuple[str, list[str]]], planned: _Plan, references: Path, neutral: Path | bytes, prior: Path | bytes,
+    reviews: tuple[Path, Path] | None,
 ) -> dict[str, object]:
     refs, _ = read_reviewed_references(references)
     top1, _, baseline = score(ranked, refs)
     if planned.keys() != refs.keys():
         raise ValueError("plan must cover the exact Moonshine cohort")
 
-    def arm(source: Path | bytes, *, use_prior: bool) -> tuple[dict[str, object], list[int]]:
+    def arm(
+        source: Path | bytes, *, use_prior: bool,
+    ) -> tuple[dict[str, object], list[int], dict[str, Decision]]:
         packet = source if isinstance(source, bytes) else read_completed_cases(source)
         replay = read_replay_evidence(packet, ranked)
         # The replay reader checks IDs, ranks and candidate text. Check the two
@@ -267,12 +275,12 @@ def _score(
             "overrides_hurt": hurt,
             "overrides_tied": tied,
             "with_top1_fallback": wer(sum(edits), top1["reference_words"]),
-        }, edits
+        }, edits, replay.decisions
 
-    control, a = arm(neutral, use_prior=False)
-    treatment, b = arm(prior, use_prior=True)
+    control, a, neutral_choices = arm(neutral, use_prior=False)
+    treatment, b, prior_choices = arm(prior, use_prior=True)
     pairs = list(zip(a, b, strict=True))
-    return {
+    trial: dict[str, object] = {
         "schema": "jev-context-trial/v1",
         "cases": len(ranked),
         "top1": top1,
@@ -283,4 +291,23 @@ def _score(
             "neutral_better": sum(x < y for x, y in pairs),
             "tied": sum(x == y for x, y in pairs),
         },
+    }
+
+    if reviews is None:
+        return trial
+
+    # Review actual decisions, never the top-1 substitutes used for WER.
+    agreed = reconcile(make_packet(ranked, refs), *reviews)
+    transitions: Counter[tuple[str, str]] = Counter()
+    for key, candidates in ranked:
+        before = choice_outcome(agreed[key], candidates, neutral_choices[key])
+        after = choice_outcome(agreed[key], candidates, prior_choices[key])
+        transitions[before, after] += 1
+    return {
+        "schema": "jev-context-review/v1",
+        "trial": trial,
+        "transitions": [
+            {"neutral": before, "prior": after, "cases": count}
+            for (before, after), count in sorted(transitions.items())
+        ],
     }
