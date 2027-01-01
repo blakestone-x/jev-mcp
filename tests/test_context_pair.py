@@ -1,0 +1,109 @@
+"""Exercise paired replay against the fictional preflight and both frozen trials."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+
+from examples.paired import context_pair_demo as demo
+from jev_mcp._context_pair import compare
+from jev_mcp.pair_audio import bind
+
+
+@pytest.fixture
+def bundle(tmp_path: Path) -> Path:
+    root = tmp_path / "PRIVATE"
+    demo.build(root)
+    return root
+
+
+def cli(root: Path | None, *args: str | Path, status: int = 0) -> bytes:
+    entry = [demo.__file__] if root is None else [
+        "-m", "jev_mcp.context_pair", "--root", root, "--preflight", root / "preflight.json",
+    ]
+    result = subprocess.run([sys.executable, "-B", "-S", *entry, *args], cwd=Path(__file__).resolve().parents[1],
+                            capture_output=True, timeout=30)
+    assert result.returncode == status, result.stderr
+    assert bool(result.stderr) == (status == 2)
+    if status:
+        assert not result.stdout
+    for marker in (b"PRIVATE", b"box-02", b"wind-03", b"weather station", b"Quiet.", b"blue box", b"Traceback"):
+        assert marker not in result.stdout + result.stderr
+    return result.stdout
+
+
+def test_demo_cli_and_api_replay_the_bound_inputs(bundle: Path) -> None:
+    report = json.loads(cli(bundle))
+    assert report == json.loads(cli(None)) == compare(bundle, bundle / "preflight.json")
+    assert report["schema"] == "jev-context-pair/v1"
+    assert (report["cases"], report["reference_words"]) == (3, 6)
+    for name in ("references", "plan"):
+        assert report[f"{name}_sha256"] == sha256((bundle / f"{name}.jsonl").read_bytes()).hexdigest()
+    binding = bind(bundle / "nemo", bundle / "moonshine", bundle / "nemo-beams.jsonl", bundle / "moonshine-beams.jsonl")
+    assert report["binding_sha256"] == binding["binding_sha256"]
+    assert report["nemo"]["singletons"] == 1
+    for arm, edits in (("nemo", 0), ("moonshine", 2)):
+        trial = report[arm]
+        assert trial["guard_mode"] == "rank_only" and trial["cases"] == 3
+        assert trial["neutral"]["with_top1_fallback"]["edits"] == 2
+        assert trial["prior"]["with_top1_fallback"]["edits"] == edits
+
+
+def test_html_is_counts_only_and_never_overwrites(bundle: Path) -> None:
+    dest = bundle / "report.html"
+    html = cli(bundle, "--html")
+    assert not cli(bundle, "--html", "--output", dest)
+    cli(bundle, "--output", dest, status=2)
+    assert dest.read_bytes() == html
+    for raw, label in ((html, "Recorded replies"), (cli(None, "--html"), "Synthetic demo")):
+        text = " ".join(re.sub(r"<[^>]*>", " ", raw.decode()).split())
+        assert label in text and "Prior 0 2" in text and "Helped 2 1" in text
+        assert not re.search(rb"<script|https?://|[0-9a-f]{64}", raw)
+
+
+def test_drift_blocks_output_even_when_both_wav_manifests_agree(bundle: Path) -> None:
+    dest = bundle / "result.json"
+    replies = (bundle / "moonshine-replies.jsonl").read_bytes().splitlines(keepends=True)
+    first = json.loads(replies[0])
+    first["packet_sha256"] = json.loads(replies[1])["packet_sha256"]
+    for name, replacement in (
+        ("references.jsonl", None), ("plan.jsonl", None), ("nemo-beams.jsonl", None),
+        ("nemo-receipt.json", (bundle / "moonshine-receipt.json").read_bytes()),
+        ("moonshine-replies.jsonl", json.dumps(first).encode() + b"\n" + b"".join(replies[1:])),
+    ):
+        path = bundle / name
+        original = path.read_bytes()
+        path.write_bytes(b" " + original if replacement is None else replacement)
+        cli(bundle, "--output", dest, status=2)
+        assert not dest.exists()
+        path.write_bytes(original)
+    for arm in ("nemo", "moonshine"):
+        wav = bundle / arm / "wind-03.wav"
+        manifest = bundle / arm / "audio.jsonl"
+        before = wav.read_bytes()
+        after = before[:-1] + b"\x01"
+        wav.write_bytes(after)
+        manifest.write_bytes(manifest.read_bytes().replace(sha256(before).hexdigest().encode(),
+                                                           sha256(after).hexdigest().encode()))
+        cli(bundle, "--html", status=2)
+    # The substituted pair is internally valid; the earlier preflight is what rules it out.
+    bind(bundle / "nemo", bundle / "moonshine", bundle / "nemo-beams.jsonl", bundle / "moonshine-beams.jsonl")
+
+
+def test_html_surfaces_failed_replies_even_when_fallback_ties(bundle: Path) -> None:
+    for arm in ("nemo", "moonshine"):
+        path = bundle / f"{arm}-replies.jsonl"
+        rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+        for row in rows:
+            row["choice_response"] = {"ok": False, "error": "PRIVATE failure"}
+        path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows))
+    text = " ".join(re.sub(r"<[^>]*>", " ", cli(bundle, "--html").decode()).split())
+    assert "Tied 3 3" in text
+    assert "Application failures: 10 of 10 replies" in text
+    assert text.count("Failures 2 3") == text.count("Abstentions 0 0") == 2

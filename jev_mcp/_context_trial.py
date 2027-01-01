@@ -23,6 +23,8 @@ from .nbest_eval import wer
 NEUTRAL_CONTEXT = "No prior context."
 _MIN_FAILURE = {"ok": False, "error": "x"}  # Byte budgeting only; never recorded.
 _Packets = list[dict[str, object]]
+_References = dict[str, tuple[str, ...]]
+_PlanSnapshot = tuple[list[tuple[int, dict[str, object]]], str]
 
 
 @dataclass(frozen=True)
@@ -47,14 +49,14 @@ class _Plan:
         return fields
 
 
-def _plan(export: Path, path: Path, adapter: Adapter) -> _Plan:
+def _plan(export: Path, path: Path | _PlanSnapshot, adapter: Adapter) -> _Plan:
     if adapter not in ("moonshine", "nemo"):
         raise ValueError("unsupported context adapter")
     ranked, source = read_saved(adapter, export)
     eligible = [(key, texts) for key, texts in ranked if len(texts) > 1]
     if not eligible or (adapter != "nemo" and len(eligible) != len(ranked)):
         raise ValueError("expected a Choice cohort; only NeMo can include singletons")
-    rows, digest = read_jsonl(path)
+    rows, digest = read_jsonl(path) if isinstance(path, Path) else path
     sizes = {key: len(texts) for key, texts in ranked}
     # One explicit mode for the entire cohort. Supplied ties never imply rank-only.
     rank_only = "guard_mode" in rows[0][1]
@@ -260,6 +262,23 @@ def compare_replies(
 ) -> dict[str, object]:
     """Join completed replies to the frozen packet lines without writing replay archives."""
     planned = _plan(moonshine, plan, adapter)
+    return _score_replies(planned, references, replies, receipt, reviews)
+
+
+def score_bound_replies(
+    export: Path, plan: _PlanSnapshot, refs: _References, replies: Path, *,
+    receipt: Path, adapter: Adapter, export_digest: str,
+) -> dict[str, object]:
+    """Score against shared snapshots only if the parsed ranking matches its WAV binding."""
+    planned = _plan(export, plan, adapter)
+    if not planned.rank_only or planned.export_digest != export_digest:
+        raise ValueError("expected rank-only context and the bound export")
+    return _score_replies(planned, refs, replies, receipt, None)
+
+
+def _score_replies(
+    planned: _Plan, references: Path | _References, replies: Path, receipt: Path, reviews: tuple[Path, Path] | None,
+) -> dict[str, object]:
     packets = _verified_packets(receipt, planned)
     arms, missing, _, _ = _join_replies(packets, replies)
     if missing:
@@ -280,13 +299,13 @@ def compare(
 
 
 def _score(
-    planned: _Plan, references: Path, neutral: Path | bytes, prior: Path | bytes,
+    planned: _Plan, references: Path | _References, neutral: Path | bytes, prior: Path | bytes,
     reviews: tuple[Path, Path] | None,
 ) -> dict[str, object]:
     if reviews is not None and planned.singletons:
         raise ValueError("review requires multiple candidates on every clip")
     ranked = planned.ranked
-    refs, _ = read_reviewed_references(references)
+    refs = read_reviewed_references(references)[0] if isinstance(references, Path) else references
     top1, _, baseline = score(ranked, refs)
 
     def arm(

@@ -30,6 +30,53 @@ the comparison, not model accuracy.
 Before collecting replies, [check how many saved ranks help](../../RECIPES.md#how-many-saved-ranks-help).
 Even a perfect chooser cannot pick “blue” from these Moonshine candidates.
 
+## Compare both decoders on the same clips
+
+**Synthetic demo:** three silent WAV files, fictional candidate lists and
+scripted replies. Neither decoder runs. Why does the same cue help one
+list and hurt the other?
+
+```sh
+python -B -S examples/paired/context_pair_demo.py
+```
+
+Append `--html` to print a standalone page instead of JSON. Both trials
+use the same six reference words and one rank-only plan.
+
+| Saved candidates | Neutral edits | Prior edits | Clips helped / hurt / tied |
+| --- | ---: | ---: | ---: |
+| NeMo | 2 | 0 | 2 / 0 / 1 |
+| Moonshine | 2 | 2 | 1 / 1 / 1 |
+
+The ringing cue makes the script pick rank two: “Morning bell.” for
+NeMo but “Ringing bell.” for Moonshine. The reference says “Morning bell.”
+NeMo's single box candidate counts in both totals without a request.
+These are comparisons **within** each decoder, not a live accuracy ranking.
+
+### Replay your own paired trials
+
+1. Before decoding, [preflight the paired WAVs and references](../../RECIPES.md#preflight-reviewed-references-before-decoding).
+   Use `DIR/nemo/`, `DIR/moonshine/` and `DIR/references.jsonl`. Keep
+   the original receipt separately as `KEEP/preflight.json`.
+2. Save the raw exports as `DIR/nemo-beams.jsonl` and
+   `DIR/moonshine-beams.jsonl`. Use one [rank-only plan](#compare-your-own-completed-cases)
+   at `DIR/plan.jsonl` for both. Run `context_prepare` once per export
+   with `--nemo` or `--moonshine`, saving `DIR/nemo-receipt.json` and
+   `DIR/moonshine-receipt.json` before collecting replies.
+3. [Capture each trial](#save-both-runs-in-one-replies-file) with its own
+   export, adapter and receipt. Save `DIR/nemo-replies.jsonl` and
+   `DIR/moonshine-replies.jsonl`, then run:
+
+```sh
+python -B -S -m jev_mcp.context_pair --root DIR --preflight KEEP/preflight.json
+```
+
+The `jev-context-pair/v1` report contains both trial results under `nemo`
+and `moonshine`. Append `--html --output DIR/pair.html` for a new local
+page. The checks match WAV bytes and references to preflight and verify
+the saved exports and shared plan against the trial receipts. They cannot
+prove which audio the decoders used or who supplied the replies.
+
 ## Try Moonshine without calibrated guard scores
 
 Have [ranked Moonshine beams](../../RECIPES.md#export-one-moonshine-clip)
