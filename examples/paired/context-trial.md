@@ -27,6 +27,27 @@ compares non-first picks with rank one. `paired` compares the two runs
 after fallback: one win each and one tie. These scripted replies illustrate
 the comparison, not model accuracy.
 
+## Shuffle the hints
+
+Can the wrong hint improve a transcript? Try all six ways to assign the
+three hints to the clips, including the original assignment. Use this
+mode instead of `--resume`:
+
+```sh
+python -B -S examples/paired/context_trial_demo.py --permute
+```
+
+The demo prepares and captures all six runs through the scripted callback
+before scoring any of them. Neutral has **2 edits in 6 reference words**.
+Under `vs_neutral`, two assignments do better, two tie and two do worse.
+
+Look for `{"matched_priors": 0, "edits": 1}` in `assignments`.
+`matched_priors` counts clips that kept their original hint, **not** correct
+transcripts. Here the bell hint goes to the wind clip. The script sees
+“ringing” and picks the second candidate, “Wind.” It picks second whenever
+it sees “weather” or “ringing” and otherwise abstains. The improvement
+comes from that rule, not a model understanding the hint.
+
 ## Compare your own completed cases
 
 Before collecting replies, freeze one plan row per clip in JSONL, with

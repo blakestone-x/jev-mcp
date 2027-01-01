@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 from hashlib import sha256
-from itertools import islice
+from itertools import islice, permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -24,14 +24,14 @@ def run(module: str, *args: str | Path) -> bytes:
     ).stdout
 
 
-def freeze(directory: Path, *options: str | Path) -> None:
+def freeze(directory: Path, *options: str | Path, order: tuple[str, ...] = tuple(PRIORS)) -> None:
     """Freeze the fictional plan without consulting references."""
     directory = directory.resolve()
     plan = directory / "plan.jsonl"
     with plan.open("x", encoding="utf-8") as stream:
-        for key, prior in PRIORS.items():
+        for key, source in zip(PRIORS, order, strict=True):
             # Handwritten guard scores, not a conversion of Moonshine sequence scores.
-            row = {"utterance_id": key, "prior_context": prior, "acoustic_scores": [8000, 7800]}
+            row = {"utterance_id": key, "prior_context": PRIORS[source], "acoustic_scores": [8000, 7800]}
             print(json.dumps(row), file=stream)
 
     receipt = run("context_prepare", "--moonshine", HERE / "moonshine.jsonl", "--plan", plan, *options)
@@ -87,37 +87,87 @@ def fixtures(directory: Path) -> None:
         (directory / f"{arm}.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
+def capture(directory: Path, *, resume: bool = False) -> bytes | None:
+    from jev_mcp.context_capture import iter_replies
+
+    moonshine, plan, receipt = HERE / "moonshine.jsonl", directory / "plan.jsonl", directory / "receipt.json"
+    replies = directory / "replies.jsonl"
+    replies.touch(exist_ok=False)
+
+    def record(limit: int | None = None) -> None:
+        rows = iter_replies(moonshine, plan, replies, receipt=receipt, ask=scripted_ask, allow_raw_text=True)
+        with replies.open("ab") as stream:
+            for line in islice(rows, limit):
+                stream.write(line)
+                stream.flush()
+
+    counts = None
+    if resume:
+        # Stop with one pair done, one half done, and one untouched.
+        record(3)
+        counts = run("context_resume", "--moonshine", moonshine, "--plan", plan, "--receipt", receipt,
+                     "--replies", replies)
+    record()
+    return counts
+
+
+def score(directory: Path) -> bytes:
+    return run("context_trial", "--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
+               "--receipt", directory / "receipt.json", "--references", HERE / "references.jsonl",
+               "--replies", directory / "replies.jsonl")
+
+
+def permute(root: Path) -> dict[str, object]:
+    # Finish all six captures before the first reference-backed comparison.
+    trials = []
+    for index, order in enumerate(permutations(PRIORS)):
+        directory = root / str(index)
+        directory.mkdir()
+        freeze(directory, order=order)
+        capture(directory)
+        trials.append((directory, sum(key == source for key, source in zip(PRIORS, order, strict=True))))
+
+    assignments = []
+    comparisons = {"better": 0, "same": 0, "worse": 0}
+    results = [(json.loads(score(directory)), matches) for directory, matches in trials]
+    baseline = results[0][0]["top1"]
+    # Fallback edits alone cannot distinguish a failed reply from a scripted abstention.
+    neutral = {"selected": 0, "explicit_abstain": 3, "acoustic_guard": 0, "context_weak": 0,
+               "completed_application_failure": 0, "legacy_no_usable_reply": 0}
+    expected_prior = dict(neutral, selected=2, explicit_abstain=1)
+    for report, matches in results:
+        if report["neutral"]["coverage"] != neutral or report["prior"]["coverage"] != expected_prior:
+            raise ValueError("unexpected scripted reply coverage")
+        prior = report["prior"]["with_top1_fallback"]
+        if (report["top1"] != baseline or report["neutral"]["with_top1_fallback"] != baseline
+                or prior["reference_words"] != baseline["reference_words"]):
+            raise ValueError("inconsistent trial baselines")
+        edits = prior["edits"]
+        assignments.append({"matched_priors": matches, "edits": edits})
+        delta = edits - baseline["edits"]
+        comparisons["better" if delta < 0 else "worse" if delta > 0 else "same"] += 1
+    return {"neutral_edits": baseline["edits"], "reference_words": baseline["reference_words"],
+            "assignments": assignments, "vs_neutral": comparisons}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--resume", action="store_true", help="stop after three replies, then finish the missing ones")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--resume", action="store_true", help="stop after three replies, then finish the missing ones")
+    modes.add_argument("--permute", action="store_true", help="try all six assignments of the three prior cues")
     args = parser.parse_args()
     # Running this script from a checkout with -S does not install the package.
     sys.path.insert(0, str(HERE.parents[1]))
-    from jev_mcp.context_capture import iter_replies
-
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
-            replies = directory / "replies.jsonl"
+            if args.permute:
+                print(json.dumps(permute(directory), indent=2))
+                return
             freeze(directory)
-            moonshine, plan, receipt = HERE / "moonshine.jsonl", directory / "plan.jsonl", directory / "receipt.json"
-            trial = ("--moonshine", moonshine, "--plan", plan, "--receipt", receipt)
-            replies.touch()
-
-            def capture(limit: int | None = None) -> None:
-                rows = iter_replies(moonshine, plan, replies, receipt=receipt, ask=scripted_ask, allow_raw_text=True)
-                with replies.open("ab") as stream:
-                    for line in islice(rows, limit):
-                        stream.write(line)
-                        stream.flush()
-
-            if args.resume:
-                # Stop with one pair done, one half done, and one untouched.
-                capture(3)
-                counts = run("context_resume", *trial, "--replies", replies)
-            capture()
-            report = run("context_trial", *trial, "--references", HERE / "references.jsonl", "--replies", replies)
-            if args.resume:
+            counts = capture(directory, resume=args.resume)
+            report = score(directory)
+            if counts is not None:
                 print(json.dumps({"resume": json.loads(counts), "trial": json.loads(report)}, indent=2))
                 return
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
