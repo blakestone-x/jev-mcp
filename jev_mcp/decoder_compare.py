@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 from . import moonshine_beams, nemo_beams
 from ._local_output import write_new_private
@@ -120,15 +120,19 @@ def _verify_bound_snapshots(
         raise ValueError("raw export bytes changed between scoring snapshot and binding")
 
 
-def compare(
+class Cohort(NamedTuple):
+    nemo: dict[str, list[str]]
+    moonshine: dict[str, list[str]]
+    refs: dict[str, tuple[str, ...]]
+    source: Source
+    references_sha256: str
+
+
+def load_cohort(
     nemo_path: Path, moonshine_path: Path, references_path: Path, *, preflight_path: Path | None = None,
-    audio_dirs: tuple[Path, Path] | None = None, expected_saved_candidates: int | None = None,
-    slice_manifest: SliceManifest | None = None,
-) -> Comparison:
-    if expected_saved_candidates is not None and (
-        type(expected_saved_candidates) is not int or not 1 <= expected_saved_candidates <= SAVED_DEPTH_LIMIT
-    ):
-        raise ValueError("expected saved candidate count must be an integer from 1 to 32")
+    audio_dirs: tuple[Path, Path] | None = None, slice_manifest: SliceManifest | None = None,
+) -> Cohort:
+    """Read both saved rankings and references once, requiring an exact three-way join."""
     if audio_dirs is not None and preflight_path is None:
         raise ValueError("paired WAV verification requires the original --preflight receipt")
     try:
@@ -170,6 +174,26 @@ def compare(
     if discrepancies:
         raise ValueError("cohort mismatch against the reference file; " + "; ".join(discrepancies))
 
+    source: Source = {
+        "nemo": {"reader_contract": nemo_beams.READER_CONTRACT, "beams_sha256": nemo_digest},
+        "moonshine": moon_source,
+    }
+    return Cohort(nemo, moonshine, refs, source, ref_digest)
+
+
+def compare(
+    nemo_path: Path, moonshine_path: Path, references_path: Path, *, preflight_path: Path | None = None,
+    audio_dirs: tuple[Path, Path] | None = None, expected_saved_candidates: int | None = None,
+    slice_manifest: SliceManifest | None = None,
+) -> Comparison:
+    if expected_saved_candidates is not None and (
+        type(expected_saved_candidates) is not int or not 1 <= expected_saved_candidates <= SAVED_DEPTH_LIMIT
+    ):
+        raise ValueError("expected saved candidate count must be an integer from 1 to 32")
+    nemo, moonshine, refs, source, ref_digest = load_cohort(
+        nemo_path, moonshine_path, references_path, preflight_path=preflight_path,
+        audio_dirs=audio_dirs, slice_manifest=slice_manifest,
+    )
     if expected_saved_candidates is not None:
         k = expected_saved_candidates
         wrong_depth: list[str] = []
@@ -182,7 +206,7 @@ def compare(
             raise ValueError(f"expected exactly {k} saved candidates per case in both arms; " + "; ".join(wrong_depth))
 
     # Sort only utterance IDs, never candidates. Both arms receive one parsed set of gold references.
-    ids = sorted(expected)
+    ids = sorted(refs)
     nemo_top, nemo_oracle, nemo_cases = score([(key, nemo[key]) for key in ids], refs)
     moon_top, moon_oracle, moon_cases = score([(key, moonshine[key]) for key in ids], refs)
     top1_pairs: PairCounts = {"nemo_fewer": 0, "moonshine_fewer": 0, "tied": 0}
@@ -197,10 +221,7 @@ def compare(
         })
     return {
         "schema": SCHEMA,
-        "source": {
-            "nemo": {"reader_contract": nemo_beams.READER_CONTRACT, "beams_sha256": nemo_digest},
-            "moonshine": moon_source,
-        },
+        "source": source,
         "references_sha256": ref_digest,
         "utterances": len(ids),
         "nemo": {"acoustic_top1": nemo_top, "closed_set_oracle": nemo_oracle},

@@ -27,6 +27,9 @@ compares non-first picks with rank one. `paired` compares the two runs
 after fallback: one win each and one tie. These scripted replies illustrate
 the comparison, not model accuracy.
 
+Before collecting replies, [check how many saved ranks help](../../RECIPES.md#how-many-saved-ranks-help).
+Even a perfect chooser cannot pick “blue” from these Moonshine candidates.
+
 ## Try Moonshine without calibrated guard scores
 
 Have [ranked Moonshine beams](../../RECIPES.md#export-one-moonshine-clip)

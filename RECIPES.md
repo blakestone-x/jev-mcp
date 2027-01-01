@@ -370,6 +370,40 @@ The synthetic numbers do not show real decoder performance. The command
 only uses local Python: exit **0** emits a complete report; **2** emits no
 report. It does not load any audio, run a provider, or drop an utterance.
 
+### How many saved ranks help?
+
+Before a [context trial](examples/paired/context-trial.md), check how many
+word edits a perfect chooser could avoid by looking past rank one.
+
+```sh
+python -B -S -m jev_mcp.decoder_depth --nemo examples/paired/nemo.jsonl --moonshine examples/paired/moonshine.jsonl --references examples/paired/references.jsonl
+```
+
+On these **three fictional clips / six reference words**, the second rank
+could save two edits for NeMo but only one for Moonshine:
+
+| Saved ranks considered | NeMo oracle edits | Moonshine oracle edits | Clips with rank k in both |
+| --- | ---: | ---: | ---: |
+| First only (k=1) | 2 | 2 | 3 |
+| First two (k=2) | 0 | 1 | 2 |
+
+For each clip the oracle uses the reference to pick the lowest edit count
+among the first `k` saved candidates, in producer order. Shorter lists use
+everything available. NeMo's single box candidate still counts at k=2;
+nothing is padded or dropped. Neither Moonshine box candidate says “blue,”
+so that error remains even with perfect selection.
+
+The `jev-decoder-depth/v1` JSON covers every rank through the longest list.
+`at_k` counts clips reaching that rank per decoder; `both_at_k` counts the
+overlap. Neither changes the scoring denominator. `oracle_edits` sums the
+per-clip minima and `gained_edits` is the reduction from the previous row
+(zero at rank one).
+
+Append `--html --output depth.html` to save a standalone page, or
+`--output depth.json` to save JSON. Use a new file. This measures the
+opportunity in saved lists, not real chooser accuracy or what changing
+beam width and rerunning a decoder would produce.
+
 ### See which declared slice moves under an aggregate tie
 
 Use the same paired fixture, with a separately declared partition:
