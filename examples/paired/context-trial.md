@@ -50,6 +50,47 @@ In the demo, use `--rank-only` alone or with `--review`, `--html` or both,
 not with `--resume` or `--permute`. For your own trial,
 [choose the mode in the plan](#compare-your-own-completed-cases).
 
+## Try NeMo with a single candidate
+
+Why are there four replies for three clips? Run the [NeMo fixture](nemo.jsonl):
+
+```sh
+python -B -S examples/paired/context_trial_demo.py --nemo
+```
+
+Only the bell and wind clips have a choice. Each gets a neutral and a
+prior reply. The box has just one candidate, “Open blue box.” Both arms
+keep it, so it counts in WER and as a paired tie. It generates **no packet
+or reply** and counts as neither an abstention nor a completed reply pair.
+
+Look for `cases: 3`, `singletons: 1` and two replies per arm. The scripted
+prior picks cut edits from two to zero across six words. This is not a
+model accuracy result. The NeMo demo uses rank-only by default. Add
+`--html` for a page; `--review`, `--resume` and `--permute` are unavailable
+with this demo mode.
+
+### Use your own NeMo beams
+
+Use [saved NeMo beams](../../RECIPES.md#inspect-stored-nemo-beams-without-converting-raw-scores)
+with 1–8 nonblank candidates per clip and at least one clip with multiple
+candidates. Include **every clip** in the [plan](#compare-your-own-completed-cases)
+and separate references, even singletons. Use rank-only throughout or
+supply one guard score per candidate, including one for each singleton.
+
+Replace `--moonshine` with `--nemo` in preparation, resume and scoring.
+Keep the original receipt for **all** NeMo trials. For example, after
+[capturing replies](#save-both-runs-in-one-replies-file):
+
+```sh
+python -B -S -m jev_mcp.context_trial --nemo DIR/nemo.jsonl --plan DIR/plan.jsonl \
+  --references DIR/references.jsonl --replies DIR/replies.jsonl --receipt KEEP/receipt.json
+```
+
+For `iter_replies` or `iter_mcp_replies`, pass the NeMo file as the first
+argument and add `adapter="nemo"`. Only clips with multiple candidates
+belong in reply rows or completed-case manifests. Two-reviewer scoring
+requires multiple candidates on **every** clip.
+
 ## Was abstaining the right call?
 
 ```sh
@@ -213,7 +254,7 @@ before restarting with the updated recording and a new output path.
 
 **Manual format.** To export the original packets, add
 `--requests DIR/requests.jsonl --allow-raw-text` to preparation. Write one
-reply row per clip and arm (`neutral` and `prior`), in any order, with
+reply row per multi-candidate clip and arm (`neutral` and `prior`), in any order, with
 exactly `utterance_id`, `arm`, `packet_sha256` and `choice_response` (the
 response object). Use lowercase SHA-256 hex of the exact corresponding
 packet line, **including its final LF**, not reserialized JSON.
@@ -324,8 +365,8 @@ it still rejects changed context.
 **Already have [completed-case manifests](../../docs/choice-capture-batch.md#review-completed-cases-without-writing-replay-archives)?**
 Replace `--replies DIR/replies.jsonl` with
 `--neutral DIR/neutral.json --prior DIR/prior.json`. Keep the matching
-`--receipt` for rank-only. It is optional only for manifests with explicit
-`acoustic_scores`. Each manifest must fit 16 KiB; longer filenames and formatting
+`--receipt` for NeMo or rank-only. It is optional only for Moonshine
+manifests with explicit `acoustic_scores`. Each manifest must fit 16 KiB; longer filenames and formatting
 can push it beyond preparation’s estimate.
 
 ### Score with two reviewers

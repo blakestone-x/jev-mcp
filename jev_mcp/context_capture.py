@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast
 
 from ._context_trial import ReplyBudget, capture_inputs, encode_packets
 from .choice_capture import pack_replay, parse_document, require_raw_approval
+from .glossary_eval import Adapter
 
 if TYPE_CHECKING:
     from mcp import ClientSession
@@ -20,11 +21,11 @@ def _compact(value: object) -> bytes:
 
 
 def _pending(
-    moonshine: Path, plan: Path, recorded: Path, receipt: Path, allow_raw_text: bool,
+    export: Path, plan: Path, recorded: Path, receipt: Path, allow_raw_text: bool, adapter: Adapter,
 ) -> Iterator[tuple[bytes, dict[str, object], ReplyBudget]]:
     require_raw_approval(allow_raw_text)
     try:
-        missing, budget = capture_inputs(moonshine, plan, recorded, receipt)
+        missing, budget = capture_inputs(export, plan, recorded, receipt, adapter=adapter)
     except (OSError, ValueError, RuntimeError):
         raise ValueError("invalid context capture inputs") from None
     for packet in missing:
@@ -54,15 +55,16 @@ def _pack(original: bytes, request: dict[str, object], budget: ReplyBudget, resp
 
 def iter_replies(
     moonshine: Path, plan: Path, recorded: Path, *, receipt: Path,
-    ask: Callable[[dict[str, object]], bytes], allow_raw_text: bool = False,
+    ask: Callable[[dict[str, object]], bytes], allow_raw_text: bool = False, adapter: Adapter = "moonshine",
 ) -> Iterator[bytes]:
     """Yield one private JSONL row per missing packet. No writes, retries or prefetch.
 
+    For NeMo, pass the export as the first argument and set adapter="nemo".
     The caller supplies a synchronous callback and saves each row before advancing.
     Separate an unterminated, nonempty recording from the first new row with one LF.
     Restart with the updated recording after interruption.
     """
-    for original, request, budget in _pending(moonshine, plan, recorded, receipt, allow_raw_text):
+    for original, request, budget in _pending(moonshine, plan, recorded, receipt, allow_raw_text, adapter):
         try:
             line = _pack(original, request, budget, ask(request))
         except Exception:
@@ -75,14 +77,15 @@ def iter_replies(
 
 async def iter_mcp_replies(
     moonshine: Path, plan: Path, recorded: Path, *, receipt: Path,
-    session: ClientSession, allow_raw_text: bool = False,
+    session: ClientSession, allow_raw_text: bool = False, adapter: Adapter = "moonshine",
 ) -> AsyncGenerator[bytes, None]:
     """Pull one jev_ask reply at a time through a caller-owned, initialized MCP session.
 
+    For NeMo, pass the export as the first argument and set adapter="nemo".
     Save each line as for iter_replies. A completed application failure counts as
     recorded; transport and tool errors stop capture without producing a row.
     """
-    for original, request, budget in _pending(moonshine, plan, recorded, receipt, allow_raw_text):
+    for original, request, budget in _pending(moonshine, plan, recorded, receipt, allow_raw_text, adapter):
         try:
             result = await session.call_tool("jev_ask", request)
             # Other MCP result variants and text-only content are not Choice answers.

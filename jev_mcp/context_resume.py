@@ -9,6 +9,7 @@ from pathlib import Path
 from ._context_trial import resume
 from ._local_output import write_new_private
 from .choice_capture import PrivateArguments, require_raw_approval
+from .context_prepare import add_source, trial_source
 
 
 def main() -> int:
@@ -17,8 +18,8 @@ def main() -> int:
         allow_abbrev=False,
         epilog="Stdout reports counts and flags rank-only plans. Recorded failures count as replies.",
     )
+    add_source(parser)
     for name, description in (
-        ("moonshine", "original Moonshine complete-beam JSONL"),
         ("plan", "original context plan JSONL"),
         ("replies", "recorded reply JSONL so far; may be empty"),
         ("receipt", "matching receipt from context_prepare"),
@@ -34,14 +35,15 @@ def main() -> int:
     )
     parser.add_argument("--allow-raw-text", action="count", default=0, help="approve writing raw text to --missing")
     args = parser.parse_args()
-    inputs = (args.moonshine, args.plan, args.replies, args.receipt)
+    adapter, export = trial_source(parser, args)
+    inputs = (args.plan, args.replies, args.receipt)
     if any(len(paths) != 1 for paths in inputs) or len(args.missing) > 1:
         parser.error("repeated argument")
     if args.allow_raw_text != len(args.missing):
         parser.error("provide --missing and --allow-raw-text together")
 
     try:
-        report, packets = resume(args.moonshine[0], args.plan[0], args.replies[0], receipt=args.receipt[0])
+        report, packets = resume(export, args.plan[0], args.replies[0], receipt=args.receipt[0], adapter=adapter)
         output = json.dumps(report, indent=2, allow_nan=False)
         if args.missing:
             require_raw_approval(args.allow_raw_text == 1)

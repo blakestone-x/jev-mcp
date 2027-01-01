@@ -180,6 +180,19 @@ def render(report: dict[str, object], *, demo: bool = False) -> str:
         (label, _count(left, key), _count(right, key)) for key, label in reasons
     ])
     source = "Synthetic demo" if demo else "Recorded replies"
+    scope = ""
+    if report.get("adapter") == "nemo":
+        source += " · NeMo"
+        singletons = _count(report, "singletons")
+        scope = (
+            f"<p><strong>{cases - singletons} of {cases} clips per arm</strong> · "
+            "Only clips with 2–8 candidates get requests.</p>"
+        )
+        if singletons:
+            scope += (
+                f"<p>Singletons: {singletons}. Each keeps its only candidate (rank 1) in both WER totals "
+                "and counts as a tie. Singletons are omitted here, not counted as abstentions or failures.</p>"
+            )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
@@ -202,7 +215,7 @@ hurt means more. A tie need not mean identical words.</p>
 <p>WER divides total edits by reference words ({words}). Insertions can push it above 100%.</p>
 <p>Top 1 is the first ranked candidate. Neutral uses no prior context.
 Both arms fall back to top 1 whenever there is no selection.</p></section>
-<section><small>02 / Both arms</small><h2>Reply coverage</h2>
+<section><small>02 / Both arms</small><h2>Reply coverage</h2>{scope}
 {coverage}
 <p>Selected includes picks of top 1. All other rows are fallbacks, not picks.</p></section>
 </div>

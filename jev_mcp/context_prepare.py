@@ -4,11 +4,28 @@ from __future__ import annotations
 
 import json
 import sys
+from argparse import Namespace
 from pathlib import Path
 
 from ._context_trial import encode_packets, prepare
 from ._local_output import write_new_private
 from .choice_capture import PrivateArguments, require_raw_approval
+from .glossary_eval import Adapter
+
+
+def add_source(parser: PrivateArguments) -> None:
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--moonshine", type=Path, action="append", default=[], metavar="FILE",
+                        help="Moonshine complete-beam JSONL")
+    source.add_argument("--nemo", type=Path, action="append", default=[], metavar="FILE",
+                        help="NeMo beam JSONL; singletons keep rank 1 without a request")
+
+
+def trial_source(parser: PrivateArguments, args: Namespace) -> tuple[Adapter, Path]:
+    paths = args.nemo or args.moonshine
+    if len(paths) != 1:
+        parser.error("repeated source")
+    return ("nemo" if args.nemo else "moonshine"), paths[0]
 
 
 def main() -> int:
@@ -17,9 +34,7 @@ def main() -> int:
         allow_abbrev=False,
         epilog="Only the receipt goes to stdout. Keep it for context_trial --receipt.",
     )
-    parser.add_argument(
-        "--moonshine", type=Path, action="append", required=True, metavar="FILE", help="Moonshine complete-beam JSONL"
-    )
+    add_source(parser)
     parser.add_argument(
         "--plan",
         type=Path,
@@ -38,13 +53,14 @@ def main() -> int:
     )
     parser.add_argument("--allow-raw-text", action="count", default=0, help="approve writing raw text to --requests")
     args = parser.parse_args()
-    if len(args.moonshine) != 1 or len(args.plan) != 1 or len(args.requests) > 1:
+    adapter, export = trial_source(parser, args)
+    if len(args.plan) != 1 or len(args.requests) > 1:
         parser.error("repeated argument")
     if args.allow_raw_text != len(args.requests):
         parser.error("provide --requests and --allow-raw-text together")
 
     try:
-        receipt, packets = prepare(args.moonshine[0], args.plan[0])
+        receipt, packets = prepare(export, args.plan[0], adapter=adapter)
         output = json.dumps(receipt, indent=2, allow_nan=False)
         if args.requests:
             require_raw_approval(args.allow_raw_text == 1)

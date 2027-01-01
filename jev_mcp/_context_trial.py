@@ -1,4 +1,4 @@
-"""Compare completed Choice replies under two planned contexts on one Moonshine export."""
+"""Compare completed Choice replies under two planned contexts on one saved decoder export."""
 
 import json
 from collections import Counter
@@ -16,7 +16,7 @@ from .choice_completed import SCHEMA as COMPLETED_SCHEMA
 from .choice_completed import read_completed_cases
 from .choice_prepare import prepare_request
 from .choice_review import choice_outcome
-from .glossary_eval import read_reviewed_references, read_saved
+from .glossary_eval import Adapter, read_reviewed_references, read_saved
 from .nbest import SCHEMA, Decision, Observation
 from .nbest_eval import wer
 
@@ -30,13 +30,30 @@ class _Plan:
     rows: dict[str, tuple[str, list[int]]]
     digest: str
     rank_only: bool
+    adapter: Adapter
+    export_digest: str
+    ranked: list[tuple[str, list[str]]]
+    eligible: list[tuple[str, list[str]]]
 
     @property
-    def marker(self) -> dict[str, str]:
-        return {"guard_mode": "rank_only"} if self.rank_only else {}
+    def singletons(self) -> int:
+        return len(self.ranked) - len(self.eligible)
+
+    @property
+    def marker(self) -> dict[str, object]:
+        fields: dict[str, object] = {"guard_mode": "rank_only"} if self.rank_only else {}
+        if self.adapter == "nemo":
+            fields.update(adapter="nemo", singletons=self.singletons)
+        return fields
 
 
-def _plan(path: Path, ranked: list[tuple[str, list[str]]]) -> _Plan:
+def _plan(export: Path, path: Path, adapter: Adapter) -> _Plan:
+    if adapter not in ("moonshine", "nemo"):
+        raise ValueError("unsupported context adapter")
+    ranked, source = read_saved(adapter, export)
+    eligible = [(key, texts) for key, texts in ranked if len(texts) > 1]
+    if not eligible or (adapter != "nemo" and len(eligible) != len(ranked)):
+        raise ValueError("expected a Choice cohort; only NeMo can include singletons")
     rows, digest = read_jsonl(path)
     sizes = {key: len(texts) for key, texts in ranked}
     # One explicit mode for the entire cohort. Supplied ties never imply rank-only.
@@ -62,8 +79,17 @@ def _plan(path: Path, ranked: list[tuple[str, list[str]]]) -> _Plan:
                 raise ValueError("expected an array of integer acoustic scores")
             planned[key] = prior, cast(list[int], scores)
     if planned.keys() != sizes.keys():
-        raise ValueError("plan must cover the exact Moonshine cohort")
-    return _Plan(planned, digest, rank_only)
+        raise ValueError("plan must cover the exact saved cohort")
+    # Singletons never pass through Observation.parse. Validate their plan
+    # without inventing a second candidate or manufacturing a Choice reply.
+    for key, texts in ranked:
+        if len(texts) == 1:
+            context, scores = planned[key]
+            if not texts[0].strip() or not context.strip() or len(context) > 500 or not context.isprintable():
+                raise ValueError("invalid singleton text or context")
+            if len(scores) != 1 or not 0 <= scores[0] <= 10_000:
+                raise ValueError("invalid singleton score")
+    return _Plan(planned, digest, rank_only, adapter, source["export_sha256"], ranked, eligible)
 
 
 def _canonical(value: object) -> bytes:
@@ -75,18 +101,16 @@ def encode_packets(packets: _Packets) -> bytes:
     return b"".join(_canonical(row) + b"\n" for row in packets)
 
 
-def _prepare(
-    ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan,
-) -> tuple[dict[str, object], _Packets]:
+def _prepare(planned: _Plan) -> tuple[dict[str, object], _Packets]:
     # Conservative manifest budget, not an absolute minimum: two-character
     # stems leave room for 384 distinct filenames across 128 three-file cases.
     roles = {"observation": "aa.json", "prepared_request": "ab.json", "choice_response": "ac.json"}
-    cases = [{"utterance_id": key, **roles} for key, _ in ranked]
+    cases = [{"utterance_id": key, **roles} for key, _ in planned.eligible]
     if len(_canonical({"schema": COMPLETED_SCHEMA, "cases": cases})) > MAX_LINE_BYTES:
         raise ValueError("budgeted completed-case manifest exceeds 16 KiB")
     packets: _Packets = []
     minimum_bytes = {"neutral": 0, "prior": 0}
-    for key, texts in ranked:  # read_saved sorts by utterance ID.
+    for key, texts in planned.eligible:  # read_saved sorts by utterance ID.
         prior, scores = planned.rows[key]
         candidates = [
             {"id": f"h{i}", "text": text, "acoustic_score": acoustic}
@@ -107,24 +131,21 @@ def _prepare(
     return {
         "schema": "jev-context-plan/v1",
         **planned.marker,
-        "cases": len(ranked),
-        "export_sha256": export_digest,
+        "cases": len(planned.ranked),
+        "export_sha256": planned.export_digest,
         "plan_sha256": planned.digest,
         "requests_sha256": sha256(encode_packets(packets)).hexdigest(),
     }, packets
 
 
-def prepare(moonshine: Path, plan: Path) -> tuple[dict[str, object], _Packets]:
+def prepare(moonshine: Path, plan: Path, *, adapter: Adapter = "moonshine") -> tuple[dict[str, object], _Packets]:
     """Freeze both planned arms without consulting references or replies."""
-    ranked, source = read_saved("moonshine", moonshine)
-    return _prepare(ranked, source["export_sha256"], _plan(plan, ranked))
+    return _prepare(_plan(moonshine, plan, adapter))
 
 
-def _verified_packets(
-    receipt: Path, ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan,
-) -> _Packets:
+def _verified_packets(receipt: Path, planned: _Plan) -> _Packets:
     saved = parse_document(read_capture_input(receipt, "receipt"), "receipt")
-    expected, packets = _prepare(ranked, export_digest, planned)
+    expected, packets = _prepare(planned)
     if _canonical(saved) != _canonical(expected):
         raise ValueError("context plan receipt mismatch")
     return packets
@@ -200,10 +221,11 @@ def _join_replies(packets: _Packets, replies: Path) -> tuple[dict[str, bytearray
     return arms, missing, failures, _check_room(raw, arms, missing)
 
 
-def capture_inputs(moonshine: Path, plan: Path, recorded: Path, receipt: Path) -> tuple[_Packets, ReplyBudget]:
+def capture_inputs(
+    moonshine: Path, plan: Path, recorded: Path, receipt: Path, *, adapter: Adapter = "moonshine",
+) -> tuple[_Packets, ReplyBudget]:
     """Use resume's snapshot checks, reserving the final LF emitted by capture too."""
-    ranked, source = read_saved("moonshine", moonshine)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], _plan(plan, ranked))
+    packets = _verified_packets(receipt, _plan(moonshine, plan, adapter))
     _, missing, _, budget = _join_replies(packets, recorded)
     if missing:
         if not budget.combined:
@@ -213,18 +235,17 @@ def capture_inputs(moonshine: Path, plan: Path, recorded: Path, receipt: Path) -
 
 
 def resume(
-    moonshine: Path, plan: Path, replies: Path, *, receipt: Path,
+    moonshine: Path, plan: Path, replies: Path, *, receipt: Path, adapter: Adapter = "moonshine",
 ) -> tuple[dict[str, object], bytes]:
     """Recover only unrecorded packets, without consulting references or scoring."""
-    ranked, source = read_saved("moonshine", moonshine)
-    planned = _plan(plan, ranked)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned)
+    planned = _plan(moonshine, plan, adapter)
+    packets = _verified_packets(receipt, planned)
     _, missing, failures, _ = _join_replies(packets, replies)
     return {
         "schema": "jev-context-resume/v1",
         **planned.marker,
-        "cases": len(ranked),
-        "complete_pairs": len(ranked) - len({row["utterance_id"] for row in missing}),
+        "cases": len(planned.ranked),
+        "complete_pairs": len(planned.eligible) - len({row["utterance_id"] for row in missing}),
         "recorded": len(packets) - len(missing),
         "recorded_failures": failures,
         "missing": len(missing),
@@ -235,35 +256,36 @@ def resume(
 
 def compare_replies(
     moonshine: Path, plan: Path, references: Path, replies: Path, *, receipt: Path,
-    reviews: tuple[Path, Path] | None = None,
+    reviews: tuple[Path, Path] | None = None, adapter: Adapter = "moonshine",
 ) -> dict[str, object]:
     """Join completed replies to the frozen packet lines without writing replay archives."""
-    ranked, source = read_saved("moonshine", moonshine)
-    planned = _plan(plan, ranked)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned)
+    planned = _plan(moonshine, plan, adapter)
+    packets = _verified_packets(receipt, planned)
     arms, missing, _, _ = _join_replies(packets, replies)
     if missing:
         raise ValueError("expected one reply per case and arm")
-    return _score(ranked, planned, references, bytes(arms["neutral"]), bytes(arms["prior"]), reviews)
+    return _score(planned, references, bytes(arms["neutral"]), bytes(arms["prior"]), reviews)
 
 
 def compare(
     moonshine: Path, plan: Path, references: Path, neutral: Path, prior: Path, *, receipt: Path | None = None,
-    reviews: tuple[Path, Path] | None = None,
+    reviews: tuple[Path, Path] | None = None, adapter: Adapter = "moonshine",
 ) -> dict[str, object]:
-    ranked, source = read_saved("moonshine", moonshine)
-    planned = _plan(plan, ranked)
-    if planned.rank_only and receipt is None:
-        raise ValueError("rank-only manifests require a plan receipt")
+    planned = _plan(moonshine, plan, adapter)
+    if (planned.rank_only or adapter == "nemo") and receipt is None:
+        raise ValueError("rank-only or NeMo manifests require a plan receipt")
     if receipt is not None:
-        _verified_packets(receipt, ranked, source["export_sha256"], planned)
-    return _score(ranked, planned, references, neutral, prior, reviews)
+        _verified_packets(receipt, planned)
+    return _score(planned, references, neutral, prior, reviews)
 
 
 def _score(
-    ranked: list[tuple[str, list[str]]], planned: _Plan, references: Path, neutral: Path | bytes, prior: Path | bytes,
+    planned: _Plan, references: Path, neutral: Path | bytes, prior: Path | bytes,
     reviews: tuple[Path, Path] | None,
 ) -> dict[str, object]:
+    if reviews is not None and planned.singletons:
+        raise ValueError("review requires multiple candidates on every clip")
+    ranked = planned.ranked
     refs, _ = read_reviewed_references(references)
     top1, _, baseline = score(ranked, refs)
 
@@ -271,7 +293,7 @@ def _score(
         source: Path | bytes, *, use_prior: bool,
     ) -> tuple[dict[str, object], list[int], dict[str, Decision]]:
         packet = source if isinstance(source, bytes) else read_completed_cases(source)
-        replay = read_replay_evidence(packet, ranked)
+        replay = read_replay_evidence(packet, planned.eligible)
         # The replay reader checks IDs, ranks and candidate text. Check the two
         # remaining observation fields against the plan on the same in-memory bytes.
         for _, row in parse_jsonl(packet)[0]:
@@ -285,8 +307,11 @@ def _score(
         helped = hurt = tied = 0
         edits: list[int] = []
         for (key, candidates), first in zip(ranked, baseline, strict=True):
-            choice = score_choice_case(replay.decisions[key], candidates, refs[key])
             before = first["acoustic_top1_edits"]
+            if len(candidates) == 1:
+                edits.append(before)
+                continue
+            choice = score_choice_case(replay.decisions[key], candidates, refs[key])
             after = choice["choice_edits"]
             edits.append(before if after is None else after)
             if after is not None and choice["selected_rank"] != 1:
@@ -307,7 +332,7 @@ def _score(
     trial: dict[str, object] = {
         "schema": "jev-context-trial/v1",
         **planned.marker,
-        "cases": len(ranked),
+        "cases": len(planned.ranked),
         "top1": top1,
         "neutral": control,
         "prior": treatment,

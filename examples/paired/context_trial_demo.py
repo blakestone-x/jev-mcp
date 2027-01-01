@@ -1,4 +1,4 @@
-"""Replay fictional Moonshine candidates and scripted Choices. No decoder or provider runs."""
+"""Replay fictional Moonshine or NeMo candidates and scripted Choices. No decoder or provider runs."""
 
 import json
 import subprocess
@@ -7,6 +7,9 @@ from hashlib import sha256
 from itertools import islice, permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal
+
+Adapter = Literal["moonshine", "nemo"]
 
 HERE = Path(__file__).resolve().parent
 PRIORS = {
@@ -25,18 +28,19 @@ def run(module: str, *args: str | Path) -> bytes:
 
 def freeze(
     directory: Path, *options: str | Path, order: tuple[str, ...] = tuple(PRIORS), rank_only: bool = False,
+    adapter: Adapter = "moonshine",
 ) -> None:
     """Freeze the fictional plan without consulting references."""
     directory = directory.resolve()
     plan = directory / "plan.jsonl"
-    # Neither mode converts Moonshine sequence scores into acoustic confidence.
-    guard = {"guard_mode": "rank_only"} if rank_only else {"acoustic_scores": [8000, 7800]}
+    # Neither mode converts decoder scores into acoustic confidence.
+    guard = {"guard_mode": "rank_only"} if rank_only or adapter == "nemo" else {"acoustic_scores": [8000, 7800]}
     with plan.open("x", encoding="utf-8") as stream:
         for key, source in zip(PRIORS, order, strict=True):
             row = {"utterance_id": key, "prior_context": PRIORS[source], **guard}
             print(json.dumps(row), file=stream)
 
-    receipt = run("context_prepare", "--moonshine", HERE / "moonshine.jsonl", "--plan", plan, *options)
+    receipt = run("context_prepare", f"--{adapter}", HERE / f"{adapter}.jsonl", "--plan", plan, *options)
     (directory / "receipt.json").write_bytes(receipt)
 
 
@@ -89,15 +93,16 @@ def fixtures(directory: Path) -> None:
         (directory / f"{arm}.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def capture(directory: Path, *, resume: bool = False) -> bytes | None:
+def capture(directory: Path, *, resume: bool = False, adapter: Adapter = "moonshine") -> bytes | None:
     from jev_mcp.context_capture import iter_replies
 
-    moonshine, plan, receipt = HERE / "moonshine.jsonl", directory / "plan.jsonl", directory / "receipt.json"
+    export, plan, receipt = HERE / f"{adapter}.jsonl", directory / "plan.jsonl", directory / "receipt.json"
     replies = directory / "replies.jsonl"
     replies.touch(exist_ok=False)
 
     def record(limit: int | None = None) -> None:
-        rows = iter_replies(moonshine, plan, replies, receipt=receipt, ask=scripted_ask, allow_raw_text=True)
+        rows = iter_replies(export, plan, replies, receipt=receipt, ask=scripted_ask,
+                            allow_raw_text=True, adapter=adapter)
         with replies.open("ab") as stream:
             for line in islice(rows, limit):
                 stream.write(line)
@@ -107,14 +112,14 @@ def capture(directory: Path, *, resume: bool = False) -> bytes | None:
     if resume:
         # Stop with one pair done, one half done, and one untouched.
         record(3)
-        counts = run("context_resume", "--moonshine", moonshine, "--plan", plan, "--receipt", receipt,
+        counts = run("context_resume", f"--{adapter}", export, "--plan", plan, "--receipt", receipt,
                      "--replies", replies)
     record()
     return counts
 
 
-def score(directory: Path, *options: str | Path) -> bytes:
-    return run("context_trial", "--moonshine", HERE / "moonshine.jsonl", "--plan", directory / "plan.jsonl",
+def score(directory: Path, *options: str | Path, adapter: Adapter = "moonshine") -> bytes:
+    return run("context_trial", f"--{adapter}", HERE / f"{adapter}.jsonl", "--plan", directory / "plan.jsonl",
                "--receipt", directory / "receipt.json", "--references", HERE / "references.jsonl",
                "--replies", directory / "replies.jsonl", *options)
 
@@ -178,6 +183,7 @@ def main() -> None:
     modes.add_argument("--resume", action="count", default=0, help="stop after three replies, then resume")
     modes.add_argument("--permute", action="count", default=0, help="try all six assignments of the three prior cues")
     modes.add_argument("--review", action="count", default=0, help="score pre-fallback decisions with fictional votes")
+    modes.add_argument("--nemo", action="count", default=0, help="use rank-only NeMo beams including one singleton")
     parser.add_argument("--html", action="count", default=0, help="print a self-contained UTF-8 fictional trial page")
     parser.add_argument("--rank-only", action="count", default=0,
                         help="try uncalibrated beams without the acoustic gap veto; context checks still apply")
@@ -192,9 +198,10 @@ def main() -> None:
             if args.permute:
                 print(json.dumps(permute(directory), indent=2))
                 return
-            freeze(directory, rank_only=bool(args.rank_only))
-            counts = capture(directory, resume=bool(args.resume))
-            report = review(directory) if args.review else score(directory)
+            adapter: Adapter = "nemo" if args.nemo else "moonshine"
+            freeze(directory, rank_only=bool(args.rank_only), adapter=adapter)
+            counts = capture(directory, resume=bool(args.resume), adapter=adapter)
+            report = review(directory) if args.review else score(directory, adapter=adapter)
             if counts is not None:
                 print(json.dumps({"resume": json.loads(counts), "trial": json.loads(report)}, indent=2))
                 return
