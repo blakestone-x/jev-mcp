@@ -1,25 +1,42 @@
 """Pull one completed context-trial reply at a time using a caller-provided transport."""
 
+from __future__ import annotations
+
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from hashlib import sha256
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from ._context_trial import ReplyBudget, capture_inputs, encode_packets
 from .choice_capture import pack_replay, parse_document, require_raw_approval
+
+if TYPE_CHECKING:
+    from mcp import ClientSession
 
 
 def _compact(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def _capture(packet: dict[str, object], budget: ReplyBudget, ask: Callable[[dict[str, object]], bytes]) -> bytes:
-    original = encode_packets([packet])
-    # Detach even the nested criteria. Never send the case ID, arm, scores or receipt.
-    request: dict[str, object] = json.loads(original)["prepared_request"]
-    prepared = _compact(request)
-    response = ask(request)
+def _pending(
+    moonshine: Path, plan: Path, recorded: Path, receipt: Path, allow_raw_text: bool,
+) -> Iterator[tuple[bytes, dict[str, object], ReplyBudget]]:
+    require_raw_approval(allow_raw_text)
+    try:
+        missing, budget = capture_inputs(moonshine, plan, recorded, receipt)
+    except (OSError, ValueError, RuntimeError):
+        raise ValueError("invalid context capture inputs") from None
+    for packet in missing:
+        # Detach even the nested criteria. Never send the case ID, arm, scores or receipt.
+        original = encode_packets([packet])
+        request = json.loads(original)["prepared_request"]
+        yield original, request, budget
+
+
+def _pack(original: bytes, request: dict[str, object], budget: ReplyBudget, response: bytes) -> bytes:
+    packet = json.loads(original)
+    prepared = _compact(packet["prepared_request"])
     if _compact(request) != prepared or type(response) is not bytes:
         raise ValueError("modified request or invalid response type")
 
@@ -45,16 +62,35 @@ def iter_replies(
     Separate an unterminated, nonempty recording from the first new row with one LF.
     Restart with the updated recording after interruption.
     """
-    require_raw_approval(allow_raw_text)
-    try:
-        missing, budget = capture_inputs(moonshine, plan, recorded, receipt)
-    except (OSError, ValueError, RuntimeError):
-        raise ValueError("invalid context capture inputs") from None
-    for packet in missing:
+    for original, request, budget in _pending(moonshine, plan, recorded, receipt, allow_raw_text):
         try:
-            line = _capture(packet, budget, ask)
+            line = _pack(original, request, budget, ask(request))
         except Exception:
             # Callback diagnostics can contain private arguments or provider details.
+            line = None
+        if line is None:
+            raise ValueError("context capture failed or returned an invalid reply")
+        yield line
+
+
+async def iter_mcp_replies(
+    moonshine: Path, plan: Path, recorded: Path, *, receipt: Path,
+    session: ClientSession, allow_raw_text: bool = False,
+) -> AsyncGenerator[bytes, None]:
+    """Pull one jev_ask reply at a time through a caller-owned, initialized MCP session.
+
+    Save each line as for iter_replies. A completed application failure counts as
+    recorded; transport and tool errors stop capture without producing a row.
+    """
+    for original, request, budget in _pending(moonshine, plan, recorded, receipt, allow_raw_text):
+        try:
+            result = await session.call_tool("jev_ask", request)
+            # Other MCP result variants and text-only content are not Choice answers.
+            complete = getattr(result, "result_type", "complete") == "complete"
+            if not complete or getattr(result, "is_error", None) is not False:
+                raise ValueError("incomplete tool result")
+            line = _pack(original, request, budget, _compact(getattr(result, "structured_content", None)))
+        except Exception:
             line = None
         if line is None:
             raise ValueError("context capture failed or returned an invalid reply")

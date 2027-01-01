@@ -27,6 +27,20 @@ compares non-first picks with rank one. `paired` compares the two runs
 after fallback: one win each and one tie. These scripted replies illustrate
 the comparison, not model accuracy.
 
+## Try local MCP
+
+With the project's dependencies available, run from the repository root
+without `-S` so Python can load the MCP SDK:
+
+```sh
+python -B examples/paired/context_mcp_demo.py
+```
+
+The [demo](context_mcp_demo.py) runs the MCP client, local Jev server over
+stdio and TypeSafe SDK. Only the provider transport is mocked. Look for
+`before_stop: 3` and `after_resume: 3`: three saved replies, then the three
+missing ones. This tests the handoff, not model accuracy. No key is needed.
+
 ## Shuffle the hints
 
 Can the wrong hint improve a transcript? Try all six ways to assign the
@@ -127,6 +141,36 @@ Keep batches small: 16 KiB per reply line, 512 KiB for both arms together.
 After joining observations and replies, the replay must also fit 16 KiB
 per row and 256 KiB per arm.
 
+### Use an existing MCP session
+
+Instead of the synchronous callback, pass an initialized, authorized MCP
+`ClientSession` to this async function. **Unlike the demo, a configured
+server may send candidate text and context to an external provider and
+incur charges.** Only opt in if both are authorized.
+
+```python
+import os
+from pathlib import Path
+from jev_mcp.context_capture import iter_mcp_replies
+
+async def capture_mcp(session):
+    work = Path("DIR")
+    with (work / "rest.jsonl").open("xb") as out:
+        async for row in iter_mcp_replies(
+            work / "moonshine.jsonl", work / "plan.jsonl", work / "partial.jsonl",
+            receipt=Path("KEEP/receipt.json"), session=session, allow_raw_text=True,
+        ):
+            out.write(row)
+            out.flush()
+            os.fsync(out.fileno())
+```
+
+Run `await capture_mcp(session)` with the same private files as above.
+A valid Jev `ok: false` response counts as recorded. MCP `is_error` or
+a transport failure stops capture without a row for that call. The iterator
+does not retry, but it cannot control server or SDK retries. There is no
+exactly-once guarantee. Reconcile uncertain calls before resuming.
+
 ### Resume an interrupted trial
 
 Try an interruption after **three of six replies**: one clip has both
@@ -136,7 +180,7 @@ replies, one has just one, and one has neither.
 python -B -S examples/paired/context_trial_demo.py --resume
 ```
 
-The demo uses the same adapter. It prints `resume` counts (three missing), then the full `trial`
+The scripted demo prints `resume` counts (three missing), then the full `trial`
 after filling the gaps with scripted replies. To check your own partial
 file offline without references, scoring or sending requests:
 

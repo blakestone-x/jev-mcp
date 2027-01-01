@@ -15,11 +15,13 @@ The demo uses fictional saved replies; no model or API key is needed.
 [Follow the synthetic speech walkthrough](docs/offline-speech-demo.md).
 Replay a close Choice and a guarded abstention, then review a separate
 NeMo baseline report to see where the saved list contained a better candidate.
-[Can the wrong hint improve a transcript?](examples/paired/context-trial.md#shuffle-the-hints)
+[Shuffle the hints](examples/paired/context-trial.md#shuffle-the-hints) or
+[resume a trial over local MCP](examples/paired/context-trial.md#try-local-mcp).
 Then [try the exact-phrase glossary baseline](examples/glossary/README.md):
 one fictional change helps, one hurts, and one ties, even though the total
-error count is unchanged. The CLI examples use Python alone and the report
-viewers open locally. No API key, model, audio or provider calls are needed.
+error count is unchanged. The local MCP demo needs the project's dependencies;
+the other speech examples above use Python alone. No API key, model, audio
+or provider calls are needed.
 
 [Did fewer false transcripts cost you real speech?](examples/nonspeech/README.md#what-did-the-quieter-run-lose)
 One offline command shows how a fictional run eliminates a false “all clear”
