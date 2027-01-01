@@ -18,6 +18,7 @@ NeMo baseline report to see where the saved list contained a better candidate.
 [View the trial as HTML](examples/paired/context-trial.md#read-the-html-report),
 [shuffle the hints](examples/paired/context-trial.md#shuffle-the-hints) or
 [resume a trial over local MCP](examples/paired/context-trial.md#try-local-mcp).
+[Did the same clips improve for NeMo and Moonshine?](examples/paired/context-trial.md#did-the-same-clips-improve)
 Then [try the exact-phrase glossary baseline](examples/glossary/README.md):
 one fictional change helps, one hurts, and one ties, even though the total
 error count is unchanged. The local MCP demo needs the project's dependencies;

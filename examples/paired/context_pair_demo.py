@@ -46,15 +46,18 @@ def build(root: Path) -> None:
 
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--matched", action="count", default=0,
+                        help="show paired context effects and decoder head-to-head counts on the same clips")
     parser.add_argument("--html", action="count", default=0, help="print a self-contained synthetic report")
     args = parser.parse_args()
-    if args.html > 1:
+    if args.html > 1 or args.matched > 1:
         parser.error("repeated argument")
     try:
         with TemporaryDirectory() as temp:
             root = Path(temp).resolve() / "paired"
             build(root)
-            report = run("context_pair", "--root", root, "--preflight", root / "preflight.json")
+            options = ["--matched"] if args.matched else []
+            report = run("context_pair", "--root", root, "--preflight", root / "preflight.json", *options)
             if args.html:
                 from jev_mcp._context_pair_html import render
 

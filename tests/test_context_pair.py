@@ -105,5 +105,59 @@ def test_html_surfaces_failed_replies_even_when_fallback_ties(bundle: Path) -> N
         path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows))
     text = " ".join(re.sub(r"<[^>]*>", " ", cli(bundle, "--html").decode()).split())
     assert "Tied 3 3" in text
+    matched = json.loads(cli(bundle, "--matched"))["matched"]
+    assert matched["effects"]["same"]["same"] == 3
+    assert matched["prior"] == {"nemo_better": 1, "moonshine_better": 1, "tied": 1}
     assert "Application failures: 10 of 10 replies" in text
     assert text.count("Failures 2 3") == text.count("Abstentions 0 0") == 2
+
+
+def test_matched_clips_include_singletons_and_compare_final_prior_edits(bundle: Path) -> None:
+    report = json.loads(cli(bundle, "--matched", "--require-complete"))
+    assert report == json.loads(cli(None, "--matched"))
+    assert report.pop("matched") == {
+        "effects": {
+            "better": {"better": 1, "same": 0, "worse": 1},
+            "same": {"better": 0, "same": 1, "worse": 0},
+            "worse": {"better": 0, "same": 0, "worse": 0},
+        },
+        "prior": {"nemo_better": 2, "moonshine_better": 0, "tied": 1},
+    }
+    assert report == json.loads(cli(bundle))
+    for root in (None, bundle):
+        html = cli(root, "--html", "--matched")
+        text = " ".join(re.sub(r"<[^>]*>", " ", html.decode()).split())
+        assert "Better 1 0 1" in text and "NeMo better 2 Tied 1 Moonshine better 0" in text
+        cli(root, "--matched", "--matched", status=2)
+    cli(bundle, "--require-complete", "--require-complete", status=2)
+    cli(None, "--require-complete", status=2)
+
+    # Reverse the wind decisions only for NeMo: now its neutral picks correctly
+    # and its prior falls back to the wrong word. Also scramble recording order.
+    path = bundle / "nemo-replies.jsonl"
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    a, b = [row for row in rows if row["utterance_id"] == "wind-03"]
+    a["choice_response"], b["choice_response"] = b["choice_response"], a["choice_response"]
+    path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in reversed(rows)))
+    matched = json.loads(cli(bundle, "--matched"))["matched"]
+    assert matched["effects"]["worse"]["better"] == 1
+    assert matched["prior"] == {"nemo_better": 2, "moonshine_better": 1, "tied": 0}
+
+
+def test_complete_gate_rejects_one_failed_reply_in_any_arm_before_writing(bundle: Path) -> None:
+    dest = bundle / "report.html"
+    for decoder in ("nemo", "moonshine"):
+        path = bundle / f"{decoder}-replies.jsonl"
+        original = path.read_bytes()
+        for arm in ("neutral", "prior"):
+            rows = [json.loads(line) for line in original.splitlines()]
+            wind = next(row for row in rows if row["arm"] == arm and row["utterance_id"] == "wind-03")
+            for response in ({"ok": False, "error": "PRIVATE failure"}, {"ok": False}):
+                wind["choice_response"] = response
+                path.write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in rows))
+                if "error" in response:
+                    report = json.loads(cli(bundle))
+                    assert report[decoder][arm]["coverage"]["completed_application_failure"] == 1
+                cli(bundle, "--require-complete", "--matched", "--html", "--output", dest, status=2)
+                assert not dest.exists()
+        path.write_bytes(original)

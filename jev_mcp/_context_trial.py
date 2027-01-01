@@ -22,6 +22,7 @@ from .nbest_eval import wer
 
 NEUTRAL_CONTEXT = "No prior context."
 _MIN_FAILURE = {"ok": False, "error": "x"}  # Byte budgeting only; never recorded.
+ClipEdits = dict[str, tuple[int, int]]  # Private clip ID -> (neutral, prior) after fallback.
 _Packets = list[dict[str, object]]
 _References = dict[str, tuple[str, ...]]
 _PlanSnapshot = tuple[list[tuple[int, dict[str, object]]], str]
@@ -267,23 +268,24 @@ def compare_replies(
 
 def score_bound_replies(
     export: Path, plan: _PlanSnapshot, refs: _References, replies: Path, *,
-    receipt: Path, adapter: Adapter, export_digest: str,
+    receipt: Path, adapter: Adapter, export_digest: str, clip_edits: ClipEdits | None = None,
 ) -> dict[str, object]:
     """Score against shared snapshots only if the parsed ranking matches its WAV binding."""
     planned = _plan(export, plan, adapter)
     if not planned.rank_only or planned.export_digest != export_digest:
         raise ValueError("expected rank-only context and the bound export")
-    return _score_replies(planned, refs, replies, receipt, None)
+    return _score_replies(planned, refs, replies, receipt, None, clip_edits=clip_edits)
 
 
 def _score_replies(
     planned: _Plan, references: Path | _References, replies: Path, receipt: Path, reviews: tuple[Path, Path] | None,
+    *, clip_edits: ClipEdits | None = None,
 ) -> dict[str, object]:
     packets = _verified_packets(receipt, planned)
     arms, missing, _, _ = _join_replies(packets, replies)
     if missing:
         raise ValueError("expected one reply per case and arm")
-    return _score(planned, references, bytes(arms["neutral"]), bytes(arms["prior"]), reviews)
+    return _score(planned, references, bytes(arms["neutral"]), bytes(arms["prior"]), reviews, clip_edits=clip_edits)
 
 
 def compare(
@@ -300,7 +302,7 @@ def compare(
 
 def _score(
     planned: _Plan, references: Path | _References, neutral: Path | bytes, prior: Path | bytes,
-    reviews: tuple[Path, Path] | None,
+    reviews: tuple[Path, Path] | None, *, clip_edits: ClipEdits | None = None,
 ) -> dict[str, object]:
     if reviews is not None and planned.singletons:
         raise ValueError("review requires multiple candidates on every clip")
@@ -348,6 +350,9 @@ def _score(
     control, a, neutral_choices = arm(neutral, use_prior=False)
     treatment, b, prior_choices = arm(prior, use_prior=True)
     pairs = list(zip(a, b, strict=True))
+    if clip_edits is not None:
+        # Both arms walked this same validated ranking, including singletons.
+        clip_edits.update((key, pair) for (key, _), pair in zip(ranked, pairs, strict=True))
     trial: dict[str, object] = {
         "schema": "jev-context-trial/v1",
         **planned.marker,

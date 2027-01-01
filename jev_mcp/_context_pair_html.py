@@ -33,12 +33,50 @@ p,h2{margin:.25rem 0}h2{font-size:13pt}.coverage td{font-size:11pt}
 """
 
 
+_MATCHED_STYLE = """
+table[aria-labelledby="effects"] thead tr+tr th{text-align:right}
+@media print{
+body{line-height:1.25}
+header{padding-top:.4rem}
+section,footer{margin-top:.45rem;padding-top:.3rem}
+th,td{padding:.1rem 0}
+td{font-size:12pt}
+}
+"""
+
+
 def _count(value: object, *keys: str) -> int:
     for key in keys:
         value = cast(_Row, value)[key]
     if type(value) is not int or value < 0:
         raise ValueError("invalid paired trial count")
     return value
+
+
+def _matched(data: object) -> str:
+    effects = ("better", "same", "worse")
+    headers = "".join(f'<th scope="col">{key.title()}</th>' for key in effects)
+    rows: list[str] = []
+    for nemo in effects:
+        cells = "".join(f'<td>{_count(data, "effects", nemo, moon)}</td>' for moon in effects)
+        rows.append(f'<tr><th scope="row">{nemo.title()}</th>{cells}</tr>')
+    return f"""<div class="grid">
+<section><small>03 / Matched clips</small><h2 id="effects">Did the same clips improve?</h2>
+<table aria-labelledby="effects" aria-describedby="axes">
+<thead><tr><th rowspan="2" scope="col">NeMo</th><th colspan="3" scope="colgroup">Moonshine</th></tr>
+<tr>{headers}</tr></thead><tbody>{''.join(rows)}</tbody></table>
+<p id="axes">NeMo rows, Moonshine columns. Each clip counts once. Better means fewer edits with prior context
+than with that decoder’s own neutral input. Same means equal edits; worse means more.</p></section>
+<section><small>04 / Prior vs prior</small><h2 id="head-to-head">Who had fewer edits?</h2>
+<table aria-labelledby="head-to-head"><thead><tr><th scope="col">Result</th><th scope="col">Clips</th></tr></thead>
+<tbody>
+<tr><th scope="row">NeMo better</th><td>{_count(data, "prior", "nemo_better")}</td></tr>
+<tr><th scope="row">Tied</th><td>{_count(data, "prior", "tied")}</td></tr>
+<tr><th scope="row">Moonshine better</th><td>{_count(data, "prior", "moonshine_better")}</td></tr>
+</tbody></table>
+<p>This compares the two prior results on each clip, not the size of their improvements.
+Both tables use final edits after fallback, including application failures.</p></section>
+</div>"""
 
 
 def render(report: _Row, *, demo: bool = False) -> str:
@@ -75,12 +113,13 @@ def render(report: _Row, *, demo: bool = False) -> str:
 {line("Selected", arm, "coverage", "selected")}
 </tbody></table></section>"""
 
+    style = _STYLE + (_MATCHED_STYLE if "matched" in report else "")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
 base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jev paired context trial — {source}</title><style>{_STYLE}</style></head>
+<title>Jev paired context trial — {source}</title><style>{style}</style></head>
 <body><main>
 <header><span>Jev / Paired context trial</span><span>{source}</span></header>
 <h1>Where did prior context help?</h1>
@@ -103,7 +142,7 @@ candidate (top 1) when there is no pick. Context checks apply; the acoustic gap 
 {line("Hurt", "paired", "neutral_better")}
 </tbody></table>
 <p>Within each decoder, count each clip once. Helped means fewer edits with prior context; hurt means more.</p>
-</section></div>
+</section></div>{_matched(report["matched"]) if "matched" in report else ""}
 <div class="grid">{coverage("neutral")}{coverage("prior")}</div>
 <p>An abstention is an explicit choice not to pick. An application failure gives no usable answer.</p>
 <section><h2>Candidate availability</h2>

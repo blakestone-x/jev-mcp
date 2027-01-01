@@ -53,6 +53,27 @@ NeMo but “Ringing bell.” for Moonshine. The reference says “Morning bell.�
 NeMo's single box candidate counts in both totals without a request.
 These are comparisons **within** each decoder, not a live accuracy ranking.
 
+### Did the same clips improve?
+
+```sh
+python -B -S examples/paired/context_pair_demo.py --matched
+```
+
+Add `--matched` to the demo or paired CLI, with or without `--html`.
+Each clip counts once in each of two comparisons, using word edits
+after fallback:
+
+- **`matched.effects`** compares prior with each decoder's own neutral
+  result. Read NeMo rows and Moonshine columns as `better`, `same` or
+  `worse`. Both improve on wind. On the bell, NeMo improves and
+  Moonshine gets worse. Neither changes on the box.
+- **`matched.prior`** compares the two prior results directly. NeMo has
+  fewer edits on the bell and box (`nemo_better: 2`), Moonshine on none
+  (`moonshine_better: 0`), and wind ties (`tied: 1`).
+
+The box shows why these differ: **no change for either decoder** still
+leaves NeMo with zero edits and Moonshine with one.
+
 ### Replay your own paired trials
 
 1. Before decoding, [preflight the paired WAVs and references](../../RECIPES.md#preflight-reviewed-references-before-decoding).
@@ -76,6 +97,13 @@ and `moonshine`. Append `--html --output DIR/pair.html` for a new local
 page. The checks match WAV bytes and references to preflight and verify
 the saved exports and shared plan against the trial receipts. They cannot
 prove which audio the decoders used or who supplied the replies.
+
+Add `--require-complete` to the paired CLI (not the demo) to withhold
+the report if any of the four runs records an application failure.
+The CLI scores first, then exits 2 without printing or saving the report
+if it counts a failed or unusable reply. Explicit abstentions and NeMo
+singletons are allowed. A bare `{"ok":false}` fails validation **before**
+scoring with or without this flag.
 
 ## Try Moonshine without calibrated guard scores
 
