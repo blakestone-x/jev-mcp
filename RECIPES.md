@@ -185,6 +185,54 @@ beam available** or **Errors remain**. Those groups can overlap. The viewer
 checks that rows, counts and rates agree, but does not recalculate word
 comparisons, check source hashes, estimate live accuracy or authenticate a report.
 
+## Export one Moonshine clip
+
+Can a shorter beam finish before its neighbor? Try the synthetic example
+from the repository root. It needs no audio, decoder or network.
+
+```sh
+python -B -S examples/paired/moonshine_export_demo.py
+```
+
+Three clips reach scoring and [context preparation](examples/paired/context-trial.md).
+Change one beam to stop at the token cap and both checks reject the export.
+
+For an existing local **Transformers 4.57.6** setup, use one clip's
+processor inputs as `inputs` and the loaded checkpoint's exact `model_id`.
+Use ordinary beam search with 2–8 beams, return every beam, and supply
+no decoder prefix, forced tokens or custom stopping rules. The helper
+cannot verify which settings you used. This narrow profile rejects a
+second start token (ID 1) or a nonzero initial beam parent.
+
+```python
+import json
+import transformers
+from jev_mcp.moonshine_export import export_utterance
+
+beams, cap, penalty = 2, 64, 1.0
+result = model.generate(
+    **inputs, do_sample=False, num_beams=beams, num_return_sequences=beams,
+    max_new_tokens=cap, length_penalty=penalty, decoder_start_token_id=1,
+    eos_token_id=2, pad_token_id=2, forced_eos_token_id=None,
+    return_dict_in_generate=True, output_scores=True,
+)
+row = export_utterance(
+    utterance_id="clip-01", model_id=model_id,
+    transformers_version=transformers.__version__, length_penalty=penalty,
+    num_beams=beams, max_new_tokens=cap, sequences=result.sequences.tolist(),
+    sequences_scores=result.sequences_scores.tolist(),
+    beam_indices=result.beam_indices.tolist(), decode=processor.tokenizer.decode,
+)
+with open("clip-01.jsonl", "x", encoding="utf-8") as out:
+    print(json.dumps(row, ensure_ascii=False, allow_nan=False), file=out)
+```
+
+Keep the new file private. EOS and padding share ID 2, so pass the original
+beam indices. The helper calls `decode` with a list of text token IDs only,
+excluding start, terminal EOS and padding. An active EOS before the cap
+means `eos`; EOS exactly at the cap is `unknown`. Without EOS, reaching the
+cap means `length_limit`; stopping early means `unknown`.
+
 ## Inspect already exported Moonshine sequences
 
 ```sh
@@ -226,7 +274,7 @@ a promise of identical tie order across devices.
 `completion` is exporter metadata, not a Transformers result field.
 Declare `eos` only when the exporter can establish an actual non-padding
 EOS ending, not forced EOS at a length cap. Use `length_limit` for capped
-slots and `unknown` when termination cannot be established. Decoded text,
+slots without EOS and `unknown` when termination cannot be established. Decoded text,
 padded EOS tokens and finite scores alone do not establish completion.
 Unfilled slots make the export invalid. Model, version and completion are
 declarations, not verified origin; files may contain hypotheses and
