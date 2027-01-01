@@ -19,6 +19,9 @@ Open `clues.html` locally. Leave **Weather** on and turn **Ringing** off.
 NeMo goes from zero word errors to one; Moonshine goes from two to one.
 The combined total stays at two. [Walk through the clues](examples/paired/context-trial.md#try-the-clues).
 
+[Did the caller say no, or never say?](examples/field-support/README.md)
+Two fictional booking replies agree on the explicit answers. One invents two more.
+
 <details>
 <summary>More offline examples by task</summary>
 

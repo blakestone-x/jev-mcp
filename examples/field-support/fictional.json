@@ -1,0 +1,30 @@
+{
+  "schema": "jev-field-case/v1",
+  "transcript": "Please book a guided tour of the clockwork whale. No audio guides, thanks. We're bringing 24 children and two teachers on a bus.",
+  "fields": {
+    "guided_tour": {
+      "question": "Does the caller want a guided tour?",
+      "options": {"yes": "A guided tour is requested.", "no": "A guided tour is declined."},
+      "support": "explicit",
+      "expected": "yes"
+    },
+    "audio_guide": {
+      "question": "Does the caller want audio guides?",
+      "options": {"yes": "Audio guides are requested.", "no": "Audio guides are declined."},
+      "support": "explicit",
+      "expected": "no"
+    },
+    "school_group": {
+      "question": "Is this a school group?",
+      "options": {"yes": "This is a school group.", "no": "This is not a school group."},
+      "support": "inferred",
+      "expected": null
+    },
+    "lunch_room": {
+      "question": "Does the caller want to reserve the lunch room?",
+      "options": {"yes": "A lunch room reservation is requested.", "no": "A lunch room reservation is declined."},
+      "support": "unmentioned",
+      "expected": null
+    }
+  }
+}
