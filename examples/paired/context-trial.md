@@ -27,6 +27,26 @@ compares non-first picks with rank one. `paired` compares the two runs
 after fallback: one win each and one tie. These scripted replies illustrate
 the comparison, not model accuracy.
 
+## Try Moonshine without calibrated guard scores
+
+Have [ranked Moonshine beams](../../RECIPES.md#export-one-moonshine-clip)
+but no independent acoustic guard scores? Try **rank-only** instead of
+converting sequence scores into confidence. Save the page to a new file
+and open it locally:
+
+```sh
+python -B -S examples/paired/context_trial_demo.py --rank-only --review --html > rank-only.html
+```
+
+Both arms keep the original order and fall back to `h1` on a non-pick.
+Every guard score is zero, so the **acoustic gap cannot veto a pick**.
+Confidence, support, margin and replay evidence checks still apply.
+This scripted example tests the workflow, not live accuracy.
+
+In the demo, use `--rank-only` alone or with `--review`, `--html` or both,
+not with `--resume` or `--permute`. For your own trial,
+[choose the mode in the plan](#compare-your-own-completed-cases).
+
 ## Was abstaining the right call?
 
 ```sh
@@ -111,16 +131,22 @@ comes from that rule, not a model understanding the hint.
 
 ## Compare your own completed cases
 
-Before collecting replies, freeze one plan row per clip in JSONL, with
-exactly these fields:
+Before collecting replies, choose one format for **every** JSONL plan row.
+For rank-only, use `"guard_mode":"rank_only"` **instead of** `acoustic_scores`:
+
+```json
+{"utterance_id":"wind-03","prior_context":"The weather station is listing outdoor conditions.","guard_mode":"rank_only"}
+```
+
+If you have independent acoustic guard scores, supply one integer
+(0–10000) per candidate in rank order:
 
 ```json
 {"utterance_id":"wind-03","prior_context":"The weather station is listing outdoor conditions.","acoustic_scores":[8000,7800]}
 ```
 
-Use the same IDs, ranked candidate texts and scores in both runs. Supply
-one integer guard score (0–10000) per candidate in rank order, independently
-of Moonshine sequence scores. The neutral context must be exactly
+Do not mix formats. Use the same IDs, ranked candidate texts and scores
+in both runs. The neutral context must be exactly
 `No prior context.`; each `prior_context` must differ from it.
 
 ### Freeze the inputs before collecting replies
@@ -141,6 +167,11 @@ Preparation reads no references or replies. Only the `jev-context-plan/v1`
 receipt goes to stdout: `cases` and SHA-256 digests of the exact export,
 plan and generated request JSONL bytes (`export_sha256`, `plan_sha256`,
 `requests_sha256`). Keep the receipt private. No packet export is needed.
+
+Rank-only adds `"guard_mode":"rank_only"` to the receipt, resume summary,
+trial and review report (including its nested `trial`). Manually supplying
+all zeros gives the same score ties but a different plan hash and no such
+marker. The receipts are not interchangeable.
 
 ### Save both runs in one replies file
 
@@ -236,7 +267,7 @@ python -B -S -m jev_mcp.context_resume --moonshine DIR/moonshine.jsonl --plan DI
   --replies DIR/partial.jsonl --receipt KEEP/receipt.json
 ```
 
-Only counts go to stdout. **Missing means no recorded reply, not necessarily
+The summary contains no raw text. **Missing means no recorded reply, not necessarily
 never sent.** Check your records before retrying. A valid application
 failure counts as recorded. Invalid or duplicate rows stop the check.
 
@@ -289,8 +320,9 @@ it still rejects changed context.
 
 **Already have [completed-case manifests](../../docs/choice-capture-batch.md#review-completed-cases-without-writing-replay-archives)?**
 Replace `--replies DIR/replies.jsonl` with
-`--neutral DIR/neutral.json --prior DIR/prior.json`. The receipt is optional
-in this mode. Each manifest must fit 16 KiB; longer filenames and formatting
+`--neutral DIR/neutral.json --prior DIR/prior.json`. Keep the matching
+`--receipt` for rank-only. It is optional only for manifests with explicit
+`acoustic_scores`. Each manifest must fit 16 KiB; longer filenames and formatting
 can push it beyond preparation’s estimate.
 
 ### Score with two reviewers

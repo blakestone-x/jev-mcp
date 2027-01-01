@@ -196,6 +196,7 @@ python -B -S examples/paired/moonshine_export_demo.py
 
 Three clips reach scoring and [context preparation](examples/paired/context-trial.md).
 Change one beam to stop at the token cap and both checks reject the export.
+Without calibrated guard scores, [try a rank-only trial](examples/paired/context-trial.md#try-moonshine-without-calibrated-guard-scores).
 
 For an existing local **Transformers 4.57.6** setup, use one clip's
 processor inputs as `inputs` and the loaded checkpoint's exact `model_id`.

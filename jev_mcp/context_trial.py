@@ -18,7 +18,7 @@ def main() -> int:
     )
     for name, description in (
         ("moonshine", "saved Moonshine complete-beam JSONL"),
-        ("plan", "JSONL with predeclared prior_context and integer acoustic_scores for each case"),
+        ("plan", 'JSONL: prior_context plus integer acoustic_scores or "guard_mode":"rank_only" throughout'),
         ("references", "reviewed reference JSONL for the same cases"),
     ):
         parser.add_argument(f"--{name}", type=Path, action="append", required=True, metavar="FILE", help=description)
@@ -27,7 +27,7 @@ def main() -> int:
         ("neutral", 'completed-case manifest using the fixed context "No prior context."'),
         ("prior", "completed-case manifest using each planned prior_context"),
         ("replies", "paired reply JSONL instead of the two manifests; requires --receipt"),
-        ("receipt", "matching receipt from context_prepare; optional with the two manifests"),
+        ("receipt", "context_prepare receipt; required for --replies or any rank-only plan"),
     ):
         recorded.add_argument(f"--{name}", type=Path, action="append", default=[], metavar="FILE", help=description)
     review = parser.add_argument_group("optional paired review before fallback")

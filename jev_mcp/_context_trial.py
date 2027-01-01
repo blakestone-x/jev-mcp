@@ -22,25 +22,48 @@ from .nbest_eval import wer
 
 NEUTRAL_CONTEXT = "No prior context."
 _MIN_FAILURE = {"ok": False, "error": "x"}  # Byte budgeting only; never recorded.
-_Plan = dict[str, tuple[str, list[int]]]
 _Packets = list[dict[str, object]]
 
 
-def _plan(path: Path) -> tuple[_Plan, str]:
+@dataclass(frozen=True)
+class _Plan:
+    rows: dict[str, tuple[str, list[int]]]
+    digest: str
+    rank_only: bool
+
+    @property
+    def marker(self) -> dict[str, str]:
+        return {"guard_mode": "rank_only"} if self.rank_only else {}
+
+
+def _plan(path: Path, ranked: list[tuple[str, list[str]]]) -> _Plan:
     rows, digest = read_jsonl(path)
+    sizes = {key: len(texts) for key, texts in ranked}
+    # One explicit mode for the entire cohort. Supplied ties never imply rank-only.
+    rank_only = "guard_mode" in rows[0][1]
+    fields = {"utterance_id", "prior_context", "guard_mode" if rank_only else "acoustic_scores"}
     seen: set[str] = set()
     planned: dict[str, tuple[str, list[int]]] = {}
     for _, raw in rows:
-        row = exact_object(raw, {"utterance_id", "prior_context", "acoustic_scores"}, "context plan")
+        row = exact_object(raw, fields, "context plan")
         key = utterance_id(row["utterance_id"], seen)
-        prior, scores = row["prior_context"], row["acoustic_scores"]
+        prior = row["prior_context"]
         if not isinstance(prior, str) or prior.strip() == NEUTRAL_CONTEXT:
             raise ValueError("expected a prior distinct from the neutral context")
-        # Python would otherwise treat true and 1.0 as equal to an observed integer 1.
-        if not isinstance(scores, list) or any(type(n) is not int for n in cast(list[object], scores)):
-            raise ValueError("expected an array of integer acoustic scores")
-        planned[key] = prior, cast(list[int], scores)
-    return planned, digest
+        if rank_only:
+            if row["guard_mode"] != "rank_only":
+                raise ValueError("unsupported context guard mode")
+            # A tie keeps h1 first and makes every gap zero, without weakening Choice checks.
+            planned[key] = prior, [0] * sizes.get(key, 0)
+        else:
+            scores = row["acoustic_scores"]
+            # Python would otherwise treat true and 1.0 as equal to an observed integer 1.
+            if not isinstance(scores, list) or any(type(n) is not int for n in cast(list[object], scores)):
+                raise ValueError("expected an array of integer acoustic scores")
+            planned[key] = prior, cast(list[int], scores)
+    if planned.keys() != sizes.keys():
+        raise ValueError("plan must cover the exact Moonshine cohort")
+    return _Plan(planned, digest, rank_only)
 
 
 def _canonical(value: object) -> bytes:
@@ -53,10 +76,8 @@ def encode_packets(packets: _Packets) -> bytes:
 
 
 def _prepare(
-    ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan, plan_digest: str,
+    ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan,
 ) -> tuple[dict[str, object], _Packets]:
-    if planned.keys() != {key for key, _ in ranked}:
-        raise ValueError("plan must cover the exact Moonshine cohort")
     # Conservative manifest budget, not an absolute minimum: two-character
     # stems leave room for 384 distinct filenames across 128 three-file cases.
     roles = {"observation": "aa.json", "prepared_request": "ab.json", "choice_response": "ac.json"}
@@ -66,7 +87,7 @@ def _prepare(
     packets: _Packets = []
     minimum_bytes = {"neutral": 0, "prior": 0}
     for key, texts in ranked:  # read_saved sorts by utterance ID.
-        prior, scores = planned[key]
+        prior, scores = planned.rows[key]
         candidates = [
             {"id": f"h{i}", "text": text, "acoustic_score": acoustic}
             for i, (text, acoustic) in enumerate(zip(texts, scores, strict=True), 1)
@@ -85,9 +106,10 @@ def _prepare(
             packets.append({"utterance_id": key, "arm": arm, "observation": observation, "prepared_request": request})
     return {
         "schema": "jev-context-plan/v1",
+        **planned.marker,
         "cases": len(ranked),
         "export_sha256": export_digest,
-        "plan_sha256": plan_digest,
+        "plan_sha256": planned.digest,
         "requests_sha256": sha256(encode_packets(packets)).hexdigest(),
     }, packets
 
@@ -95,14 +117,14 @@ def _prepare(
 def prepare(moonshine: Path, plan: Path) -> tuple[dict[str, object], _Packets]:
     """Freeze both planned arms without consulting references or replies."""
     ranked, source = read_saved("moonshine", moonshine)
-    return _prepare(ranked, source["export_sha256"], *_plan(plan))
+    return _prepare(ranked, source["export_sha256"], _plan(plan, ranked))
 
 
 def _verified_packets(
-    receipt: Path, ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan, plan_digest: str,
+    receipt: Path, ranked: list[tuple[str, list[str]]], export_digest: str, planned: _Plan,
 ) -> _Packets:
     saved = parse_document(read_capture_input(receipt, "receipt"), "receipt")
-    expected, packets = _prepare(ranked, export_digest, planned, plan_digest)
+    expected, packets = _prepare(ranked, export_digest, planned)
     if _canonical(saved) != _canonical(expected):
         raise ValueError("context plan receipt mismatch")
     return packets
@@ -181,7 +203,7 @@ def _join_replies(packets: _Packets, replies: Path) -> tuple[dict[str, bytearray
 def capture_inputs(moonshine: Path, plan: Path, recorded: Path, receipt: Path) -> tuple[_Packets, ReplyBudget]:
     """Use resume's snapshot checks, reserving the final LF emitted by capture too."""
     ranked, source = read_saved("moonshine", moonshine)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], *_plan(plan))
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], _plan(plan, ranked))
     _, missing, _, budget = _join_replies(packets, recorded)
     if missing:
         if not budget.combined:
@@ -195,10 +217,12 @@ def resume(
 ) -> tuple[dict[str, object], bytes]:
     """Recover only unrecorded packets, without consulting references or scoring."""
     ranked, source = read_saved("moonshine", moonshine)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], *_plan(plan))
+    planned = _plan(plan, ranked)
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned)
     _, missing, failures, _ = _join_replies(packets, replies)
     return {
         "schema": "jev-context-resume/v1",
+        **planned.marker,
         "cases": len(ranked),
         "complete_pairs": len(ranked) - len({row["utterance_id"] for row in missing}),
         "recorded": len(packets) - len(missing),
@@ -215,8 +239,8 @@ def compare_replies(
 ) -> dict[str, object]:
     """Join completed replies to the frozen packet lines without writing replay archives."""
     ranked, source = read_saved("moonshine", moonshine)
-    planned, plan_digest = _plan(plan)
-    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
+    planned = _plan(plan, ranked)
+    packets = _verified_packets(receipt, ranked, source["export_sha256"], planned)
     arms, missing, _, _ = _join_replies(packets, replies)
     if missing:
         raise ValueError("expected one reply per case and arm")
@@ -228,9 +252,11 @@ def compare(
     reviews: tuple[Path, Path] | None = None,
 ) -> dict[str, object]:
     ranked, source = read_saved("moonshine", moonshine)
-    planned, plan_digest = _plan(plan)
+    planned = _plan(plan, ranked)
+    if planned.rank_only and receipt is None:
+        raise ValueError("rank-only manifests require a plan receipt")
     if receipt is not None:
-        _verified_packets(receipt, ranked, source["export_sha256"], planned, plan_digest)
+        _verified_packets(receipt, ranked, source["export_sha256"], planned)
     return _score(ranked, planned, references, neutral, prior, reviews)
 
 
@@ -240,8 +266,6 @@ def _score(
 ) -> dict[str, object]:
     refs, _ = read_reviewed_references(references)
     top1, _, baseline = score(ranked, refs)
-    if planned.keys() != refs.keys():
-        raise ValueError("plan must cover the exact Moonshine cohort")
 
     def arm(
         source: Path | bytes, *, use_prior: bool,
@@ -251,7 +275,7 @@ def _score(
         # The replay reader checks IDs, ranks and candidate text. Check the two
         # remaining observation fields against the plan on the same in-memory bytes.
         for _, row in parse_jsonl(packet)[0]:
-            context, scores = planned[cast(str, row["utterance_id"])]
+            context, scores = planned.rows[cast(str, row["utterance_id"])]
             observation = Observation.parse(row["observation"])
             if observation.context != (context if use_prior else NEUTRAL_CONTEXT):
                 raise ValueError("observation context differs from the planned arm")
@@ -282,6 +306,7 @@ def _score(
     pairs = list(zip(a, b, strict=True))
     trial: dict[str, object] = {
         "schema": "jev-context-trial/v1",
+        **planned.marker,
         "cases": len(ranked),
         "top1": top1,
         "neutral": control,
@@ -305,6 +330,7 @@ def _score(
         transitions[before, after] += 1
     return {
         "schema": "jev-context-review/v1",
+        **planned.marker,
         "trial": trial,
         "transitions": [
             {"neutral": before, "prior": after, "cases": count}

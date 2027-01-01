@@ -23,14 +23,17 @@ def run(module: str, *args: str | Path) -> bytes:
     ).stdout
 
 
-def freeze(directory: Path, *options: str | Path, order: tuple[str, ...] = tuple(PRIORS)) -> None:
+def freeze(
+    directory: Path, *options: str | Path, order: tuple[str, ...] = tuple(PRIORS), rank_only: bool = False,
+) -> None:
     """Freeze the fictional plan without consulting references."""
     directory = directory.resolve()
     plan = directory / "plan.jsonl"
+    # Neither mode converts Moonshine sequence scores into acoustic confidence.
+    guard = {"guard_mode": "rank_only"} if rank_only else {"acoustic_scores": [8000, 7800]}
     with plan.open("x", encoding="utf-8") as stream:
         for key, source in zip(PRIORS, order, strict=True):
-            # Handwritten guard scores, not a conversion of Moonshine sequence scores.
-            row = {"utterance_id": key, "prior_context": PRIORS[source], "acoustic_scores": [8000, 7800]}
+            row = {"utterance_id": key, "prior_context": PRIORS[source], **guard}
             print(json.dumps(row), file=stream)
 
     receipt = run("context_prepare", "--moonshine", HERE / "moonshine.jsonl", "--plan", plan, *options)
@@ -176,18 +179,20 @@ def main() -> None:
     modes.add_argument("--permute", action="count", default=0, help="try all six assignments of the three prior cues")
     modes.add_argument("--review", action="count", default=0, help="score pre-fallback decisions with fictional votes")
     parser.add_argument("--html", action="count", default=0, help="print a self-contained UTF-8 fictional trial page")
+    parser.add_argument("--rank-only", action="count", default=0,
+                        help="try uncalibrated beams without the acoustic gap veto; context checks still apply")
     args = parser.parse_args()
     if any(count > 1 for count in vars(args).values()):
         parser.error("repeated argument")
-    if args.html and (args.resume or args.permute):
-        parser.error("--html is incompatible with --resume or --permute")
+    if (args.html or args.rank_only) and (args.resume or args.permute):
+        parser.error("--html and --rank-only are incompatible with --resume or --permute")
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
             if args.permute:
                 print(json.dumps(permute(directory), indent=2))
                 return
-            freeze(directory)
+            freeze(directory, rank_only=bool(args.rank_only))
             counts = capture(directory, resume=bool(args.resume))
             report = review(directory) if args.review else score(directory)
             if counts is not None:

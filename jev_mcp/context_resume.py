@@ -15,7 +15,7 @@ def main() -> int:
     parser = PrivateArguments(
         description=__doc__,
         allow_abbrev=False,
-        epilog="Only counts go to stdout. Recorded failures count as replies, not missing requests.",
+        epilog="Stdout reports counts and flags rank-only plans. Recorded failures count as replies.",
     )
     for name, description in (
         ("moonshine", "original Moonshine complete-beam JSONL"),

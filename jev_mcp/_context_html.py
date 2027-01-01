@@ -135,6 +135,15 @@ def render(report: dict[str, object], *, demo: bool = False) -> str:
         report = cast(_Row, report["trial"])
     if report["schema"] != "jev-context-trial/v1":
         raise ValueError("invalid context report")
+    rank_only = report.get("guard_mode") == "rank_only"
+    notice = ""
+    comparison = "candidate lists and acoustic scores"
+    if rank_only:
+        notice = (
+            '<p><strong class="hurt">Rank-only</strong> · The acoustic gap veto is off. '
+            'Context checks still apply. The first candidate (h1) remains the fallback.</p>'
+        )
+        comparison = "ranked candidate lists"
     cases = _count(report, "cases")
     arms = [cast(_Row, report[key]) for key in ("neutral", "prior")]
     scores = [cast(_Row, report["top1"]), *(cast(_Row, arm["with_top1_fallback"]) for arm in arms)]
@@ -162,7 +171,7 @@ def render(report: dict[str, object], *, demo: bool = False) -> str:
     reasons = [
         ("selected", "Selected"),
         ("explicit_abstain", "Explicit abstention"),
-        ("acoustic_guard", "Acoustic guard"),
+        ("acoustic_guard", "Acoustic guard (off)" if rank_only else "Acoustic guard"),
         ("context_weak", "Weak context"),
         ("completed_application_failure", "Application failure"),
         ("legacy_no_usable_reply", "Legacy unusable reply"),
@@ -181,7 +190,7 @@ base-uri 'none'; form-action 'none'">
 <header><span>Jev / Context trial</span><span>{source}</span></header>
 <section>
 <small>Prior vs neutral · Matched clips: {cases}</small>
-<h1>{headline}</h1>
+<h1>{headline}</h1>{notice}
 <p>Each clip counts once below. Helped means fewer word edits with prior context;
 hurt means more. A tie need not mean identical words.</p>
 <div class="strip" aria-hidden="true">{strip}</div><div class="cards">{cards}</div>
@@ -197,7 +206,7 @@ Both arms fall back to top 1 whenever there is no selection.</p></section>
 {coverage}
 <p>Selected includes picks of top 1. All other rows are fallbacks, not picks.</p></section>
 </div>
-<footer>These counts compare the same candidate lists and acoustic scores on this set only.
+<footer>These counts compare the same {comparison} on this set only.
 They do not establish cause or predict performance on other clips.</footer>
 </main></body></html>
 """

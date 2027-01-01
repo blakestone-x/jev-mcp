@@ -26,7 +26,7 @@ def main() -> int:
         action="append",
         required=True,
         metavar="FILE",
-        help="JSONL with predeclared prior_context and integer acoustic_scores for each case",
+        help='JSONL: prior_context plus integer acoustic_scores or "guard_mode":"rank_only" throughout',
     )
     parser.add_argument(
         "--requests",
