@@ -5,19 +5,15 @@ import sys
 from pathlib import Path
 
 from ._caller_contrast import build_requests, evaluate
-from ._rank_baseline import MAX_BYTES
-from .choice_capture import PrivateArguments, parse_document, read_capture_input
-
-
-def _read(path: Path, label: str) -> dict[str, object]:
-    raw = read_capture_input(path, label, limit=MAX_BYTES)
-    return parse_document(raw, label, limit=MAX_BYTES)
+from ._field_io import read_object, read_recordings
+from .choice_capture import PrivateArguments
 
 
 def main() -> int:
     parser = PrivateArguments(
         description=__doc__, allow_abbrev=False,
-        usage="%(prog)s CASE (--request SCENARIO --allow-raw-text | --captures FILE)",
+        usage="%(prog)s CASE (--request SCENARIO --allow-raw-text | --captures FILE | "
+              "--recorded ARGS_FILE RESULT_FILE ...)",
         epilog="Each input must be a UTF-8 JSON object of at most 256 KiB.",
     )
     parser.add_argument("case", type=Path, metavar="CASE", help="local caller contrast case JSON")
@@ -27,22 +23,28 @@ def main() -> int:
                       help="print one private jev_ask request; requires --allow-raw-text")
     mode.add_argument("--captures", action="append", default=[], type=Path, metavar="FILE",
                       help="print a JSON report and exit 1 if the contrast fails")
+    mode.add_argument("--recorded", type=Path, nargs=2, action="append", default=[],
+                      metavar=("ARGS_FILE", "RESULT_FILE"), help="repeat five times with distinct result files")
     parser.add_argument("--allow-raw-text", action="count", default=0,
                         help="approve unredacted text on stdout for --request only")
     args = parser.parse_args()
-    if len(args.request) + len(args.captures) != 1 or args.allow_raw_text != len(args.request):
+    if args.recorded and len(args.recorded) != 5:
+        parser.error("expected five recorded pairs")
+    if len(args.request) > 1 or len(args.captures) > 1 or args.allow_raw_text != len(args.request):
         parser.error("repeated option or invalid raw text approval")
 
     error = "invalid or unreadable case"
     status = 0
     try:
-        case = _read(args.case, "case")
+        case = read_object(args.case, "case")
         requests = build_requests(case)
         if args.request:
             result = requests[args.request[0]]
         else:
             error = "invalid, unreadable or mismatched captures"
-            report = evaluate(case, _read(args.captures[0], "captures"))
+            captures = (read_recordings(requests, args.recorded) if args.recorded
+                        else read_object(args.captures[0], "captures"))
+            report = evaluate(case, captures)
             status = int(report["passed"] is not True)
             result = report
         error = "could not write JSON output"

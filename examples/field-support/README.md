@@ -27,7 +27,30 @@ for the lunch room. The gate checks only unsupported fills: inspect
 `wrong` and `missed` for explicit answers. Omit `--fail-unsupported` to
 report without blocking. Invalid inputs exit 2 without a report.
 
-## Check a saved reply
+## Use saved Jev results
+
+Replay the same eager choices from the [original arguments](recorded-args.json)
+and [structured result](recorded-result.json). Both files are synthetic,
+including the probabilities, usage and latency.
+
+```sh
+python -B -S -m jev_mcp.field_support examples/field-support/fictional.json --recorded examples/field-support/recorded-args.json examples/field-support/recorded-result.json --fail-unsupported
+```
+
+Expect the same two unsupported fills and exit 1. For your own saved
+`jev_ask` call, replace `--capture FILE` with `--recorded ARGS_FILE RESULT_FILE`.
+
+- `ARGS_FILE`: the arguments actually sent, with exactly `state` and
+  `questions` at the root.
+- `RESULT_FILE`: only the successful response's `structuredContent` value,
+  not the MCP wrapper or a text block. Keep metadata intact. Each Choice
+  answer must contain exactly `type` (`"choice"`), `choice`, `confidence`
+  and `probabilities`.
+
+The checker cannot detect a swap between compatible result files.
+The [original capture format](eager.json) still works.
+
+## Prepare a private request
 
 Start with a [reviewed case](fictional.json). Use a single line of printable
 text for the transcript (up to 4,000 characters), 1–16 fields and 2–12
@@ -39,20 +62,11 @@ To inspect the **unredacted** `jev_ask` arguments without review labels:
 python -B -S -m jev_mcp.field_support examples/field-support/fictional.json --request --allow-raw-text
 ```
 
-For an authorized, saved successful `jev_ask` result, follow the
-[capture example](careful.json):
-
-1. Set `schema` to `jev-field-capture/v1`. Copy the actual request
-   arguments into `arguments`; they must match the prepared object.
-2. From the structured result keep only `ok: true` and `answers` under
-   `reply`. Keep every field ID and only its original `type` and `choice`.
-   Drop confidence, probabilities and metadata. Never convert a missing
-   answer or failure into `abstain`.
-3. Run the capture command with your own case and capture paths.
-
 Keep files and stdout private. Each input is UTF-8 JSON up to 256 KiB.
 Requests and captures contain the transcript; reports expose field IDs
-and review outcomes. Matching arguments does not authenticate a reply.
+and review outcomes. The checker matches the full arguments to the case.
+You must keep each result paired with its original arguments. A match
+does not authenticate the result or prove where it came from.
 The audit trusts your review labels, and these fictional examples are
 not a model accuracy test.
 
@@ -89,10 +103,13 @@ python -B -S -m jev_mcp.caller_contrast examples/field-support/turns.json --requ
 ```
 
 Keep the scenario keys local: they reveal the expected answers. Only the
-arguments for that scenario go to stdout, including the raw turns. Save
-each [projected capture](#check-a-saved-reply) under its scenario key
-in one private JSON object. Both input files must be UTF-8 JSON, each
-at most 256 KiB.
+arguments for that scenario go to stdout, including the raw turns.
+
+For [saved results](#use-saved-jev-results), replace `--captures FILE`
+with five `--recorded ARGS_FILE RESULT_FILE` pairs, one per scenario,
+in any order. The full arguments identify the scenario, not the filename.
+Use five distinct result files; hard links to the same file are rejected.
+The single-file `--captures` format remains supported.
 
 For your own [turns](turns.json), have a person verify the yes/no labels
 and both reversals. Use distinct caller lines, each turn trimmed and
