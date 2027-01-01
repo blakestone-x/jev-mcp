@@ -18,7 +18,9 @@ h1{max-width:21ch;font-size:clamp(2rem,5.8vw,3.65rem);letter-spacing:-.045em;lin
 h2{font-size:clamp(1.3rem,3vw,1.8rem);line-height:1.18}
 h3{font-size:1.25rem;line-height:1.2;margin-bottom:1rem}
 h4{font-size:1rem}
-header p:last-child{max-width:57ch}
+header p{max-width:57ch}
+header a{display:inline-block;color:#f9da9a;text-underline-offset:.25em;font-weight:750;padding:.65rem 0}
+header a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .flattened{border:1px solid #987344;background:#fff0d4;border-radius:.85rem;padding:clamp(.9rem,3vw,1.4rem);margin:1rem 0 1.6rem}
 .flattened blockquote{font-size:1.12rem;margin:.4rem 0;font-weight:750}
 .flattened details{margin-top:.4rem}
@@ -39,6 +41,31 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-
 pre{font-size:.78rem;background:#edf2f5;padding:.65rem;border-radius:.35rem;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 footer{margin:1rem 0;color:var(--muted);font-size:.92rem;max-width:76ch}
 @media(max-width:42rem){.grid{grid-template-columns:1fr}}
+#playback{margin:2rem 0 1.5rem;scroll-margin-top:1rem;border-top:4px solid var(--night);padding-top:1.3rem}
+#playback>p{color:var(--muted);max-width:76ch}
+#playback>h2{margin-bottom:.6rem}
+.replay{margin-top:1rem;background:#fffdf9;border:1px solid var(--edge);border-radius:.85rem;
+  padding:clamp(.9rem,2vw,1.25rem);display:grid;grid-template-columns:13rem minmax(0,1fr);gap:.6rem 1rem;break-inside:avoid}
+.replay h3{margin:0 0 .5rem}
+.verdict{display:inline-block;border-radius:.4rem;background:#e0f1e7;color:#20553d;
+  font-size:.83rem;font-weight:750;padding:.2rem .6rem}
+.review{color:#81360e;background:#ffead3}
+.replay p{margin:.6rem 0 0}
+.replay summary{font-size:.9rem}
+.replay ol{display:flex;list-style:none;padding:0;margin:0;counter-reset:step}
+.replay li{counter-increment:step;position:relative;font-weight:700;font-size:.85rem;text-align:center;
+  flex:1 1 0;isolation:isolate}
+.replay li:before{content:counter(step);display:grid;place-items:center;border-radius:50%;margin:0 auto .28rem;
+  width:2rem;height:2rem;color:white;background:var(--night);font-weight:800}
+.replay li:not(:last-child):after{content:"";position:absolute;left:50%;width:100%;height:2px;top:1rem;
+  background:var(--edge);z-index:-1}
+.replay .event-clear,.replay .event-correction{color:#883c10}
+.replay .event-clear:before,.replay .event-correction:before{background:#883c10;border-radius:.35rem}
+@media(max-width:56rem){.replay{grid-template-columns:1fr}.replay h3{margin:0}
+.replay>div:first-child{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;justify-content:space-between}}
+@media(max-width:39rem){.replay ol{display:block}.replay li{display:flex;align-items:center;gap:.6rem;
+  text-align:left;padding:.22rem 0}.replay li:before{margin:0}
+.replay li:not(:last-child):after{left:1rem;width:2px;height:100%;top:50%}}
 </style>
 </head>
 <body>
@@ -47,6 +74,7 @@ footer{margin:1rem 0;color:var(--muted);font-size:.92rem;max-width:76ch}
   <p class="eyebrow">Jev · Fictional museum replay</p>
   <h1>The same words, two different handoffs</h1>
   <p>A visitor moves from the front desk to the gallery desk. A final transcript line arrives late from the old desk. Which line can the gallery desk actually use?</p>
+  <a href="#playback">Jump to the playback test ↓</a>
 </header>
 <section class="flattened" aria-labelledby="flat-title">
   <h2 id="flat-title">Flattened view · identical in both traces</h2>
@@ -174,6 +202,67 @@ footer{margin:1rem 0;color:var(--muted);font-size:.92rem;max-width:76ch}
       </details>
     </article>
   </div>
+</section>
+<section id="playback" aria-labelledby="playback-title">
+  <p class="eyebrow">Trace A · Playback test</p>
+  <h2 id="playback-title">A mark came back. Did the visitor hear the map directions?</h2>
+  <p>Not necessarily. A mark is a signal from the playback system, not proof of hearing.
+  These three fictional sequences use the same scripted gallery map suggestion. No real audio or model ran.</p>
+  <article class="replay" aria-labelledby="clean-title">
+    <div><h3 id="clean-title">Clean return</h3><span class="verdict">Pass · Exit 0</span></div>
+    <div>
+      <ol aria-label="Clean return events"><li class="event-queue">Queued</li><li class="event-mark">Mark returned</li></ol>
+      <p>The mark returns without a clear or correction. The audit counts one completion.</p>
+      <details><summary>Read the clean receipt</summary><pre id="playback-clean">{
+  "schema": "jev-playback-audit/v1",
+  "queued": 1,
+  "completed": 1,
+  "ambiguous": 0,
+  "pending": 0,
+  "stale_queues": 0,
+  "repeat_queues": 0,
+  "superseded_pending": 0,
+  "needs_review": false
+}</pre></details>
+    </div>
+  </article>
+  <article class="replay" aria-labelledby="cleared-title">
+    <div><h3 id="cleared-title">Cleared queue</h3><span class="verdict review">Review · Exit 1</span></div>
+    <div>
+      <ol aria-label="Cleared queue events"><li class="event-queue">Queued</li><li class="event-clear">Cleared</li><li class="event-mark">Mark returned</li></ol>
+      <p>Clearing the queue can return a mark even when the audio never played. This mark is ambiguous.</p>
+      <details><summary>Read the cleared receipt</summary><pre id="playback-cleared">{
+  "schema": "jev-playback-audit/v1",
+  "queued": 1,
+  "completed": 0,
+  "ambiguous": 1,
+  "pending": 0,
+  "stale_queues": 0,
+  "repeat_queues": 0,
+  "superseded_pending": 0,
+  "needs_review": true
+}</pre></details>
+    </div>
+  </article>
+  <article class="replay" aria-labelledby="stale-title">
+    <div><h3 id="stale-title">Stale repeat</h3><span class="verdict review">Review · Exit 1</span></div>
+    <div>
+      <ol aria-label="Stale repeat events"><li class="event-queue">Queued</li><li class="event-correction">Correction</li><li class="event-mark">Mark returned</li><li class="event-queue">Queued</li><li class="event-mark">Mark returned</li></ol>
+      <p>A correction arrives while the first map suggestion is pending. The old suggestion gets queued again.
+      Both marks return, but the second message was already out of date.</p>
+      <details><summary>Read the stale receipt</summary><pre id="playback-stale">{
+  "schema": "jev-playback-audit/v1",
+  "queued": 2,
+  "completed": 2,
+  "ambiguous": 0,
+  "pending": 0,
+  "stale_queues": 1,
+  "repeat_queues": 1,
+  "superseded_pending": 1,
+  "needs_review": true
+}</pre></details>
+    </div>
+  </article>
 </section>
 <footer>Evidence means an eligible input to a later advisory review, not proof of the visitor’s intent. Quotes are from the checked-in fictional fixtures. This page displays actual CLI receipts offline; it does not run Jev, infer a route, accept uploads, or perform a transfer.</footer>
 </main>

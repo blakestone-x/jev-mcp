@@ -1,4 +1,4 @@
-"""Render the two checked-in fictional transfer CLI receipts as offline HTML."""
+"""Render fictional transfer and playback CLI receipts as offline HTML."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 from html import escape
 from pathlib import Path
 from string import Template
-from typing import Any
+from typing import Any, cast
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -45,7 +45,7 @@ def flatten(events: list[dict[str, Any]]) -> list[tuple[int, str]]:
 
 
 def quote(events: list[dict[str, Any]], report: dict[str, Any], ref: dict[str, Any]) -> str:
-    offset = ref["offset"]
+    offset = cast(int, ref["offset"])
     row = events[offset - 1]
     if (
         row["offset"] != offset
@@ -103,12 +103,55 @@ def card(
     """.strip()
 
 
+def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate playback field")
+    return fields
+
+
+def playback_slots() -> dict[str, str]:
+    result = subprocess.run(
+        [sys.executable, "-B", "-S", HERE / "replay_playback.py", "--timeline"],
+        cwd=ROOT, capture_output=True, check=True, timeout=15,
+    )
+    if len(result.stdout) > 16 * 1024:
+        raise ValueError("unexpected playback timeline size")
+    timeline = json.loads(result.stdout.decode("utf-8"), object_pairs_hook=unique_fields)
+
+    # Pin the three stories described by the page, not a second playback solver.
+    clean = {
+        "schema": "jev-playback-audit/v1", "queued": 1, "completed": 1, "ambiguous": 0, "pending": 0,
+        "stale_queues": 0, "repeat_queues": 0, "superseded_pending": 0, "needs_review": False,
+    }
+    cleared = dict(clean, completed=0, ambiguous=1, needs_review=True)
+    stale = dict(clean, queued=2, completed=2, stale_queues=1, repeat_queues=1, superseded_pending=1, needs_review=True)
+    expected = {
+        "clean": {"events": ["queue", "mark"], "report": clean, "exit_code": 0},
+        "cleared": {"events": ["queue", "clear", "mark"], "report": cleared, "exit_code": 1},
+        "stale": {"events": ["queue", "correction", "mark", "queue", "mark"], "report": stale, "exit_code": 1},
+    }
+    # JSON comparison distinguishes false, 0 and 0.0 without depending on key order.
+    if json.dumps(timeline, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("unexpected playback timeline")
+
+    labels = {"queue": "Queued", "mark": "Mark returned", "clear": "Cleared", "correction": "Correction"}
+    slots: dict[str, str] = {}
+    for name, row in timeline.items():
+        slots[f"{name}_events"] = "".join(
+            f'<li class="event-{kind}">{labels[kind]}</li>' for kind in row["events"]
+        )
+        slots[f"{name}_receipt"] = escape(json.dumps(row["report"], indent=2), quote=False)
+        slots[f"{name}_exit"] = str(row["exit_code"])
+    return slots
+
+
 def build() -> bytes:
     left, a, raw_a = read_replay("fictional.json")
     right, b, raw_b = read_replay("swapped-origin.json")
     flat_a, flat_b = flatten(left), flatten(right)
-    active_a = [left[ref["offset"] - 1]["text"] for ref in a["current_evidence"]]
-    active_b = [right[ref["offset"] - 1]["text"] for ref in b["current_evidence"]]
+    active_a: list[str] = [left[ref["offset"] - 1]["text"] for ref in a["current_evidence"]]
+    active_b: list[str] = [right[ref["offset"] - 1]["text"] for ref in b["current_evidence"]]
     if not flat_a or flat_a != flat_b or not active_a or not active_b or active_a == active_b:
         raise ValueError("the two fixtures no longer demonstrate the same flat but different scoped evidence")
     last_offset, last_text = flat_a[-1]
@@ -118,6 +161,7 @@ def build() -> bytes:
         last_final=escape(last_text), flat_list=flattened, offset=last_offset,
         case_a=card("A", "Original leg labels", left, a, raw_a, last_offset),
         case_b=card("B", "Last two labels swapped", right, b, raw_b, last_offset),
+        **playback_slots(),
     )
     return html.encode("utf-8")
 
@@ -138,7 +182,7 @@ def main() -> int:
             PAGE.write_bytes(html)
         else:
             sys.stdout.buffer.write(html)
-    except (ValueError, KeyError, IndexError, TypeError, OSError, subprocess.SubprocessError):
+    except (ValueError, KeyError, IndexError, TypeError, OSError, RecursionError, subprocess.SubprocessError):
         print("INVALID: could not build the museum example from the fictional CLI replays.", file=sys.stderr)
         return 2
     return 0

@@ -99,9 +99,21 @@ returns marks when playback finishes, but also for buffered media removed
 by a clear. Replay three fictional histories for the same gallery-map
 suggestion. No audio, calls or provider traffic are involved.
 
+Open the [playback test](fictional-evidence.html#playback). On GitHub,
+choose **Download raw file**, open the saved HTML locally and select
+**Jump to the playback test**. Expand **Read the cleared receipt** and
+compare it with **Read the clean receipt**. Both marks returned, but only
+one counted as completed. The page displays saved CLI results, not live
+call events.
+
+To reproduce the reports from the repository root:
+
 ```sh
 python -B -S examples/transfer-continuity/replay_playback.py
 ```
+
+Append `--timeline` to include each history’s ordered event kinds
+(`events`), audit `report` and actual `--fail-review` exit code (`exit_code`).
 
 | History | Local event order | Audit with `--fail-review` |
 | --- | --- | --- |
@@ -202,5 +214,6 @@ python -B -S examples/transfer-continuity/build_evidence.py --check
 
 Use `--write` to regenerate the checked-in page. The generator calls the
 actual CLI for the two fixed fictional inputs and uses its evidence
-references to display fixture quotes. It does not accept private input,
+references to display fixture quotes. It also runs `replay_playback.py --timeline`
+to populate the playback test. It does not accept private input,
 reimplement the scoping policy, or run a model.

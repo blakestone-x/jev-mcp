@@ -1,5 +1,6 @@
 """Replay three synthetic playback histories for the same scripted museum advisory."""
 
+import argparse
 import hashlib
 import json
 import subprocess
@@ -11,6 +12,10 @@ from replay_advice import HERE, run, walkthrough
 
 
 def replay(directory: Path) -> dict[str, object]:
+    return _replay(directory, timeline=False)
+
+
+def _replay(directory: Path, *, timeline: bool) -> dict[str, object]:
     advisory = walkthrough(directory)["a"]
     trace = HERE / "fictional.json"
     pairing = directory / "pairing-a.json"
@@ -36,14 +41,27 @@ def replay(directory: Path) -> dict[str, object]:
         report = json.loads(result.stdout)
         if report["needs_review"] is not bool(status):
             raise ValueError("inconsistent playback report")
-        results[label] = report
+        if timeline:
+            results[label] = {
+                "events": [event["kind"] for event in events],
+                "report": report,
+                "exit_code": result.returncode,
+            }
+        else:
+            results[label] = report
     return results
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--timeline", action="count", default=0,
+                        help="include ordered event kinds and CLI exit codes with each report")
+    args = parser.parse_args()
+    if args.timeline > 1:
+        parser.error("repeated --timeline")
     try:
         with TemporaryDirectory(prefix="jev-fictional-playback-") as temporary:
-            results = replay(Path(temporary).resolve())
+            results = _replay(Path(temporary).resolve(), timeline=bool(args.timeline))
         print(json.dumps(results, indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         print("INVALID: could not reproduce the fictional playback audit", file=sys.stderr)

@@ -108,3 +108,42 @@ def test_fixture_markup_stays_literal_in_html(tmp_path: Path) -> None:
     assert (rendered.returncode, rendered.stderr) == (0, b"")
     assert b"<b>Literal" not in rendered.stdout
     assert rendered.stdout.count(b"&lt;b&gt;Literal &amp; evidence&lt;/b&gt;") == 3
+
+
+def test_playback_timeline_matches_reports_and_visible_event_order() -> None:
+    replay = str(EXAMPLE / "replay_playback.py")
+    default = _run(ROOT, replay)
+    timeline = _run(ROOT, replay, "--timeline")
+    page = _run(ROOT, str(GENERATOR))
+    for result in (default, timeline, page):
+        assert (result.returncode, result.stderr) == (0, b"")
+        assert not re.search(rb"pairing_sha256|[0-9a-f]{64}|map-again", result.stdout)
+    reports = json.loads(default.stdout)
+    rows = json.loads(timeline.stdout)
+    text = page.stdout.decode("utf-8")
+    labels = {"queue": "Queued", "mark": "Mark returned", "clear": "Cleared", "correction": "Correction"}
+    expected = {
+        "clean": ["queue", "mark"],
+        "cleared": ["queue", "clear", "mark"],
+        "stale": ["queue", "correction", "mark", "queue", "mark"],
+    }
+    assert rows.keys() == reports.keys() == expected.keys()
+    for name, events in expected.items():
+        code = 0 if name == "clean" else 1
+        assert rows[name] == {"events": events, "report": reports[name], "exit_code": code}
+        card = re.search(fr'<article [^>]*aria-labelledby="{name}-title"[^>]*>(.*?)</article>', text, re.DOTALL)
+        assert card and f"Exit {code}" in card[1]
+        steps = re.findall(r'<li class="event-([a-z]+)">(.*?)</li>', card[1])
+        assert steps == [(kind, labels[kind]) for kind in events]
+        receipt = re.search(fr'<pre id="playback-{name}">(.*?)</pre>', card[1], re.DOTALL)
+        assert receipt and json.loads(unescape(receipt[1])) == reports[name]
+
+
+def test_failed_playback_replay_cannot_replace_page(tmp_path: Path) -> None:
+    _copy_example(tmp_path)
+    original = (tmp_path / PAGE).read_bytes()
+    (tmp_path / EXAMPLE / "replay_playback.py").write_bytes(b"raise SystemExit(2)\n")
+    result = _run(tmp_path, str(GENERATOR), "--write")
+    assert (result.returncode, result.stdout) == (2, b"")
+    assert result.stderr.startswith(b"INVALID:")
+    assert (tmp_path / PAGE).read_bytes() == original
