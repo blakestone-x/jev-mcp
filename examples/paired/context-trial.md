@@ -27,6 +27,26 @@ compares non-first picks with rank one. `paired` compares the two runs
 after fallback: one win each and one tie. These scripted replies illustrate
 the comparison, not model accuracy.
 
+## Read the HTML report
+
+Choose a new filename: shell redirection (`>`) truncates an existing file
+even if scoring fails. Run from the repository root and open the saved
+page locally. Use `--html` instead of `--resume` or `--permute`.
+
+```sh
+python -B -S examples/paired/context_trial_demo.py --html > context-demo.html
+```
+
+Both runs show **33.3% WER** (two edits across six reference words).
+**Helped**, **Tied** and **Hurt** count each clip once, regardless of its
+length. Here one clip improves, one ties and one gets worse.
+
+In **Reply coverage**, check **Application failure** and **Legacy unusable
+reply** separately from **Explicit abstention**. All three use the first
+candidate, but only the last records a deliberate abstention. The page
+omits raw text and clip IDs. Small groups can still reveal individual
+outcomes, so keep real reports private.
+
 ## Try local MCP
 
 With the project's dependencies available, run from the repository root
@@ -226,6 +246,9 @@ Recheck with `--replies DIR/replies.jsonl`. Score only when `missing` is zero.
 python -B -S -m jev_mcp.context_trial --moonshine DIR/moonshine.jsonl --plan DIR/plan.jsonl \
   --references DIR/references.jsonl --replies DIR/replies.jsonl --receipt KEEP/receipt.json
 ```
+
+For the [HTML report](#read-the-html-report) instead of JSON, append
+`--html > DIR/context-report.html` to the command above. Use a fresh path.
 
 `--replies` requires the original receipt. Scoring regenerates the packets
 in memory. A changed plan, missing row or mismatched packet digest exits

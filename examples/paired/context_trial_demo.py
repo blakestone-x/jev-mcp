@@ -1,6 +1,5 @@
 """Replay fictional Moonshine candidates and scripted Choices. No decoder or provider runs."""
 
-import argparse
 import json
 import subprocess
 import sys
@@ -151,13 +150,18 @@ def permute(root: Path) -> dict[str, object]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--resume", action="store_true", help="stop after three replies, then finish the missing ones")
-    modes.add_argument("--permute", action="store_true", help="try all six assignments of the three prior cues")
-    args = parser.parse_args()
     # Running this script from a checkout with -S does not install the package.
     sys.path.insert(0, str(HERE.parents[1]))
+    from jev_mcp.choice_capture import PrivateArguments
+
+    parser = PrivateArguments(description=__doc__, allow_abbrev=False)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--resume", action="count", default=0, help="stop after three replies, then resume")
+    modes.add_argument("--permute", action="count", default=0, help="try all six assignments of the three prior cues")
+    modes.add_argument("--html", action="count", default=0, help="print a self-contained UTF-8 fictional trial page")
+    args = parser.parse_args()
+    if any(count > 1 for count in vars(args).values()):
+        parser.error("repeated argument")
     try:
         with TemporaryDirectory() as temp:
             directory = Path(temp).resolve()
@@ -165,12 +169,16 @@ def main() -> None:
                 print(json.dumps(permute(directory), indent=2))
                 return
             freeze(directory)
-            counts = capture(directory, resume=args.resume)
+            counts = capture(directory, resume=bool(args.resume))
             report = score(directory)
             if counts is not None:
                 print(json.dumps({"resume": json.loads(counts), "trial": json.loads(report)}, indent=2))
                 return
-    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+            if args.html:
+                from jev_mcp._context_html import render
+
+                report = render(json.loads(report), demo=True).encode("utf-8")
+    except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError):
         sys.exit("Could not replay the fictional context trial.")
     sys.stdout.buffer.write(report)
 

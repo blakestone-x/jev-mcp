@@ -14,7 +14,7 @@ def main() -> int:
     parser = PrivateArguments(
         description=__doc__,
         allow_abbrev=False,
-        epilog="Offline aggregate JSON only. Both arms fall back to rank 1 on non-picks, keeping every case.",
+        epilog="Offline aggregate JSON by default. Both arms fall back to rank 1 on non-picks, keeping every case.",
     )
     for name, description in (
         ("moonshine", "saved Moonshine complete-beam JSONL"),
@@ -30,6 +30,8 @@ def main() -> int:
         ("receipt", "matching receipt from context_prepare; optional with the two manifests"),
     ):
         recorded.add_argument(f"--{name}", type=Path, action="append", default=[], metavar="FILE", help=description)
+    parser.add_argument("--html", action="append_const", const=True, default=[],
+                        help="print a self-contained UTF-8 HTML report instead of JSON")
     args = parser.parse_args()
     if any(len(paths) > 1 for paths in vars(args).values()):
         parser.error("repeated argument")
@@ -47,7 +49,12 @@ def main() -> int:
             report = _context_trial.compare(
                 *inputs, args.neutral[0], args.prior[0], receipt=args.receipt[0] if args.receipt else None
             )
-        print(json.dumps(report, indent=2, allow_nan=False))
+        if args.html:
+            from ._context_html import render
+
+            sys.stdout.buffer.write(render(report).encode("utf-8"))
+        else:
+            print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, ValueError, RuntimeError):
         print("jev-context-trial: invalid input or mismatched trial cases", file=sys.stderr)
         return 2

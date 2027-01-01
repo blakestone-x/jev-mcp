@@ -15,7 +15,8 @@ The demo uses fictional saved replies; no model or API key is needed.
 [Follow the synthetic speech walkthrough](docs/offline-speech-demo.md).
 Replay a close Choice and a guarded abstention, then review a separate
 NeMo baseline report to see where the saved list contained a better candidate.
-[Shuffle the hints](examples/paired/context-trial.md#shuffle-the-hints) or
+[View the trial as HTML](examples/paired/context-trial.md#read-the-html-report),
+[shuffle the hints](examples/paired/context-trial.md#shuffle-the-hints) or
 [resume a trial over local MCP](examples/paired/context-trial.md#try-local-mcp).
 Then [try the exact-phrase glossary baseline](examples/glossary/README.md):
 one fictional change helps, one hurts, and one ties, even though the total
