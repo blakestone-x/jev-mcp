@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ._field_consensus import evaluate_consensus, requests_for
 from ._field_io import read_object, read_recordings
-from ._field_reask import reask
+from ._field_reask import reask, reask_bounds
 from ._nbest_io import exact_object
 from ._rank_baseline import utterance_id
 from .choice_capture import PrivateArguments
@@ -33,12 +33,15 @@ def main() -> int:
                         help="with --recorded, list disputed field IDs for follow-up")
     replay.add_argument("--followup", type=Path, action="append", default=[], metavar="FILE",
                         help="with --recorded, score explicit follow-up reviews and print counts only")
+    replay.add_argument("--partial", type=Path, action="append", default=[], metavar="FILE",
+                        help="with --recorded, bound follow-up counts; include every field, using null for unobserved")
     parser.add_argument("--allow-raw-text", action="count", default=0, help="approve raw text on stdout for --request")
     args = parser.parse_args()
     paths = args.nemo or args.moonshine
     if len(paths) != 1 or len(args.request) > 1 or args.allow_raw_text != len(args.request):
         parser.error("invalid source, request or raw text approval")
-    if args.plan > 1 or len(args.followup) > 1 or (args.request and (args.plan or args.followup)):
+    modifiers = args.plan + len(args.followup) + len(args.partial)
+    if modifiers > 1 or (modifiers and not args.recorded):
         parser.error("expected one follow-up option with recordings only")
 
     error = "invalid or unreadable review"
@@ -72,6 +75,9 @@ def main() -> int:
             elif args.followup:
                 error = "invalid, mismatched or unreadable follow-up"
                 result = reask(key, case, texts, captures, read_object(args.followup[0], "followup"))
+            elif args.partial:
+                error = "invalid, mismatched or unreadable partial follow-up"
+                result = reask_bounds(key, case, texts, captures, read_object(args.partial[0], "partial"))
             else:
                 result = evaluate_consensus(case, texts, captures)
         error = "could not write JSON output"

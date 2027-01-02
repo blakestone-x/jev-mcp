@@ -115,6 +115,30 @@ relative to `top1`. Both strategies reuse the same scripted replies and
 assume unchanged preferences. This does not establish how asking affects
 real callers. For a change of mind, see [corrections](#did-the-correction-erase-the-tour).
 
+## What if follow-up replies are missing?
+
+```sh
+python -B -S examples/field-support/reask_demo.py --partial
+```
+
+Only the tour reply is recorded: **no**, contradicting the reviewed
+**yes**. Asking about disputed fields keeps the correct tour answer;
+asking about everything loses it. Both strategies ask about audio guides
+and the lunch room. Each missing reply counts the same way for both, so
+it cancels in the difference.
+
+The ranges overlap (1–3 correct versus 0–2), yet `disputed_minus_all`
+has `min: 1` and `max: 1`. That one-answer advantage assumes unchanged
+preferences and the same reply to each shared question regardless of
+what else was asked. It does **not** guarantee an improvement over
+`top1` (2 correct).
+
+For JSON, replace `--plan` in the [recorded replay](#which-questions-should-we-ask-again)
+with `--partial "$d/partial.json"`, not alongside `--followup`.
+Use [`jev-field-partial/v1`](consensus/partial.json) with the matching
+utterance ID and every original field explicitly reviewed. Include every
+answer key: `null` means unobserved; `"abstain"` is a known miss.
+
 ## When does another transcript hurt?
 
 Replay three fictional bookings offline from the repository root.
