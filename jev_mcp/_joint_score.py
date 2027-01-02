@@ -5,20 +5,24 @@ from typing import cast
 
 from ._joint_choice import JointClip, request_id
 from ._nbest_io import exact_object
-from ._rank_baseline import read_jsonl, utterance_id
+from ._rank_baseline import MAX_BYTES, parse_jsonl, utterance_id
+from .choice_capture import read_capture_input
 from .glossary_eval import read_reviewed_references
 from .nbest import QUESTION_ID
 from .nbest_eval import distance, words
 
 
-def _picks(clips: tuple[JointClip, ...], replies: Path) -> dict[str, str]:
+def validated_picks(
+    clips: tuple[JointClip, ...], raw: bytes, *, require_complete: bool = True,
+) -> dict[str, str]:
+    """Validate each saved reply; partial mode permits missing clips, not empty input."""
     remaining = {clip.key: clip for clip in clips}
     if len(remaining) != len(clips):
         raise ValueError("duplicate joint clip")
     picks: dict[str, str] = {}
     seen: set[str] = set()
-    for _, raw in read_jsonl(replies)[0]:
-        row = exact_object(raw, {"utterance_id", "request_id", "response"}, "joint reply")
+    for _, record in parse_jsonl(raw)[0]:
+        row = exact_object(record, {"utterance_id", "request_id", "response"}, "joint reply")
         key = utterance_id(row["utterance_id"], seen)
         clip = remaining.pop(key, None)
         if clip is None or row["request_id"] != request_id(clip):
@@ -32,7 +36,7 @@ def _picks(clips: tuple[JointClip, ...], replies: Path) -> dict[str, str]:
         if decision["reason"] == "invalid_choice":
             raise ValueError("invalid recorded Choice")
         picks[key] = decision["selected_id"] or "h1"
-    if remaining:
+    if require_complete and remaining:
         raise ValueError("all clips need a reply, including unique agreements")
     return picks
 
@@ -41,7 +45,7 @@ def evaluate(
     clips: tuple[JointClip, ...], replies: Path, references: Path, *, matched: bool = False,
 ) -> dict[str, object]:
     """Use the same saved reply for both policies unless exactly one text was shared."""
-    picks = _picks(clips, replies)
+    picks = validated_picks(clips, read_capture_input(replies, "joint replies", limit=MAX_BYTES))
     refs, _ = read_reviewed_references(references)
     if refs.keys() != picks.keys():
         raise ValueError("references must cover exactly the joint clips")

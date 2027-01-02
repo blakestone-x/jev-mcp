@@ -94,6 +94,8 @@ the successful application result containing `answers.context_fit`.
 Use an offered ID and valid Choice evidence (confidence and probabilities
 over every option, including `abstain`), or an explicit abstention.
 Never substitute abstention for a missing reply.
+[Resume an interrupted run](#resume-an-interrupted-run) if you have only
+some of the replies.
 
 Freeze the replies before scoring against independent references:
 
@@ -109,3 +111,43 @@ does not rule out a worse result on an already inexact clip.
 
 Keep all files private. The request ID checks the clip, shared pick and
 prepared arguments, not the origin of a reply or the underlying audio.
+
+## Resume an interrupted run
+
+```sh
+python -B -S examples/paired/joint_resume_demo.py
+```
+
+The offline demo saves two of three scripted replies, exports only the
+remaining request, then records its reply separately. Look for
+`partial.pending: 1` and `complete.pending: 0`. Only then does it score
+the combined file against references. The `score` matches the original
+[matched replay](#did-the-shortcut-lose-an-exact-match).
+
+For your own run, keep the original exports and context unchanged. Supply
+each saved reply file once with `--part`. To inspect progress without
+reading references or sending requests:
+
+```sh
+python -B -S -m jev_mcp.joint_resume --moonshine DIR/moonshine.jsonl --nemo DIR/nemo.jsonl --context DIR/context.jsonl --part DIR/first.jsonl
+```
+
+The CLI prints counts and exits **1 if pending**, **0 if complete** or
+**2 without a report on error**. To save only pending requests, append
+`--requests DIR/pending.jsonl --allow-raw-text`. No file is created if
+complete. **Pending means no recorded reply, not necessarily unsent.**
+Reconcile unacknowledged work before retrying. There is no exactly-once
+guarantee.
+
+Save only additional replies in `rest.jsonl`. To join the parts instead
+of exporting pending requests:
+
+```sh
+python -B -S -m jev_mcp.joint_resume --moonshine DIR/moonshine.jsonl --nemo DIR/nemo.jsonl --context DIR/context.jsonl --part DIR/first.jsonl --part DIR/rest.jsonl --combined DIR/replies.jsonl --allow-raw-text
+```
+
+Both output modes require new private paths. `--combined` writes only
+when complete; use that file with `joint_choice --replies` above. Supply
+1–128 nonempty parts, at most 256 KiB joined, including any LF inserted
+between parts when the preceding file lacks a final newline. A partial
+check cannot guarantee that the actual remaining replies will fit.

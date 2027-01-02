@@ -12,7 +12,7 @@ from ._rank_baseline import MAX_BYTES, MAX_LINE_BYTES
 from .choice_capture import PrivateArguments, require_raw_approval
 
 
-def _packets(clips: tuple[JointClip, ...]) -> bytes:
+def encode_packets(clips: tuple[JointClip, ...]) -> bytes:
     data = bytearray()
     for clip in clips:
         row = {
@@ -68,7 +68,7 @@ def main() -> int:
         clips = plan(args.moonshine[0], args.nemo[0], args.context[0])
         if args.requests:
             require_raw_approval(args.allow_raw_text == 1)
-            write_new_private(args.requests[0], _packets(clips))
+            write_new_private(args.requests[0], encode_packets(clips))
             report: dict[str, object] = {
                 "requests": len(clips), "shared": sum(clip.shared_id is not None for clip in clips),
             }
