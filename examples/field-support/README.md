@@ -49,6 +49,34 @@ for the lunch room. The gate checks only unsupported fills: inspect
 `wrong` and `missed` for explicit answers. Omit `--fail-unsupported` to
 report without blocking. Invalid inputs exit 2 without a report.
 
+## Did the correction erase the tour?
+
+> Actually, please add audio guides.
+
+Both scripted replies update the audio guides to **yes** and leave the two
+unsupported fields blank. Only the first keeps the guided tour.
+
+```sh
+python -B -S -m jev_mcp.field_revision examples/field-support/fictional.json examples/field-support/revision.json --captures examples/field-support/careful.json examples/field-support/retained.json
+python -B -S -m jev_mcp.field_revision examples/field-support/fictional.json examples/field-support/revision.json --captures examples/field-support/careful.json examples/field-support/dropped.json
+```
+
+Look for `guided_tour`: `kept` (exit 0) versus `lost` (exit 1).
+Both snapshots must match **every** reviewed answer, including abstentions.
+Invalid inputs exit 2. Each row shows the usual `before` and `after`
+outcomes plus an `effect`:
+
+- Revised answer: `updated`, `stale` (old answer), `missed` or `wrong`.
+- Other explicit answers: `kept`, `lost`, `recovered` or `unresolved`.
+- Unsupported fields: `withheld`, `new_fill`, `cleared` or `persisting_fill`.
+
+For your own cases, append a space and nonblank text to the exact original
+transcript. Keep the same two or more fields, questions, options and support
+labels. Change exactly one explicit expected answer. Supply captures in
+before/after order or replace `--captures FIRST SECOND` with two
+[`--recorded ARGS RESULT`](#use-saved-jev-results) pairs in either order,
+using distinct result files.
+
 ## Use saved Jev results
 
 Replay the same eager choices from the [original arguments](recorded-args.json)
