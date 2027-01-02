@@ -11,6 +11,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "examples/field-support/consensus"
 TURN = DATA / "turn.json"
+TIMED = DATA / "timed-turn.json"
 
 
 def cli(path: Path, *extra: str | Path, status: int = 0) -> dict[str, Any]:
@@ -77,3 +78,47 @@ def test_invalid_scope_and_even_ignored_annotations_fail_privately(tmp_path: Pat
         data["replies"][0].update(patch)
         path.write_bytes(json.dumps(data).encode())
         cli(path, status=2)
+
+
+def test_half_open_timing_applies_only_to_in_scope_replies(tmp_path: Path) -> None:
+    missing = cli(TIMED)
+    assert missing["schema"] == "jev-field-turn-report/v2"
+    assert (missing["status"], missing["eligible"], missing["ignored"]) == ("missing", 0, 4)
+    assert (missing["before_prompt"], missing["overlap"]) == (1, 0)
+    assert missing["bounds"]["disputed_only"] == dict(questions=2, unknown=2, correct_min=1, correct_max=3)
+
+    data = json.loads(TIMED.read_bytes())
+    path = tmp_path / "PRIVATE"
+    current, other = data["replies"][1:3]
+    current["span_ms"] = [0, 1000]
+    other["span_ms"] = [1499, 1600]
+    path.write_bytes(json.dumps(data).encode())
+    assert cli(path) == missing  # Wrong prompt takes precedence over overlap.
+    other["prompt_id"] = data["prompt"]["id"]
+    path.write_bytes(json.dumps(data).encode())
+    assert cli(path) == dict(missing, overlap=1)
+
+    current["span_ms"] = [1500, 86_400_000]
+    path.write_bytes(json.dumps(data).encode())
+    assert cli(path) == dict(cli(TURN), schema=missing["schema"], before_prompt=0, overlap=1)
+
+
+def test_clock_is_strict_even_on_ignored_replies_and_cannot_be_downgraded(tmp_path: Path) -> None:
+    path = tmp_path / "PRIVATE"
+
+    def reject(data: object) -> None:
+        path.write_bytes(json.dumps(data).encode())
+        cli(path, status=2)
+
+    timed = json.loads(TIMED.read_bytes())
+    reject(dict(timed, clock="PRIVATE"))
+    reject(dict(timed, prompt=dict(timed["prompt"], span_ms=[1000, 1000])))
+    ignored = timed["replies"][-1]
+    for span in ([False, 1], [0.0, 1], [-1, 1], [1, 0], [0, 86_400_001], [0, 1, 2]):
+        ignored["span_ms"] = span
+        reject(timed)
+    del ignored["span_ms"]
+    reject(timed)
+    legacy = json.loads(TURN.read_bytes())
+    legacy["replies"][1]["span_ms"] = [700, 950]
+    reject(legacy)

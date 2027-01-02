@@ -182,6 +182,31 @@ leaves the answer unknown in the [bounds](#what-if-follow-up-replies-are-missing
 The replay trusts the supplied links and choices. It verifies neither
 what was spoken nor permission to book.
 
+## When did the caller speak?
+
+The final transcript for #4 arrived late. The caller said “no” at
+700–950 ms, **before** the prompt at 1000–1500 ms. Replay the
+[same turn with speech times](consensus/timed-turn.json):
+
+```sh
+d=examples/field-support/consensus
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" \
+  --recorded "$d/first-args.json" "$d/first-result.json" \
+  --recorded "$d/second-args.json" "$d/second-result.json" --turn "$d/timed-turn.json"
+```
+
+Expect `missing`, 0 eligible and 4 ignored. In `jev-field-turn-report/v2`,
+`before_prompt: 1` and `overlap: 0` are **part of** the ignored count.
+After the v1 filters, exclude replies ending at or before the prompt’s
+start (`before_prompt`), then any still starting before its end (`overlap`).
+A reply starting exactly at 1500 ms qualifies here. An interruption may
+be valid, but this replay conservatively excludes overlap.
+
+For `jev-field-turn/v2`, set top-level `"clock": "call-ms"` and give the
+prompt and **every** reply, even ignored ones, a `span_ms` array of two
+integers: `0 <= start < end <= 86400000`. Align all spans to the same
+call clock yourself. The tool does not synchronize clocks.
+
 ## When does another transcript hurt?
 
 Replay three fictional bookings offline from the repository root.

@@ -37,7 +37,8 @@ def main() -> int:
     replay.add_argument("--partial", type=Path, action="append", default=[], metavar="FILE",
                         help="with --recorded, bound follow-up counts; include every field, using null for unobserved")
     replay.add_argument("--turn", type=Path, action="append", default=[], metavar="FILE",
-                        help="with --recorded, check a disputed field after transfer; print status and counts only")
+                        help="with --recorded, check a disputed field after transfer using delivery order (v1) "
+                             "or delivery order and speech timing (v2); print status and counts only")
     parser.add_argument("--allow-raw-text", action="count", default=0, help="approve raw text on stdout for --request")
     args = parser.parse_args()
     paths = args.nemo or args.moonshine

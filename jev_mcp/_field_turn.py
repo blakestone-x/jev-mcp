@@ -4,6 +4,7 @@ from typing import TypedDict, cast
 
 from ._field_reask import reask, reask_bounds
 from ._nbest_io import exact_object
+from ._turn_clock import span
 from .transfer_continuity import project_trace, transfer_identifier, transfer_number
 
 
@@ -26,11 +27,22 @@ def turn_review(
     key: str, case: object, texts: list[str], captures: dict[str, object], raw: object,
 ) -> tuple[dict[str, object], dict[int, str]]:
     """Keep per-annotation reasons separate from the public counts-only report."""
-    data = exact_object(raw, {"schema", "utterance_id", "trace", "prompt", "replies"}, "field turn")
-    if data["schema"] != "jev-field-turn/v1" or data["utterance_id"] != key:
+    if not isinstance(raw, dict):
+        raise ValueError("expected a field turn")
+    data = cast(dict[str, object], raw)
+    timed = data.get("schema") == "jev-field-turn/v2"
+    keys = {"schema", "utterance_id", "trace", "prompt", "replies"}
+    if timed:
+        keys.add("clock")
+    exact_object(data, keys, "field turn")
+    if timed and data["clock"] != "call-ms":
+        raise ValueError("expected a shared call clock")
+    if data["schema"] not in ("jev-field-turn/v1", "jev-field-turn/v2") or data["utterance_id"] != key:
         raise ValueError("invalid or mismatched field turn")
     plan = reask(key, case, texts, captures)
-    prompt = exact_object(data["prompt"], {"id", "call", "leg", "field", "after_offset"}, "prompt")
+    timing: set[str] = {"span_ms"} if timed else set()
+    prompt = exact_object(data["prompt"], {"id", "call", "leg", "field", "after_offset"} | timing, "prompt")
+    prompt_span = span(prompt["span_ms"]) if timed else None
     prompt_id = transfer_identifier(prompt["id"])
     field = prompt["field"]
     if not isinstance(field, str) or field not in cast(list[str], plan["fields"]):
@@ -57,7 +69,8 @@ def turn_review(
     choices: set[str] = set()
     eligible = 0
     for item in replies:
-        reply = exact_object(item, {"offset", "prompt_id", "choice"}, "reply")
+        reply = exact_object(item, {"offset", "prompt_id", "choice"} | timing, "reply")
+        reply_span = span(reply["span_ms"]) if timed else None
         offset = transfer_number(reply["offset"])
         if offset in reasons or offset > len(events) or events[offset - 1]["kind"] != "segment":
             raise ValueError("expected a distinct segment offset")
@@ -74,6 +87,10 @@ def turn_review(
             reasons[offset] = "cutoff"
         elif linked != prompt_id:
             reasons[offset] = "other_prompt"
+        elif prompt_span and reply_span and reply_span[1] <= prompt_span[0]:
+            reasons[offset] = "before_prompt"
+        elif prompt_span and reply_span and reply_span[0] < prompt_span[1]:
+            reasons[offset] = "overlap"
         else:
             reasons[offset] = "eligible"
             eligible += 1
@@ -84,8 +101,13 @@ def turn_review(
     if status == "accepted":
         answers[field] = next(iter(choices))
     partial = {"schema": "jev-field-partial/v1", "utterance_id": key, "answers": answers}
-    return {
-        "schema": "jev-field-turn-report/v1", "status": status,
+    report: dict[str, object] = {
+        "schema": "jev-field-turn-report/v2" if timed else "jev-field-turn-report/v1",
+        "status": status,
         "eligible": eligible, "ignored": len(replies) - eligible,
         "bounds": reask_bounds(key, case, texts, captures, partial),
-    }, reasons
+    }
+    if timed:
+        for reason in ("before_prompt", "overlap"):
+            report[reason] = sum(value == reason for value in reasons.values())
+    return report, reasons
