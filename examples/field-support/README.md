@@ -141,9 +141,22 @@ answer key: `null` means unobserved; `"abstain"` is a known miss.
 
 ## Which reply belongs to the current question?
 
-The last three replies in this [fictional turn](consensus/turn.json)
-are **no, yes, yes**. Only **no** answers the current audio-guide question.
-From the repository root (sh):
+Did the visitor want audio guides at the gallery? From the repository
+root, choose a new filename (existing files are never replaced):
+
+```sh
+python -B -S examples/field-support/turn_demo.py --output Jev-Which-Yes.html
+```
+
+Open `Jev-Which-Yes.html` locally. The fictional transfer and words stay
+fixed. Only the question IDs attached to replies **#4** and **#5** change.
+Switch from **#4 only** to **#5 only**. The accepted answer flips from
+**no** to **yes**, though only **no** matches the reviewed booking.
+Try **Both** for a conflict or **Neither** for a missing reply.
+All four use the same offline scorer as
+`field_consensus --turn`. No live call or model runs.
+
+To inspect the [original case](consensus/turn.json) (#4 alone) as JSON (sh):
 
 ```sh
 d=examples/field-support/consensus

@@ -18,6 +18,14 @@ class _Review(TypedDict):
 def turn_report(
     key: str, case: object, texts: list[str], captures: dict[str, object], raw: object,
 ) -> dict[str, object]:
+    report, _ = turn_review(key, case, texts, captures, raw)
+    return report
+
+
+def turn_review(
+    key: str, case: object, texts: list[str], captures: dict[str, object], raw: object,
+) -> tuple[dict[str, object], dict[int, str]]:
+    """Keep per-annotation reasons separate from the public counts-only report."""
     data = exact_object(raw, {"schema", "utterance_id", "trace", "prompt", "replies"}, "field turn")
     if data["schema"] != "jev-field-turn/v1" or data["utterance_id"] != key:
         raise ValueError("invalid or mismatched field turn")
@@ -41,23 +49,33 @@ def turn_report(
     # Validate even ignored annotations against the ledger. Only the projector
     # determines which offsets are canonical finals, never a duplicate delivery.
     events = cast(list[dict[str, object]], trace["events"])
-    finals = {s.offset for s in projection.finals[leg] if s.offset > cutoff}
+    finals = {s.offset for s in projection.finals[leg]}
     if not isinstance(data["replies"], list):
         raise ValueError("expected a reply list")
     replies = cast(list[object], data["replies"])
-    seen: set[int] = set()
+    reasons: dict[int, str] = {}
     choices: set[str] = set()
     eligible = 0
     for item in replies:
         reply = exact_object(item, {"offset", "prompt_id", "choice"}, "reply")
         offset = transfer_number(reply["offset"])
-        if offset in seen or offset > len(events) or events[offset - 1]["kind"] != "segment":
+        if offset in reasons or offset > len(events) or events[offset - 1]["kind"] != "segment":
             raise ValueError("expected a distinct segment offset")
-        seen.add(offset)
         choice = reply["choice"]
         if not isinstance(choice, str) or (choice != "abstain" and choice not in options):
             raise ValueError("invalid field choice")
-        if transfer_identifier(reply["prompt_id"]) == prompt_id and offset in finals:
+        linked = transfer_identifier(reply["prompt_id"])
+        event = events[offset - 1]
+        if event["call"] == projection.call and event["leg"] != leg:
+            reasons[offset] = "previous_leg"
+        elif offset not in finals:
+            reasons[offset] = "noncanonical"
+        elif offset <= cutoff:
+            reasons[offset] = "cutoff"
+        elif linked != prompt_id:
+            reasons[offset] = "other_prompt"
+        else:
+            reasons[offset] = "eligible"
             eligible += 1
             choices.add(choice)
 
@@ -70,4 +88,4 @@ def turn_report(
         "schema": "jev-field-turn-report/v1", "status": status,
         "eligible": eligible, "ignored": len(replies) - eligible,
         "bounds": reask_bounds(key, case, texts, captures, partial),
-    }
+    }, reasons

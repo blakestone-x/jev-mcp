@@ -29,6 +29,9 @@ python -B -S examples/field-support/replay.py --output whale.html
 Open `whale.html`. It starts on **Yes → No**. Select **Silence**, then
 switch back to **Yes → No**. Which reply still says to reserve the lunch room?
 
+After a transfer, [which reply answers the gallery’s audio-guide question?](examples/field-support/README.md#which-reply-belongs-to-the-current-question)
+Compare four ways to link the same replies to a question.
+
 <details>
 <summary>More offline examples by task</summary>
 
