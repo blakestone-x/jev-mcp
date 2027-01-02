@@ -141,8 +141,16 @@ answer key: `null` means unobserved; `"abstain"` is a known miss.
 
 ## Which reply belongs to the current question?
 
-Did the visitor want audio guides at the gallery? From the repository
-root, choose a new filename (existing files are never replaced):
+[Read the five fictional replays on GitHub](which-reply.md). The first
+four change which replies the gallery links to its audio-guide question.
+The fifth checks the recorded speech times. To print the same
+Markdown from the repository root:
+
+```sh
+python -B -S examples/field-support/turn_demo.py --markdown
+```
+
+For the four interactive link choices, use a new filename:
 
 ```sh
 python -B -S examples/field-support/turn_demo.py --output Jev-Which-Yes.html

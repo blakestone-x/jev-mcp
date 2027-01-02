@@ -18,7 +18,7 @@ from jev_mcp.glossary_eval import read_saved
 DATA = Path(__file__).resolve().with_name("consensus")
 
 
-def scenarios() -> list[dict[str, Any]]:
+def scenarios(*, timed: bool = False) -> list[dict[str, Any]]:
     review = read_object(DATA / "review.json", "review")
     key = utterance_id(review["utterance_id"], set())
     case = review["case"]
@@ -30,7 +30,7 @@ def scenarios() -> list[dict[str, Any]]:
     captures = read_recordings(requests_for(case, texts), pairs)
 
     original = read_object(DATA / "turn.json", "turn")
-    rows: list[dict[str, Any]] = []
+    turns: list[dict[str, object]] = []
     # Keep the original first, then link only 5, both, or neither.
     changes: tuple[dict[int, str], ...] = ({}, {4: "audio-old", 5: "audio-now"}, {5: "audio-now"}, {4: "audio-old"})
     for links in changes:
@@ -38,6 +38,12 @@ def scenarios() -> list[dict[str, Any]]:
         for reply in cast(list[dict[str, Any]], turn["replies"]):
             if reply["offset"] in links:
                 reply["prompt_id"] = links[reply["offset"]]
+        turns.append(turn)
+    if timed:
+        turns.append(read_object(DATA / "timed-turn.json", "timed turn"))
+
+    rows: list[dict[str, Any]] = []
+    for turn in turns:
         report, reasons = turn_review(key, case, texts, captures, turn)
         rows.append({"turn": turn, "report": report, "reasons": reasons})
     return rows
@@ -45,15 +51,20 @@ def scenarios() -> list[dict[str, Any]]:
 
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--markdown", action="count", default=0,
+                        help="include a fifth, timed contrast and render Markdown instead of HTML")
     parser.add_argument("--output", type=Path, action="append", default=[], metavar="NEW_PATH",
-                        help="save HTML to a new file instead of stdout")
+                        help="save the replay to a new file instead of stdout")
     args = parser.parse_args()
-    if len(args.output) > 1:
-        parser.error("repeated --output")
+    if len(args.output) > 1 or args.markdown > 1:
+        parser.error("repeated option")
     try:
-        from _turn_html import render
+        if args.markdown:
+            from _turn_markdown import render
+        else:
+            from _turn_html import render
 
-        page = render(scenarios()).encode("utf-8")
+        page = render(scenarios(timed=bool(args.markdown))).encode("utf-8")
     except (ImportError, OSError, ValueError, TypeError, LookupError, RuntimeError):
         print("Could not replay the fictional turn.", file=sys.stderr)
         return 2

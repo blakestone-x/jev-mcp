@@ -2,7 +2,13 @@
 
 `jev-mcp` is an MCP server for Jev's typed judgments through [TypeSafe](https://typesafe.ai).
 Give it a closed set of answers, such as candidate transcripts. It can
-choose one or abstain without writing a new transcript. [Install the server](#install).
+choose one or abstain without writing a new transcript.
+
+**[Which reply counts after a transfer?](examples/field-support/which-reply.md)**
+A museum visitor’s “no” arrives after the question. Did they say it before?
+Explore five fictional replays right here on GitHub, no install needed.
+
+[Install the server](#install) or try the offline examples below.
 
 ## Try it offline first
 
@@ -28,9 +34,6 @@ python -B -S examples/field-support/replay.py --output whale.html
 
 Open `whale.html`. It starts on **Yes → No**. Select **Silence**, then
 switch back to **Yes → No**. Which reply still says to reserve the lunch room?
-
-After a transfer, [which reply answers the gallery’s audio-guide question?](examples/field-support/README.md#which-reply-belongs-to-the-current-question)
-Compare four ways to link the same replies to a question.
 
 <details>
 <summary>More offline examples by task</summary>

@@ -60,3 +60,35 @@ def test_offline_html_and_new_file_only(tmp_path: Path) -> None:
     dest.write_bytes(b"keep")
     cli(DEMO, "--output", dest, status=2)
     assert dest.read_bytes() == b"keep"
+
+
+def test_markdown_adds_a_timed_contrast_to_the_four_html_scenarios(tmp_path: Path) -> None:
+    with patch.object(sys, "path", sys.path.copy()):
+        scenarios = runpy.run_path(str(DEMO))["scenarios"]
+        rows = scenarios(timed=True)
+        assert rows[:-1] == scenarios()
+    review = json.loads((DATA / "review.json").read_bytes())
+    assert review["case"]["fields"]["audio_guide"]["expected"] == "no"
+    first, timed = rows[0]["turn"], rows[-1]["turn"]
+    assert timed["trace"] == first["trace"]
+    links = {r["offset"]: r["prompt_id"] for r in first["replies"]}
+    assert {r["offset"]: r["prompt_id"] for r in timed["replies"]} == links
+    assert rows[-1]["turn"] == json.loads((DATA / "timed-turn.json").read_bytes())
+    assert rows[-1]["report"]["status"] == "missing"
+    assert rows[-1]["reasons"][4] == "before_prompt"
+
+    raw = cli(DEMO, "--markdown")
+    assert raw == DEMO.with_name("which-reply.md").read_bytes().replace(b"\r\n", b"\n")
+    sections = re.findall(r"<details\b[^>]*>(.*?)</details>", raw.decode("utf-8"), re.S)
+    assert len(sections) == 5
+    for section, row in zip(sections, rows, strict=True):
+        assert "<summary>" in section and row["report"]["status"] in section.lower()
+    assert re.search(r"\b950\s*ms\b.*\b1000\s*ms\b", sections[-1], re.S)
+
+    dest = tmp_path / "PRIVATE.md"
+    cli(DEMO, "--markdown", "--markdown", "--output", dest, status=2)
+    assert not cli(DEMO, "--markdown", "--output", dest)
+    assert dest.read_bytes() == raw
+    dest.write_bytes(b"keep")
+    cli(DEMO, "--markdown", "--output", dest, status=2)
+    assert dest.read_bytes() == b"keep"
