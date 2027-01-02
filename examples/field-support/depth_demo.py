@@ -59,19 +59,43 @@ def build(directory: Path) -> tuple[Path, Path, Path]:
 
 
 def main() -> int:
-    if len(sys.argv) != 1:
-        print("Usage: python -B -S examples/field-support/depth_demo.py", file=sys.stderr)
-        return 2
+    from jev_mcp._local_output import write_new_private
+    from jev_mcp.choice_capture import PrivateArguments
+
+    parser = PrivateArguments(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--html", action="count", default=0, help="show a standalone page instead of JSON")
+    parser.add_argument("--output", type=Path, action="append", default=[], metavar="NEW_PATH",
+                        help="save the report to a new file instead of stdout")
+    args = parser.parse_args()
+    if args.html > 1 or len(args.output) > 1:
+        parser.error("repeated argument")
+
     try:
         with TemporaryDirectory() as temp:
             reviews, export, recordings = build(Path(temp))
-            return subprocess.run(
+            payload = subprocess.check_output(
                 [sys.executable, "-B", "-S", "-m", "jev_mcp.field_depth", reviews,
                  "--nemo", export, "--recordings", recordings], cwd=ROOT, timeout=30,
-            ).returncode
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+            )
+        if args.html:
+            from jev_mcp._field_depth_html import render
+
+            payload = render(json.loads(payload), demo=True).encode("utf-8")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         print("Could not replay the fictional bookings.", file=sys.stderr)
         return 2
+    try:
+        if args.output:
+            write_new_private(args.output[0], payload)
+        else:
+            sys.stdout.buffer.write(payload)
+    except ValueError as exc:
+        print(f"Could not save report: {exc}", file=sys.stderr)
+        return 2
+    except OSError:
+        print("Could not write report.", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":

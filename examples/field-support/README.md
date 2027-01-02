@@ -82,15 +82,21 @@ Exit 0 means a valid request or report, not a pass; invalid inputs exit 2.
 
 ## When does another transcript hurt?
 
-Replay a fictional batch offline from the repository root:
+Replay three fictional bookings offline from the repository root.
+Choose a new filename:
 
 ```sh
-python -B -S examples/field-support/depth_demo.py
+python -B -S examples/field-support/depth_demo.py --html --output depth.html
 ```
 
-At `k=2`, agreement avoids one wrong fill but withholds one correct
-answer. At `k=3`, it withholds a second correct answer without avoiding
-another error. One previously perfect booking now needs confirmation.
+Open `depth.html` locally. Use the radio buttons (or arrow keys while
+focused) to compare depths **1 → 2 → 3**. At `k=2`, agreement avoids one
+wrong fill but withholds one correct answer. At `k=3`, it withholds a
+second correct answer without avoiding another error. One previously
+perfect booking now needs confirmation.
+
+The controls switch between saved counts, not live model runs.
+Omit both flags to print the same results as JSON.
 
 - The counts-only rows compare the first `k` distinct transcripts with
   `k=1`. Keep a field only if all replies agree. `wrong_avoided`,
@@ -108,6 +114,9 @@ For private JSONL files, choose one decoder:
 python -B -S -m jev_mcp.field_depth REVIEWS --nemo EXPORT --recordings SAVED
 python -B -S -m jev_mcp.field_depth REVIEWS --moonshine EXPORT --recordings SAVED
 ```
+
+Append `--html --output NEW_PATH` to either command for a local page.
+Keep the report private: even counts can identify small groups.
 
 Use the same utterance IDs throughout. Supply one [review](consensus/review.json)
 (`utterance_id`, `case`) and one decoder export row per clip. In `SAVED`,

@@ -11,6 +11,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "examples/field-support/consensus"
 DEPTH = ("-m", "jev_mcp.field_depth")
+DEMO = DATA.parent / "depth_demo.py"
 
 
 def cli(*args: str | Path, status: int = 0) -> bytes:
@@ -19,7 +20,10 @@ def cli(*args: str | Path, status: int = 0) -> bytes:
     assert bool(proc.stderr) == (status == 2)
     if status == 2:
         assert not proc.stdout
-    for marker in (b"museum-", b"Audio guides", b"guided_tour", b"fictional-script", b"PRIVATE", b"Traceback"):
+    illustrative = args[0] == DEMO and "--html" in args and not status
+    if not illustrative:
+        assert b"audio guides" not in (proc.stdout + proc.stderr).lower()
+    for marker in (b"museum-", b"guided_tour", b"fictional-script", b"PRIVATE", b"Traceback"):
         assert marker not in proc.stdout + proc.stderr
     return proc.stdout
 
@@ -42,7 +46,7 @@ def test_demo_keeps_singleton_errors_and_counts_disputed_calls_once() -> None:
     second = dict(first, k=2, at_k=2, utterances_disputed=1, disputed=2, wrong_avoided=1,
                   correct_withheld=1, wrong_remaining=1)
     third = dict(second, k=3, at_k=1, utterances_disputed=2, perfect_lost=1, disputed=3, correct_withheld=2)
-    assert json.loads(cli(DATA.parent / "depth_demo.py")) == {
+    assert json.loads(cli(DEMO)) == {
         "schema": "jev-field-depth/v1", "utterances": 3, "fields": 9, "singletons": 1,
         "rows": [first, second, third],
     }
@@ -83,3 +87,39 @@ def test_rejects_mismatched_reviews_missing_duplicate_or_stale_recordings(tmp_pa
                   (first, dict(second, result={"ok": False, "error": "PRIVATE"}))):
         write(saved, *parts)
         cli(*args, status=2)
+
+
+def test_offline_depth_panels_and_new_files(tmp_path: Path) -> None:
+    saved = tmp_path / "saved"
+    write(saved, recording("first"), recording("second"))
+    reviews = tmp_path / "reviews"
+    write(reviews, json.loads((DATA / "review.json").read_bytes()))
+    local = (*DEPTH, reviews, "--nemo", DATA / "nemo.jsonl", "--recordings", saved)
+    for args in ((DEMO,), local):
+        report = json.loads(cli(*args))
+        page = cli(*args, "--html")
+        text = page.decode("utf-8")
+        assert all(token not in text.lower() for token in ("<script", "https:", "http:", " src=", "@import"))
+        assert ("<aside>" in text) == (args == (DEMO,))
+        assert text.count('type="radio"') == len(report["rows"])
+        for row in report["rows"]:
+            k = row["k"]
+            assert f'id="depth-{k}"' in text and f'for="depth-{k}"' in text
+            panel = text.split(f'id="result-{k}"')[1].split("</section>")[0]
+            assert f'Perfect clips lost</dt><dd>{row["perfect_lost"]}</dd>' in panel
+
+        target = tmp_path / f'{report["utterances"]}.html'
+        assert not cli(*args, "--html", "--output", target)
+        cli(*args, "--output", target, status=2)
+        assert target.read_bytes() == page
+        output = target.with_suffix(".json")
+        cli(*args, "--output", output, "--output", target, status=2)
+        cli(*args, "--html", "--html", "--output", output, status=2)
+        assert not output.exists()
+        assert not cli(*args, "--output", output)
+        assert json.loads(output.read_bytes()) == report
+
+    write(saved, recording("first"))
+    failed = tmp_path / "PRIVATE.html"
+    cli(*local, "--html", "--output", failed, status=2)
+    assert not failed.exists()
