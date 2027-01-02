@@ -1,0 +1,66 @@
+{
+  "Transcript": {
+    "Results": [
+      {
+        "ResultId": "r4",
+        "IsPartial": false,
+        "ChannelId": "ch_0",
+        "StartTime": 0.7,
+        "EndTime": 0.95,
+        "Alternatives": [
+          {
+            "Transcript": "no"
+          }
+        ]
+      },
+      {
+        "ResultId": "r6",
+        "IsPartial": false,
+        "ChannelId": "ch_0",
+        "StartTime": 0.0,
+        "EndTime": 0.2,
+        "Alternatives": [
+          {
+            "Transcript": "yes"
+          }
+        ]
+      },
+      {
+        "ResultId": "staff",
+        "IsPartial": false,
+        "ChannelId": "ch_1",
+        "StartTime": 1.6,
+        "EndTime": 1.8,
+        "Alternatives": [
+          {
+            "Transcript": "yes"
+          }
+        ]
+      },
+      {
+        "ResultId": "r3",
+        "IsPartial": false,
+        "ChannelId": "ch_0",
+        "StartTime": 0.2,
+        "EndTime": 0.5,
+        "Alternatives": [
+          {
+            "Transcript": "yes"
+          }
+        ]
+      },
+      {
+        "ResultId": "r5",
+        "IsPartial": false,
+        "ChannelId": "ch_0",
+        "StartTime": 1.7,
+        "EndTime": 1.95,
+        "Alternatives": [
+          {
+            "Transcript": "yes"
+          }
+        ]
+      }
+    ]
+  }
+}

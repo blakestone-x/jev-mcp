@@ -215,6 +215,37 @@ prompt and **every** reply, even ignored ones, a `span_ms` array of two
 integers: `0 <= start < end <= 86400000`. Align all spans to the same
 call clock yourself. The tool does not synchronize clocks.
 
+## Replay saved Amazon Transcribe Streaming results
+
+Use the **untimed** [v1 turn](consensus/turn.json) with the same recordings.
+Add `--transcribe LINKS RESULTS` once. This synthetic example runs offline
+without calling AWS or Jev:
+
+```sh
+d=examples/field-support/consensus
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" \
+  --recorded "$d/first-args.json" "$d/first-result.json" \
+  --recorded "$d/second-args.json" "$d/second-result.json" \
+  --turn "$d/turn.json" --transcribe "$d/links.json" "$d/results.json"
+```
+
+Expect the same report as `timed-turn.json`: `missing`, one reply before
+the prompt. The staff “yes” on `ch_1` is not a caller reply. In a copy
+of [results.json](consensus/results.json), change only `r4` to
+`"StartTime": 1.5, "EndTime": 1.65`. Rerun with that copy as the last
+argument. The caller’s “no” now starts at the prompt’s end: `accepted`.
+
+- Supply one saved payload rooted at `Transcript.Results`, not an event
+  wrapper or batch transcript. Every [result](https://docs.aws.amazon.com/transcribe/latest/APIReference/API_streaming_Result.html)
+  needs a `ChannelId` (`ch_0` or `ch_1`), a unique `ResultId`,
+  `IsPartial: false` and times in seconds convertible to exact milliseconds.
+- In [links.json](consensus/links.json), declare the caller channel, matching
+  utterance ID and prompt span in milliseconds on the same `call-ms` clock.
+  Pair every annotated reply offset with one caller final by ID, using
+  each caller final exactly once. Its first alternative must match the
+  segment text exactly. Array order does not matter. The tool trusts
+  your channel assignment and links; it does not synchronize clocks.
+
 ## When does another transcript hurt?
 
 Replay three fictional bookings offline from the repository root.

@@ -1,0 +1,28 @@
+{
+  "schema": "jev-transcribe-links/v1",
+  "utterance_id": "museum-01",
+  "clock": "call-ms",
+  "caller_channel": "ch_0",
+  "prompt_span_ms": [
+    1000,
+    1500
+  ],
+  "replies": [
+    {
+      "offset": 3,
+      "result_id": "r3"
+    },
+    {
+      "offset": 4,
+      "result_id": "r4"
+    },
+    {
+      "offset": 5,
+      "result_id": "r5"
+    },
+    {
+      "offset": 6,
+      "result_id": "r6"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ from ._field_reask import reask, reask_bounds
 from ._field_turn import turn_report
 from ._nbest_io import exact_object
 from ._rank_baseline import utterance_id
+from ._transcribe_turn import timed_turn
 from .choice_capture import PrivateArguments
 from .glossary_eval import read_saved
 
@@ -39,6 +40,8 @@ def main() -> int:
     replay.add_argument("--turn", type=Path, action="append", default=[], metavar="FILE",
                         help="with --recorded, check a disputed field after transfer using delivery order (v1) "
                              "or delivery order and speech timing (v2); print status and counts only")
+    parser.add_argument("--transcribe", type=Path, action="append", default=[], nargs=2, metavar=("LINKS", "RESULTS"),
+                        help="with --turn v1 and --recorded, apply linked times from saved Amazon Transcribe results")
     parser.add_argument("--allow-raw-text", action="count", default=0, help="approve raw text on stdout for --request")
     args = parser.parse_args()
     paths = args.nemo or args.moonshine
@@ -47,6 +50,8 @@ def main() -> int:
     modifiers = args.plan + len(args.followup) + len(args.partial) + len(args.turn)
     if modifiers > 1 or (modifiers and not args.recorded):
         parser.error("expected one follow-up option with recordings only")
+    if len(args.transcribe) > 1 or (args.transcribe and not args.turn):
+        parser.error("expected one Transcribe pair with a turn only")
 
     error = "invalid or unreadable review"
     try:
@@ -84,7 +89,12 @@ def main() -> int:
                 result = reask_bounds(key, case, texts, captures, read_object(args.partial[0], "partial"))
             elif args.turn:
                 error = "invalid, mismatched or unreadable follow-up turn"
-                result = turn_report(key, case, texts, captures, read_object(args.turn[0], "turn"))
+                turn = read_object(args.turn[0], "turn")
+                if args.transcribe:
+                    error = "expected a v1 turn with matching Transcribe links and results"
+                    links, results = args.transcribe[0]
+                    turn = timed_turn(turn, read_object(links, "links"), results)
+                result = turn_report(key, case, texts, captures, turn)
             else:
                 result = evaluate_consensus(case, texts, captures)
         error = "could not write JSON output"
