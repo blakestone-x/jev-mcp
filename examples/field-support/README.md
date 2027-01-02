@@ -1,5 +1,27 @@
 # Did the caller say no, or never say?
 
+## Replay The Clockwork Whale
+
+From the repository root with Python 3.10+, choose a new filename:
+
+```sh
+python -B -S examples/field-support/replay.py --output whale.html
+```
+
+Open `whale.html` locally. Omit `--output` to print the HTML to stdout.
+This interactive museum desk replay uses scripted replies, no JavaScript,
+network, credentials or live model. Nothing gets booked.
+
+The default is **Yes → No**. Select **Silence** first: both replies abstain.
+Switch back to **Yes → No**, then try **No → Yes**. **Sticky** keeps the
+first answer both times. **Corrected** follows the last one.
+
+The separate four-field booking compares **Eager** and **Careful**.
+Look for the lunch room again: the caller never mentions it, yet Eager
+fills in “yes.”
+
+## Check the four booking fields
+
 > Please book a guided tour of the clockwork whale. No audio guides, thanks.
 > We're bringing 24 children and two teachers on a bus.
 

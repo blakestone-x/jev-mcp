@@ -19,8 +19,15 @@ Open `clues.html` locally. Leave **Weather** on and turn **Ringing** off.
 NeMo goes from zero word errors to one; Moonshine goes from two to one.
 The combined total stays at two. [Walk through the clues](examples/paired/context-trial.md#try-the-clues).
 
-[Did the caller say no, or never say?](examples/field-support/README.md)
-Two fictional booking replies agree on the explicit answers. One invents two more.
+**[Did the caller say no, or never say?](examples/field-support/README.md)**
+Replay the fictional museum desk at *The Clockwork Whale*:
+
+```sh
+python -B -S examples/field-support/replay.py --output whale.html
+```
+
+Open `whale.html`. It starts on **Yes → No**. Select **Silence**, then
+switch back to **Yes → No**. Which reply still says to reserve the lunch room?
 
 <details>
 <summary>More offline examples by task</summary>
