@@ -1,0 +1,72 @@
+"""Compare top-1 field choices with agreement across saved transcripts offline. No provider is called."""
+
+import json
+import sys
+from pathlib import Path
+
+from ._field_consensus import evaluate_consensus, requests_for
+from ._field_io import read_object, read_recordings
+from ._nbest_io import exact_object
+from ._rank_baseline import utterance_id
+from .choice_capture import PrivateArguments
+from .glossary_eval import read_saved
+
+
+def main() -> int:
+    parser = PrivateArguments(
+        description=__doc__, allow_abbrev=False,
+        epilog="One matching utterance only. Number distinct texts h1, h2, ... in order of first appearance.",
+    )
+    parser.add_argument("review", type=Path, metavar="REVIEW", help="JSON object with utterance_id and reviewed case")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--nemo", type=Path, action="append", default=[], metavar="FILE", help="NeMo beam JSONL")
+    source.add_argument("--moonshine", type=Path, action="append", default=[], metavar="FILE",
+                        help="Moonshine complete-beam JSONL")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--request", action="append", default=[], metavar="SLOT",
+                      help="print one private jev_ask request (e.g. h1); requires --allow-raw-text")
+    mode.add_argument("--recorded", type=Path, action="append", default=[], nargs=2, metavar=("ARGS", "RESULT"),
+                      help="supply one pair per distinct text in any order, with separate result files")
+    parser.add_argument("--allow-raw-text", action="count", default=0, help="approve raw text on stdout for --request")
+    args = parser.parse_args()
+    paths = args.nemo or args.moonshine
+    if len(paths) != 1 or len(args.request) > 1 or args.allow_raw_text != len(args.request):
+        parser.error("invalid source, request or raw text approval")
+
+    error = "invalid or unreadable review"
+    try:
+        review = exact_object(read_object(args.review, "review"), {"utterance_id", "case"}, "review")
+        key = utterance_id(review["utterance_id"], set())
+        case = review["case"]
+        error = "expected one matching export row with at least two distinct texts"
+        ranked, _ = read_saved("nemo" if args.nemo else "moonshine", paths[0])
+        if len(ranked) != 1 or ranked[0][0] != key:
+            raise ValueError
+        texts = list(dict.fromkeys(ranked[0][1]))
+        if len(texts) < 2:
+            raise ValueError
+        error = "invalid case or candidate texts"
+        requests = requests_for(case, texts)
+        if args.request:
+            error = "unknown request slot"
+            slot = args.request[0]
+            if slot not in requests:
+                raise ValueError
+            result = requests[slot]
+        else:
+            error = "expected one matching recording per distinct text"
+            if len(args.recorded) != len(requests):
+                raise ValueError
+            captures = read_recordings(requests, args.recorded)
+            result = evaluate_consensus(case, texts, captures)
+        error = "could not write JSON output"
+        payload = json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+        sys.stdout.buffer.write(payload.encode("utf-8"))
+    except (OSError, ValueError, RuntimeError):
+        print(f"jev-field-consensus: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -49,6 +49,37 @@ for the lunch room. The gate checks only unsupported fills: inspect
 `wrong` and `missed` for explicit answers. Omit `--fail-unsupported` to
 report without blocking. Invalid inputs exit 2 without a report.
 
+## Which fields depend on the transcript?
+
+One utterance, not a correction. Neither fictional transcript gets the
+whole booking right. Compare the first transcript’s answers with keeping
+only the fields where **all** saved replies agree. From the repository
+root (sh), inspect a private request and replay the scripted results:
+
+```sh
+d=examples/field-support/consensus
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" --request h1 --allow-raw-text
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" \
+  --recorded "$d/first-args.json" "$d/first-result.json" \
+  --recorded "$d/second-args.json" "$d/second-result.json"
+```
+
+The tour stays **yes**. Withholding both disputed answers avoids a wrong
+audio-guide answer (`wrong_avoided: 1`) but loses a correct lunch-room
+answer (`correct_withheld: 1`). Unanimous answers can still be wrong.
+Exit 0 means a valid request or report, not a pass; invalid inputs exit 2.
+
+- Swap `--nemo "$d/nemo.jsonl"` for `--moonshine "$d/moonshine.jsonl"`
+  to replay the same texts. Use one export row matching the
+  [review](consensus/review.json): exactly `utterance_id` and `case`
+  (one independently reviewed field case).
+- Exact duplicate texts count once. At least two distinct texts are
+  required. Request each in first-seen order (`h1`, `h2`, …). Stdout
+  contains the raw candidate text and questions, not review labels.
+- Supply one [saved arguments/result pair](#use-saved-jev-results) per
+  distinct text, in any order, with separate result files. Full arguments
+  identify the candidate, but cannot detect swapped compatible results.
+
 ## Did the correction erase the tour?
 
 > Actually, please add audio guides.

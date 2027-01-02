@@ -1,0 +1,36 @@
+{
+  "utterance_id": "museum-01",
+  "case": {
+    "schema": "jev-field-case/v1",
+    "transcript": "Guided museum tour, yes. Audio guides, no. Lunch room, yes.",
+    "fields": {
+      "guided_tour": {
+        "question": "Guided tour requested?",
+        "options": {
+          "yes": "Requested.",
+          "no": "Declined."
+        },
+        "support": "explicit",
+        "expected": "yes"
+      },
+      "audio_guide": {
+        "question": "Audio guides requested?",
+        "options": {
+          "yes": "Requested.",
+          "no": "Declined."
+        },
+        "support": "explicit",
+        "expected": "no"
+      },
+      "lunch_room": {
+        "question": "Lunch room requested?",
+        "options": {
+          "yes": "Requested.",
+          "no": "Declined."
+        },
+        "support": "explicit",
+        "expected": "yes"
+      }
+    }
+  }
+}

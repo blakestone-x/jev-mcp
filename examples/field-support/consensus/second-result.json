@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "model": "fictional-script",
+  "answers": {
+    "guided_tour": {
+      "type": "choice",
+      "choice": "yes",
+      "confidence": 0.95,
+      "probabilities": {
+        "yes": 0.95,
+        "no": 0.02,
+        "abstain": 0.03
+      }
+    },
+    "audio_guide": {
+      "type": "choice",
+      "choice": "no",
+      "confidence": 0.94,
+      "probabilities": {
+        "yes": 0.03,
+        "no": 0.94,
+        "abstain": 0.03
+      }
+    },
+    "lunch_room": {
+      "type": "choice",
+      "choice": "no",
+      "confidence": 0.94,
+      "probabilities": {
+        "yes": 0.03,
+        "no": 0.94,
+        "abstain": 0.03
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 500,
+    "output_tokens": 0,
+    "est_cost_usd": 2.1e-05
+  },
+  "latency_ms": 42.0
+}
