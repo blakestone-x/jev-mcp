@@ -80,6 +80,43 @@ Exit 0 means a valid request or report, not a pass; invalid inputs exit 2.
   distinct text, in any order, with separate result files. Full arguments
   identify the candidate, but cannot detect swapped compatible results.
 
+## When does another transcript hurt?
+
+Replay a fictional batch offline from the repository root:
+
+```sh
+python -B -S examples/field-support/depth_demo.py
+```
+
+At `k=2`, agreement avoids one wrong fill but withholds one correct
+answer. At `k=3`, it withholds a second correct answer without avoiding
+another error. One previously perfect booking now needs confirmation.
+
+- The counts-only rows compare the first `k` distinct transcripts with
+  `k=1`. Keep a field only if all replies agree. `wrong_avoided`,
+  `unsupported_avoided` and `correct_withheld` count fields.
+- `utterances_disputed` counts clips with any disagreement; `perfect_lost`
+  counts clips where all answers matched the review at rank one but no
+  longer do.
+- `at_k` counts clips with at least `k` distinct texts. Rows continue to
+  the longest list. Shorter lists keep their last result. The singleton’s
+  wrong answer remains: there’s no alternative to challenge it.
+
+For private JSONL files, choose one decoder:
+
+```sh
+python -B -S -m jev_mcp.field_depth REVIEWS --nemo EXPORT --recordings SAVED
+python -B -S -m jev_mcp.field_depth REVIEWS --moonshine EXPORT --recordings SAVED
+```
+
+Use the same utterance IDs throughout. Supply one [review](consensus/review.json)
+(`utterance_id`, `case`) and one decoder export row per clip. In `SAVED`,
+include one row per exact distinct transcript per clip, in any order:
+`utterance_id`, `arguments` and `result` (the saved
+[`structuredContent` object](#use-saved-jev-results)). Keep pairs intact and private. Each file
+allows 128 rows, 16 KiB per line and 256 KiB total. Missing recordings
+are errors, not abstentions.
+
 ## Did the correction erase the tour?
 
 > Actually, please add audio guides.
