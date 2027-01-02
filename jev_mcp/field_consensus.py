@@ -7,6 +7,7 @@ from pathlib import Path
 from ._field_consensus import evaluate_consensus, requests_for
 from ._field_io import read_object, read_recordings
 from ._field_reask import reask, reask_bounds
+from ._field_turn import turn_report
 from ._nbest_io import exact_object
 from ._rank_baseline import utterance_id
 from .choice_capture import PrivateArguments
@@ -35,12 +36,14 @@ def main() -> int:
                         help="with --recorded, score explicit follow-up reviews and print counts only")
     replay.add_argument("--partial", type=Path, action="append", default=[], metavar="FILE",
                         help="with --recorded, bound follow-up counts; include every field, using null for unobserved")
+    replay.add_argument("--turn", type=Path, action="append", default=[], metavar="FILE",
+                        help="with --recorded, check a disputed field after transfer; print status and counts only")
     parser.add_argument("--allow-raw-text", action="count", default=0, help="approve raw text on stdout for --request")
     args = parser.parse_args()
     paths = args.nemo or args.moonshine
     if len(paths) != 1 or len(args.request) > 1 or args.allow_raw_text != len(args.request):
         parser.error("invalid source, request or raw text approval")
-    modifiers = args.plan + len(args.followup) + len(args.partial)
+    modifiers = args.plan + len(args.followup) + len(args.partial) + len(args.turn)
     if modifiers > 1 or (modifiers and not args.recorded):
         parser.error("expected one follow-up option with recordings only")
 
@@ -78,6 +81,9 @@ def main() -> int:
             elif args.partial:
                 error = "invalid, mismatched or unreadable partial follow-up"
                 result = reask_bounds(key, case, texts, captures, read_object(args.partial[0], "partial"))
+            elif args.turn:
+                error = "invalid, mismatched or unreadable follow-up turn"
+                result = turn_report(key, case, texts, captures, read_object(args.turn[0], "turn"))
             else:
                 result = evaluate_consensus(case, texts, captures)
         error = "could not write JSON output"

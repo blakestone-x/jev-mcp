@@ -139,6 +139,36 @@ Use [`jev-field-partial/v1`](consensus/partial.json) with the matching
 utterance ID and every original field explicitly reviewed. Include every
 answer key: `null` means unobserved; `"abstain"` is a known miss.
 
+## Which reply belongs to the current question?
+
+The last three replies in this [fictional turn](consensus/turn.json)
+are **no, yes, yes**. Only **no** answers the current audio-guide question.
+From the repository root (sh):
+
+```sh
+d=examples/field-support/consensus
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" \
+  --recorded "$d/first-args.json" "$d/first-result.json" \
+  --recorded "$d/second-args.json" "$d/second-result.json" --turn "$d/turn.json"
+```
+
+Expect `accepted`, 1 eligible and 3 ignored. Offset 3 is at the cutoff,
+5 answers an older prompt, and 6 arrives late from the previous desk.
+Only offset 4 is a matching final reply after the cutoff on the active leg.
+
+Start with an all-explicit review. For the same utterance ID, provide a
+[transfer trace](../transfer-continuity/README.md) and one prompt for a
+disputed field. Set the prompt’s call and leg to the focus
+call and active leg. Set `after_offset` between the latest transfer and
+`through_offset`, inclusive. Each reply needs a unique segment offset,
+a `prompt_id` and a field option or `abstain`, even for ignored replies.
+Only canonical finals with the current prompt ID count, not duplicate deliveries.
+
+Eligible replies must agree. None (`missing`) or disagreement (`conflict`)
+leaves the answer unknown in the [bounds](#what-if-follow-up-replies-are-missing).
+The replay trusts the supplied links and choices. It verifies neither
+what was spoken nor permission to book.
+
 ## When does another transcript hurt?
 
 Replay three fictional bookings offline from the repository root.

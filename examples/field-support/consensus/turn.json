@@ -1,0 +1,24 @@
+{
+  "schema": "jev-field-turn/v1",
+  "utterance_id": "museum-01",
+  "trace": {
+    "schema": "jev-fictional-transfer-trace/v1",
+    "focus_call": "amber",
+    "through_offset": 6,
+    "events": [
+      {"offset": 1, "kind": "start", "call": "amber", "leg": "front"},
+      {"offset": 2, "kind": "transfer", "call": "amber", "from_leg": "front", "to_leg": "gallery"},
+      {"offset": 3, "kind": "segment", "call": "amber", "leg": "gallery", "seq": 1, "final": true, "text": "yes"},
+      {"offset": 4, "kind": "segment", "call": "amber", "leg": "gallery", "seq": 2, "final": true, "text": "no"},
+      {"offset": 5, "kind": "segment", "call": "amber", "leg": "gallery", "seq": 3, "final": true, "text": "yes"},
+      {"offset": 6, "kind": "segment", "call": "amber", "leg": "front", "seq": 1, "final": true, "text": "yes"}
+    ]
+  },
+  "prompt": {"id": "audio-now", "call": "amber", "leg": "gallery", "field": "audio_guide", "after_offset": 3},
+  "replies": [
+    {"offset": 3, "prompt_id": "audio-now", "choice": "yes"},
+    {"offset": 4, "prompt_id": "audio-now", "choice": "no"},
+    {"offset": 5, "prompt_id": "audio-old", "choice": "yes"},
+    {"offset": 6, "prompt_id": "audio-now", "choice": "yes"}
+  ]
+}

@@ -63,13 +63,13 @@ class EvidenceRef(TypedDict):
     offset: int
 
 
-def _identifier(value: object) -> str:
+def transfer_identifier(value: object) -> str:
     if not isinstance(value, str) or OPAQUE_ID.fullmatch(value) is None:
         raise ValueError("expected an opaque call or leg identifier")
     return value
 
 
-def _number(value: object) -> int:
+def transfer_number(value: object) -> int:
     if type(value) is not int or not 1 <= value <= MAX_EVENTS:
         raise ValueError("expected a bounded positive ledger or segment number")
     return value
@@ -89,19 +89,19 @@ def _event(raw: object, expected_offset: int) -> Event:
         row = exact_object(data, base | {"leg", "seq", "final", "text"}, "segment event")
     else:
         raise ValueError("unsupported ledger event")
-    offset, call = _number(row["offset"]), _identifier(row["call"])
+    offset, call = transfer_number(row["offset"]), transfer_identifier(row["call"])
     if offset != expected_offset:
         raise ValueError("ledger offsets must be complete and ordered")
     if kind == "transfer":
-        return Transfer(call, _identifier(row["from_leg"]), _identifier(row["to_leg"]), offset)
-    leg = _identifier(row["leg"])
+        return Transfer(call, transfer_identifier(row["from_leg"]), transfer_identifier(row["to_leg"]), offset)
+    leg = transfer_identifier(row["leg"])
     if kind == "start":
         return Start(call, leg)
     final, text = row["final"], row["text"]
     if (type(final) is not bool or not isinstance(text, str) or not text.strip()
             or len(text) > MAX_SEGMENT_CHARS or not text.isprintable()):
         raise ValueError("expected an explicit final flag and bounded printable segment text")
-    return Segment(call, leg, _number(row["seq"]), offset, final, text)
+    return Segment(call, leg, transfer_number(row["seq"]), offset, final, text)
 
 
 @dataclass
@@ -193,17 +193,17 @@ class Projection:
         }
 
 
-def _project(raw: object) -> Projection:
+def project_trace(raw: object) -> Projection:
     trace = exact_object(raw, {"schema", "focus_call", "through_offset", "events"}, "transfer trace")
     if trace["schema"] != TRACE_SCHEMA:
         raise ValueError("unsupported transfer trace schema")
-    through = _number(trace["through_offset"])
+    through = transfer_number(trace["through_offset"])
     if not isinstance(trace["events"], list):
         raise ValueError("expected an explicit event array")
     events = cast(list[object], trace["events"])
     if len(events) != through:
         raise ValueError("ledger does not match its declared checkpoint length")
-    projection = Projection(_identifier(trace["focus_call"]), through)
+    projection = Projection(transfer_identifier(trace["focus_call"]), through)
     for offset, row in enumerate(events, start=1):
         projection.consume(_event(row, offset))
     if projection.active_leg is None:
@@ -280,7 +280,7 @@ def main() -> int:
         elif args.allow_raw_text:
             raise ValueError("--allow-raw-text requires --request-output")
         trace = parse_document(read_capture_input(args.trace, "transfer trace"), "transfer trace")
-        projection = _project(trace)
+        projection = project_trace(trace)
         if args.review:
             raw = read_capture_input(args.review[-1], "transfer pairing", limit=MAX_PAIRING_BYTES)
             packet = parse_document(raw, "transfer pairing", limit=MAX_PAIRING_BYTES)
