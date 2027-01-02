@@ -18,6 +18,8 @@ def main() -> int:
                         help="paired WAV directories, references, plan, exports, receipts and replies")
     parser.add_argument("--preflight", required=True, type=Path, action="append", metavar="PATH",
                         help="original paired input preflight receipt")
+    parser.add_argument("--groups", type=Path, action="append", default=[], metavar="PATH",
+                        help="JSONL assigning every clip to a group for leave-one-group-out context effects")
     parser.add_argument("--matched", action="count", default=0,
                         help="show paired context effects and decoder head-to-head counts on the same clips")
     parser.add_argument("--require-complete", action="count", default=0,
@@ -26,11 +28,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path, action="append", default=[], metavar="NEW_PATH",
                         help="save UTF-8 output to a new local file instead of stdout")
     args = parser.parse_args()
-    if max(args.html, args.matched, args.require_complete, len(args.root), len(args.preflight), len(args.output)) > 1:
+    paths = (args.root, args.preflight, args.groups, args.output)
+    if max(args.html, args.matched, args.require_complete) > 1 or any(len(values) > 1 for values in paths):
         parser.error("repeated argument")
 
     try:
-        report = compare(args.root[0], args.preflight[0], matched=bool(args.matched))
+        report = compare(args.root[0], args.preflight[0], matched=bool(args.matched),
+                         groups=args.groups[0] if args.groups else None)
         if args.require_complete and has_failures(report):
             print("jev-context-pair: failed or unusable replies", file=sys.stderr)
             return 2

@@ -99,6 +99,34 @@ after fallback:
 The box shows why these differ: **no change for either decoder** still
 leaves NeMo with zero edits and Moonshine with one.
 
+### Does one group account for the gain?
+
+```sh
+python -B -S examples/paired/context_pair_demo.py --groups
+```
+
+NeMo saves two word edits. Leave out the bell and wind together and it
+saves **zero**. Leave out the box instead and it still saves **two**.
+Moonshine saves zero either way: its wind gain cancels its bell loss.
+Add `--matched` to see the clip comparisons or `--html` for a page, or both.
+
+In `group_effect`, each decoder's `edits_saved` is neutral minus prior
+word edits after fallback. `min_remaining` and `max_remaining` bound the
+total savings on the remaining clips after omitting each group in turn.
+`better`, `same` and `worse` count omissions with positive, zero and
+negative savings respectively. This checks sensitivity, not statistical
+significance. It neither retrains a model nor verifies group membership.
+
+For your own trial, declare groups **before** looking at results. Add
+`--groups groups.jsonl` to the paired CLI below. Use the `split_preflight`
+format: one row per clip, no extras, at least two distinct opaque groups.
+
+```jsonl
+{"utterance_id":"bell-01","group":"group-a"}
+{"utterance_id":"wind-03","group":"group-a"}
+{"utterance_id":"box-02","group":"group-b"}
+```
+
 ### Replay your own paired trials
 
 1. Before decoding, [preflight the paired WAVs and references](../../RECIPES.md#preflight-reviewed-references-before-decoding).

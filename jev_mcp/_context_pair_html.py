@@ -45,12 +45,70 @@ td{font-size:12pt}
 """
 
 
+_GROUP_STYLE = """
+.sensitivity article{background:#fffdf8;border:1px solid #b6c5c2;border-radius:.6rem;padding:.85rem}
+.sensitivity h3{margin:0;font-size:1.05rem}
+.sensitivity strong{display:block;color:#085e59;margin:.25rem 0}
+.sensitivity .lost{color:#942d18}
+.sensitivity dl{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.5rem 0}
+.sensitivity dt{font-size:.88rem;color:#415764}
+.sensitivity dd{font-size:1.25rem;font-weight:700;margin:0}
+.sensitivity td{font-size:1rem;text-align:center}
+.sensitivity th{text-align:center}
+@media(max-width:46rem){.sensitivity article+article{margin-top:.65rem}}
+@media print{
+.sensitivity article{padding:.35rem .55rem}
+.sensitivity dl,.sensitivity strong{margin:.1rem 0}
+.sensitivity dt,.sensitivity dd,.sensitivity td,.sensitivity h3{font-size:10pt}
+.sensitivity article+article{margin-top:0}
+}
+"""
+
+
 def _count(value: object, *keys: str) -> int:
     for key in keys:
         value = cast(_Row, value)[key]
     if type(value) is not int or value < 0:
         raise ValueError("invalid paired trial count")
     return value
+
+
+def _group_effect(data: object) -> str:
+    def delta(n: int) -> str:
+        return f"+{n}" if n > 0 else str(n)
+
+    def card(name: str, label: str) -> str:
+        arm = cast(_Row, data)[name]
+
+        def signed(key: str) -> int:
+            value = cast(_Row, arm)[key]
+            if type(value) is not int:
+                raise ValueError("invalid group effect")
+            return value
+
+        full = signed("edits_saved")
+        low, high = signed("min_remaining"), signed("max_remaining")
+        verdict = "No overall advantage for prior context."
+        if full > 0:
+            verdict = "The advantage survives every omission."
+            if low <= 0:
+                verdict = "The advantage disappears in at least one omission."
+        style = ' class="lost"' if full > 0 and low <= 0 else ""
+        cells = "".join(f"<td>{_count(arm, key)}</td>" for key in ("better", "same", "worse"))
+        return f"""<article><h3>{label}</h3><strong{style}>{verdict}</strong>
+<dl><div><dt>All groups</dt><dd>{delta(full)}</dd></div>
+<div><dt>Range after omission</dt><dd>{delta(low)} to {delta(high)}</dd></div></dl>
+<table aria-label="{label} omission counts, prior vs neutral">
+<thead><tr><th scope="col">Better</th><th scope="col">Same</th><th scope="col">Worse</th></tr></thead>
+<tbody><tr>{cells}</tr></tbody></table></article>"""
+
+    return f"""<section class="sensitivity" aria-labelledby="sensitivity">
+<small>Group sensitivity · {_count(data, "groups")} declared groups</small>
+<h2 id="sensitivity">Does the advantage survive leaving one group out?</h2>
+<p>Edits saved = neutral minus prior after fallback. Positive means fewer edits with prior context.
+Better, same and worse count omissions, comparing prior with neutral across all remaining clips combined.</p>
+<div class="grid">{card("nemo", "NeMo")}{card("moonshine", "Moonshine")}</div>
+<p>This checks sensitivity to the declared groups, not statistical confidence. No retraining.</p></section>"""
 
 
 def _matched(data: object) -> str:
@@ -114,6 +172,10 @@ def render(report: _Row, *, demo: bool = False) -> str:
 </tbody></table></section>"""
 
     style = _STYLE + (_MATCHED_STYLE if "matched" in report else "")
+    sensitivity = ""
+    if "group_effect" in report:
+        style += _GROUP_STYLE
+        sensitivity = _group_effect(report["group_effect"])
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
@@ -142,7 +204,7 @@ candidate (top 1) when there is no pick. Context checks apply; the acoustic gap 
 {line("Hurt", "paired", "neutral_better")}
 </tbody></table>
 <p>Within each decoder, count each clip once. Helped means fewer edits with prior context; hurt means more.</p>
-</section></div>{_matched(report["matched"]) if "matched" in report else ""}
+</section></div>{sensitivity}{_matched(report["matched"]) if "matched" in report else ""}
 <div class="grid">{coverage("neutral")}{coverage("prior")}</div>
 <p>An abstention is an explicit choice not to pick. An application failure gives no usable answer.</p>
 <section><h2>Candidate availability</h2>

@@ -50,7 +50,7 @@ def build(root: Path, *, weather: bool = True, ringing: bool = True, nemo_export
                 output.write(row)
 
 
-def score(root: Path, *options: str) -> bytes:
+def score(root: Path, *options: str | Path) -> bytes:
     return run("context_pair", "--root", root, "--preflight", root / "preflight.json", *options)
 
 
@@ -66,6 +66,8 @@ def explore(directory: Path) -> dict[tuple[bool, bool], dict[str, object]]:
 
 def main() -> int:
     parser = PrivateArguments(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--groups", action="count", default=0,
+                        help="show what remains when each of two fictional groups is omitted")
     parser.add_argument("--matched", action="count", default=0,
                         help="show paired context effects and decoder head-to-head counts on the same clips")
     parser.add_argument("--html", action="count", default=0, help="print a self-contained synthetic report")
@@ -74,10 +76,10 @@ def main() -> int:
     parser.add_argument("--output", type=Path, action="append", default=[], metavar="NEW_PATH",
                         help="save --explore HTML to a new file instead of stdout")
     args = parser.parse_args()
-    if max(args.html, args.matched, args.explore, len(args.output)) > 1:
+    if max(args.html, args.matched, args.groups, args.explore, len(args.output)) > 1:
         parser.error("repeated argument")
-    if args.explore and (args.html or args.matched):
-        parser.error("--explore conflicts with --html and --matched")
+    if args.explore and (args.html or args.matched or args.groups):
+        parser.error("--explore conflicts with --html, --matched and --groups")
     if args.output and not args.explore:
         parser.error("--output requires --explore")
     try:
@@ -90,7 +92,15 @@ def main() -> int:
             else:
                 root = directory / "paired"
                 build(root)
-                report = score(root, "--matched") if args.matched else score(root)
+                options: list[str | Path] = ["--matched"] if args.matched else []
+                if args.groups:
+                    groups = root / "groups.jsonl"
+                    with groups.open("x", encoding="utf-8", newline="\n") as stream:
+                        for key in PRIORS:
+                            group = "group-b" if key == "box-02" else "group-a"
+                            print(json.dumps({"utterance_id": key, "group": group}), file=stream)
+                    options.extend(("--groups", groups))
+                report = score(root, *options)
                 if args.html:
                     from jev_mcp._context_pair_html import render
 

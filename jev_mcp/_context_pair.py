@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 from ._context_trial import ClipEdits, score_bound_replies
+from ._group_effect import group_effect
 from ._rank_baseline import parse_references
 from .glossary_eval import Adapter
 from .pair_audio import bind, check_input_receipt, read_paired_input_rows
@@ -89,11 +90,15 @@ def _runs(root: Path, preflight: Path, reply_dirs: tuple[Path, ...], *, collect_
     return results
 
 
-def compare(root: Path, preflight: Path, *, matched: bool = False) -> dict[str, object]:
+def compare(
+    root: Path, preflight: Path, *, matched: bool = False, groups: Path | None = None,
+) -> dict[str, object]:
     """Verify the local bundle and score both adapters, not caller-supplied summaries."""
-    report, edits = _runs(root, preflight, (root,), collect_edits=matched)[0]
+    report, edits = _runs(root, preflight, (root,), collect_edits=matched or groups is not None)[0]
     if matched:
         report["matched"] = _matched(edits["nemo"], edits["moonshine"])
+    if groups is not None:
+        report["group_effect"] = group_effect(groups, edits["nemo"], edits["moonshine"])
     return report
 
 
