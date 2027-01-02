@@ -246,6 +246,34 @@ argument. The caller’s “no” now starts at the prompt’s end: `accepted`.
   segment text exactly. Array order does not matter. The tool trusts
   your channel assignment and links; it does not synchronize clocks.
 
+### Does a stable “yes” count as a final reply?
+
+No. Replay the same v1 turn with `--transcribe-stream` **instead of**
+`--transcribe`. This fictional stream includes a draft “yes” and a staff
+echo. Neither counts as the visitor’s answer.
+
+```sh
+d=examples/field-support/consensus
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" \
+  --recorded "$d/first-args.json" "$d/first-result.json" \
+  --recorded "$d/second-args.json" "$d/second-result.json" \
+  --turn "$d/turn.json" --transcribe-stream "$d/stream-links.json" "$d/stream.jsonl"
+```
+
+In `jev-transcribe-stream-report/v1`, expect the same `missing` report
+under `turn`. The `counts` show 6 events, 1 partial, 4 caller finals and
+1 other final. The replay validates then ignores [partial results](https://docs.aws.amazon.com/transcribe/latest/dg/streaming-partial-results.html)
+even if an item is marked stable. It never links partial IDs to finals.
+
+[stream.jsonl](consensus/stream.jsonl) uses a Jev wrapper, not raw AWS
+logs. Each line has exactly `seq`, `session`, `call` and `event` (the
+`Transcript.Results` payload). [stream-links.json](consensus/stream-links.json)
+uses `jev-transcribe-links/v2`, adding `session` and `event_count`.
+Use `seq` 1 through `event_count` in order, all for one session and the
+focus call (here 1–6, `museum-a`, `amber`).
+Link every caller final once as above. The counts check the declared
+sequence, not whether the original capture was complete.
+
 ## When does another transcript hurt?
 
 Replay three fictional bookings offline from the repository root.

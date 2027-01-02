@@ -1,0 +1,6 @@
+{"seq":1,"session":"museum-a","call":"amber","event":{"Transcript":{"Results":[{"ResultId":"r3","IsPartial":false,"ChannelId":"ch_0","StartTime":0.2,"EndTime":0.5,"Alternatives":[{"Transcript":"yes"}]}]}}}
+{"seq":2,"session":"museum-a","call":"amber","event":{"Transcript":{"Results":[{"ResultId":"draft","IsPartial":true,"ChannelId":"ch_0","StartTime":1.7,"EndTime":1.95,"Alternatives":[{"Transcript":"yes","Items":[{"Content":"yes","Type":"pronunciation","Stable":true,"StartTime":1.7,"EndTime":1.95}]}]}]}}}
+{"seq":3,"session":"museum-a","call":"amber","event":{"Transcript":{"Results":[{"ResultId":"r4","IsPartial":false,"ChannelId":"ch_0","StartTime":0.7,"EndTime":0.95,"Alternatives":[{"Transcript":"no"}]}]}}}
+{"seq":4,"session":"museum-a","call":"amber","event":{"Transcript":{"Results":[{"ResultId":"staff","IsPartial":false,"ChannelId":"ch_1","StartTime":1.6,"EndTime":1.8,"Alternatives":[{"Transcript":"yes"}]}]}}}
+{"seq":5,"session":"museum-a","call":"amber","event":{"Transcript":{"Results":[{"ResultId":"r5","IsPartial":false,"ChannelId":"ch_0","StartTime":1.7,"EndTime":1.95,"Alternatives":[{"Transcript":"yes"}]}]}}}
+{"seq":6,"session":"museum-a","call":"amber","event":{"Transcript":{"Results":[{"ResultId":"r6","IsPartial":false,"ChannelId":"ch_0","StartTime":0.0,"EndTime":0.2,"Alternatives":[{"Transcript":"yes"}]}]}}}

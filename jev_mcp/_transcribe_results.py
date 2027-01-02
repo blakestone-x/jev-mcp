@@ -1,4 +1,4 @@
-"""Read one saved Transcribe Streaming TranscriptEvent, not a batch transcript."""
+"""Read a single saved TranscriptEvent or an ordered, session-bound event stream."""
 
 import json
 from decimal import Decimal, DecimalException
@@ -34,34 +34,79 @@ def _records(value: object) -> list[dict[str, object]]:
     return cast(list[dict[str, object]], value)
 
 
-def caller_finals(results: Path, channel: str) -> dict[str, tuple[str, int, int]]:
-    """Validate both channels before returning only the selected caller's finals."""
-    channels = ("ch_0", "ch_1")
-    if channel not in channels:
-        raise ValueError("invalid caller channel")
+Finals = dict[str, tuple[str, int, int]]
+
+
+def _read(results: Path) -> bytes:
     raw = read_capture_input(results, "transcribe results", limit=MAX_BYTES)
     if len(raw) > MAX_BYTES:
         raise ValueError("transcribe results too large")
+    return raw
+
+
+def _parse(raw: bytes) -> object:
     try:
-        data = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_fields,
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_fields,
                           parse_float=_number, parse_constant=_number)
+    except (DecimalException, RecursionError, ValueError):
+        raise ValueError("invalid Transcribe event") from None
+
+
+def _collect(events: list[object], channel: str, *, stream: bool) -> tuple[Finals, dict[str, int]]:
+    channels = ("ch_0", "ch_1")
+    if channel not in channels:
+        raise ValueError("invalid caller channel")
+    seen: set[str] = set()
+    finals: Finals = {}
+    partials = 0
+    for data in events:
         event = exact_object(data, {"Transcript"}, "event")
         transcript = exact_object(event["Transcript"], {"Results"}, "transcript")
-        seen: set[str] = set()
-        finals: dict[str, tuple[str, int, int]] = {}
         for row in _records(transcript["Results"]):
             key = row.get("ResultId")
-            if not isinstance(key, str) or not key.strip() or key in seen:
-                raise ValueError("missing or duplicate result ID")
-            seen.add(key)
-            if row.get("ChannelId") not in channels or row.get("IsPartial") is not False:
-                raise ValueError("expected a final result with a channel")
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError("missing result ID")
+            partial = row.get("IsPartial")
+            if row.get("ChannelId") not in channels or type(partial) is not bool or (partial and not stream):
+                raise ValueError("invalid channel or partial status")
             text = _records(row.get("Alternatives"))[0].get("Transcript")
             if not isinstance(text, str) or not text.strip():
                 raise ValueError("missing transcript")
             start, end = span([_milliseconds(row.get("StartTime")), _milliseconds(row.get("EndTime"))])
+            if partial:
+                # Even stable words in a partial do not establish a final result ID.
+                partials += 1
+                continue
+            if key in seen:
+                raise ValueError("duplicate final result ID")
+            seen.add(key)
             if row["ChannelId"] == channel:
                 finals[key] = (text, start, end)
-        return finals
-    except (DecimalException, RecursionError, ValueError):
-        raise ValueError("invalid Transcribe event") from None
+    if stream and not finals:
+        raise ValueError("missing caller final")
+    return finals, {"events": len(events), "partials": partials,
+                    "caller_finals": len(finals), "other_finals": len(seen) - len(finals)}
+
+
+def caller_finals(results: Path, channel: str) -> Finals:
+    """Validate both channels before returning only the selected caller's finals."""
+    finals, _ = _collect([_parse(_read(results))], channel, stream=False)
+    return finals
+
+
+def stream_finals(
+    results: Path, channel: str, call: str, session: str, event_count: int,
+) -> tuple[Finals, dict[str, int]]:
+    """Require one complete, ordered JSONL snapshot of the declared call session."""
+    lines = _read(results).removesuffix(b"\n").split(b"\n")
+    if type(event_count) is not int or len(lines) != event_count:
+        raise ValueError("unexpected event count")
+    events: list[object] = []
+    for seq, line in enumerate(lines, 1):
+        item = exact_object(_parse(line), {"seq", "session", "call", "event"}, "stream entry")
+        if type(item["seq"]) is not int or item["seq"] != seq:
+            raise ValueError("unexpected sequence")
+        if item["session"] != session or item["call"] != call:
+            raise ValueError("unexpected session or call")
+        events.append(item["event"])
+    return _collect(events, channel, stream=True)
