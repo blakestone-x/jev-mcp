@@ -80,6 +80,41 @@ Exit 0 means a valid request or report, not a pass; invalid inputs exit 2.
   distinct text, in any order, with separate result files. Full arguments
   identify the candidate, but cannot detect swapped compatible results.
 
+## Which questions should we ask again?
+
+Replay the fictional NeMo booking offline:
+
+```sh
+python -B -S examples/field-support/reask_demo.py
+```
+
+Asking about just the two disagreements fixes the audio-guide answer
+but loses the lunch-room answer to an abstention. Asking all three also
+loses the correct tour answer. Each follow-up **replaces** the original,
+even when the reply is `abstain` (counted as missed).
+
+To inspect the plan directly, run from the repository root (sh):
+
+```sh
+d=examples/field-support/consensus
+python -B -S -m jev_mcp.field_consensus "$d/review.json" --nemo "$d/nemo.jsonl" \
+  --recorded "$d/first-args.json" "$d/first-result.json" \
+  --recorded "$d/second-args.json" "$d/second-result.json" --plan
+```
+
+- `--plan` lists disputed field IDs regardless of support category.
+  Disagreement, not the reviewed answer, determines what to ask.
+- Replace `--plan` with `--followup "$d/followup.json"` for counts only.
+  Every original field must be explicit. Supply the matching utterance ID
+  and one option ID or `abstain` for **every** field, as in the
+  [follow-up file](consensus/followup.json).
+
+Compare `questions`, `correct`, `wrong` and `missed` for `top1` (no repeats),
+`disputed_only` and `ask_all`. Counts of answers `recovered` or `lost` are
+relative to `top1`. Both strategies reuse the same scripted replies and
+assume unchanged preferences. This does not establish how asking affects
+real callers. For a change of mind, see [corrections](#did-the-correction-erase-the-tour).
+
 ## When does another transcript hurt?
 
 Replay three fictional bookings offline from the repository root.

@@ -1,0 +1,9 @@
+{
+  "schema": "jev-field-followup/v1",
+  "utterance_id": "museum-01",
+  "answers": {
+    "guided_tour": "no",
+    "audio_guide": "no",
+    "lunch_room": "abstain"
+  }
+}
