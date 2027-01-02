@@ -37,7 +37,9 @@ def _picks(clips: tuple[JointClip, ...], replies: Path) -> dict[str, str]:
     return picks
 
 
-def evaluate(clips: tuple[JointClip, ...], replies: Path, references: Path) -> dict[str, object]:
+def evaluate(
+    clips: tuple[JointClip, ...], replies: Path, references: Path, *, matched: bool = False,
+) -> dict[str, object]:
     """Use the same saved reply for both policies unless exactly one text was shared."""
     picks = _picks(clips, replies)
     refs, _ = read_reviewed_references(references)
@@ -48,6 +50,9 @@ def evaluate(clips: tuple[JointClip, ...], replies: Path, references: Path) -> d
         "primary_edits", "always_edits", "gated_edits", "unique_shared", "shared_wrong",
         "gated_helped", "gated_hurt", "always_helped", "always_hurt",
     )}
+    changes = dict.fromkeys((
+        "fewer", "equal", "more", "edits_removed", "edits_added", "lost_exact", "gained_exact", "shared_equal",
+    ), 0)
     for clip in clips:
         always = picks[clip.key]
         gated = clip.shared_id or always
@@ -62,7 +67,25 @@ def evaluate(clips: tuple[JointClip, ...], replies: Path, references: Path) -> d
             counts[f"{policy}_edits"] += edits[pick]
             counts[f"{policy}_helped"] += int(edits[pick] < primary)
             counts[f"{policy}_hurt"] += int(edits[pick] > primary)
-    return {
-        "schema": "jev-joint-choice/v1", "clips": len(clips), "reference_words": sum(map(len, refs.values())),
+        if matched:
+            before, after = edits[always], edits[gated]
+            if after < before:
+                changes["fewer"] += 1
+                changes["edits_removed"] += before - after
+                changes["gained_exact"] += int(after == 0)
+            elif after > before:
+                changes["more"] += 1
+                changes["edits_added"] += after - before
+                changes["lost_exact"] += int(before == 0)
+            else:
+                changes["equal"] += 1
+                changes["shared_equal"] += int(clip.shared_id is not None)
+
+    report: dict[str, object] = {
+        "schema": "jev-joint-matched/v1" if matched else "jev-joint-choice/v1",
+        "clips": len(clips), "reference_words": sum(map(len, refs.values())),
         "always_requests": len(clips), "gated_requests": len(clips) - counts["unique_shared"], **counts,
     }
+    if matched:
+        report["matched"] = changes
+    return report

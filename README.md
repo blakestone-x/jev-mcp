@@ -28,7 +28,7 @@ Two fictional booking replies agree on the explicit answers. One invents two mor
 | Task | Start here |
 | --- | --- |
 | Replay speech decisions | [Walkthrough](docs/offline-speech-demo.md) · [HTML report](examples/paired/context-trial.md#read-the-html-report) · [Shuffle hints](examples/paired/context-trial.md#shuffle-the-hints) · [Resume over local MCP](examples/paired/context-trial.md#try-local-mcp) |
-| Compare decoders | [When both share the wrong answer](examples/paired/joint-choice.md) · [Matched clips](examples/paired/context-trial.md#did-the-same-clips-improve) · [Verify paired WAV inputs](RECIPES.md#verify-paired-wav-input-bytes-locally) |
+| Compare decoders | [Which exact match did the shortcut lose?](examples/paired/joint-choice.md#did-the-shortcut-lose-an-exact-match) · [Matched clips](examples/paired/context-trial.md#did-the-same-clips-improve) · [Verify paired WAV inputs](RECIPES.md#verify-paired-wav-input-bytes-locally) |
 | Review a call after transfer | [Offline playback test](examples/transfer-continuity/fictional-evidence.html#playback) · [CLI walkthrough](examples/transfer-continuity/README.md#did-the-map-message-finish-playing) |
 | Check silence and speech | [False transcripts](examples/nonspeech/README.md) · [Missed speech](examples/nonspeech/README.md#what-did-the-quieter-run-lose) · [Two blank transcripts](examples/nonspeech/README.md#two-blank-transcripts) |
 | Compare choices | [Glossary baseline](examples/glossary/README.md) · [Fallback policies](examples/glossary/counterfactual.md#compare-what-happens-after-abstention) · [Decision Delta](examples/glossary/counterfactual.md#catch-a-different-pick-behind-the-same-override) |

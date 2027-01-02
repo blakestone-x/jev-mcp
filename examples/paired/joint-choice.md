@@ -37,6 +37,35 @@ counts shared picks with any word error, even if the first pick was worse.
 replies in each run before either is scored. It measures neither real
 savings nor accuracy on new speech.
 
+## Did the shortcut lose an exact match?
+
+```sh
+python -B -S examples/paired/joint_demo.py --matched
+```
+
+The demo prints `original` and `stress` as `jev-joint-matched/v1` reports.
+Read `matched` as **Gated versus Always**, not versus Moonshine's first pick.
+In stress, Gated fixes wind but breaks bell. Both policies make one word
+error, on different clips.
+
+| Stress counts | What they measure |
+| --- | --- |
+| `fewer: 1`, `equal: 1`, `more: 1` | Clips by change in word edits |
+| `edits_removed: 1`, `edits_added: 1` | Word edits saved and introduced, counted separately |
+| `gained_exact: 1`, `lost_exact: 1` | Clips reaching or leaving zero edits |
+| `shared_equal: 0` | Equal-edit clips with a unique shared pick. The box ties but has no shared pick. |
+
+Exact means zero word edits after case folding and splitting on whitespace.
+Punctuation stays. Equal edit counts need not mean identical text.
+
+For the **stress report only**, save the HTML and open it locally. Use a
+new destination in a private directory: ordinary `>` can truncate a file
+before scoring starts. This POSIX shell example prevents overwrites:
+
+```sh
+(set -C; python -B -S examples/paired/joint_demo.py --html > stress.html)
+```
+
 ## Replay your own saved results
 
 Use [complete Moonshine beams and NeMo exports](../../RECIPES.md#compare-nemo-and-moonshine-on-one-exact-cohort)
@@ -71,6 +100,12 @@ Freeze the replies before scoring against independent references:
 ```sh
 python -B -S -m jev_mcp.joint_choice --moonshine DIR/moonshine.jsonl --nemo DIR/nemo.jsonl --context DIR/context.jsonl --replies DIR/replies.jsonl --references DIR/references.jsonl
 ```
+
+For scoring only, append `--matched` for JSON or `--html` for a standalone
+page, not both. Add `--require-preserved` alone or with either format to
+include the matched counts and **exit 1 after printing the report** if
+`lost_exact` is nonzero. A gain elsewhere cannot cancel a loss. A pass
+does not rule out a worse result on an already inexact clip.
 
 Keep all files private. The request ID checks the clip, shared pick and
 prepared arguments, not the origin of a reply or the underlying audio.

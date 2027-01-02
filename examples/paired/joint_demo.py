@@ -40,7 +40,7 @@ def prepare(root: Path, name: str, nemo: Path) -> tuple[str | Path, ...]:
     return *inputs, "--replies", replies
 
 
-def replay(root: Path) -> dict[str, object]:
+def replay(root: Path, *options: str) -> bytes:
     with (root / "context.jsonl").open("x", encoding="utf-8") as out:
         for key, cue in CUES.items():
             print(json.dumps({"utterance_id": key, "prior_context": cue}), file=out)
@@ -55,18 +55,24 @@ def replay(root: Path) -> dict[str, object]:
 
     # Finish both sets of replies before consulting references.
     runs = {"original": prepare(root, "original", original), "stress": prepare(root, "stress", stress)}
-    return {
-        name: json.loads(run("joint_choice", *args, "--references", HERE / "references.jsonl"))
+    refs = ("--references", HERE / "references.jsonl")
+    if "--html" in options:
+        return run("joint_choice", *runs["stress"], *refs, "--html")
+    report = {
+        name: json.loads(run("joint_choice", *args, *refs, *options))
         for name, args in runs.items()
     }
+    return (json.dumps(report, indent=2) + "\n").encode("utf-8")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
-        sys.exit("Usage: python -B -S examples/paired/joint_demo.py")
+    if sys.argv[1:] not in ([], ["--matched"], ["--html"]):
+        print("Usage: python -B -S examples/paired/joint_demo.py [--matched | --html]", file=sys.stderr)
+        sys.exit(2)
     try:
         with TemporaryDirectory() as temp:
-            report = replay(Path(temp).resolve())
+            output = replay(Path(temp).resolve(), *sys.argv[1:])
+        sys.stdout.buffer.write(output)
     except (OSError, ValueError, KeyError, IndexError, StopIteration, subprocess.SubprocessError):
-        sys.exit("Could not replay the fictional joint Choices.")
-    print(json.dumps(report, indent=2))
+        print("Could not replay the fictional joint Choices.", file=sys.stderr)
+        sys.exit(2)
